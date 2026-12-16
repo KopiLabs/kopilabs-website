@@ -1,0 +1,17 @@
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Never commit secrets
+.env
+.env.*
+*recovery-codes*
+*.pem
+*.key
+
+# Local tooling
+.claude/
+node_modules/
