@@ -19,9 +19,10 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
   return (
     <div className="shell">
       <aside className="side">
-        <div className="brand">
-          <Logo sub={hub.workspace.name} />
-        </div>
+        <a className="biz" href="/dashboard">
+          <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
+          <b>{hub.workspace.name}</b>
+        </a>
         <a className={`nav${active === "today" ? " on" : ""}`} href="/dashboard" aria-current={active === "today" ? "page" : undefined}>
           Today {waiting > 0 && !tutor && <span className="badge">{waiting}</span>}
         </a>
@@ -37,6 +38,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         {later.map((l) => (
           <span className="nav off coming" key={l}>{l} <span className="soon">Soon</span></span>
         ))}
+        <div className="by"><Logo /></div>
         <form className="me" action={logout}>
           <div>
             <b>{hub.email}</b>

@@ -1,6 +1,6 @@
 // The Kopi Labs brand: the kopi-cup chat bubble plus the "kopi labs" wordmark.
 // Same drawing and colours as the landing page (public/landing.html, symbol #mark), so the two never look different.
-export function Logo({ sub }: { sub?: string }) {
+export function Logo() {
   return (
     <a className="brand" href="/" aria-label="Kopi Labs home">
       <svg className="brand-mark" viewBox="0 0 128 128" aria-hidden="true">
@@ -18,10 +18,7 @@ export function Logo({ sub }: { sub?: string }) {
           <rect width="128" height="128" mask="url(#kl-swirl)" fill="#F4E6CC" />
         </g>
       </svg>
-      <span>
-        kopi labs
-        {sub && <small>{sub}</small>}
-      </span>
+      <span>kopi labs</span>
     </a>
   );
 }

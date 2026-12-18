@@ -4,6 +4,10 @@ What changed on the website, newest first. Add a line here with every pull reque
 
 ## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
 
+- **New Settings layout:** a menu on the left (Business, Services, Team, Working hours, Telegram bot) and one section on screen at a time. Add and edit forms open only when asked for. A progress bar and ticks show until all five are done.
+- **Business name** shows large at the top left of every dashboard page, and the owner can change it. The Kopi Labs logo moved to the bottom of the menu.
+- **"Who does what" is gone:** choose a person's services when editing that person. New businesses go straight to the setup steps after signing up.
+- **Working hours** show as a short summary. The form has "Copy Monday to Tue–Fri", and points out mistakes without clearing what was typed.
 - **Telegram bot:** the owner can connect, update or disconnect the business's own bot. The token is checked with Telegram and stored in the database's vault; it is never shown again. The bot's server still has to be switched on for it by Kopi Labs.
 - **Working hours:** two time blocks a day (for example 10am to 1pm, then 3pm to 7pm). Before, saving a split day lost the second block.
 - **Services and tutors:** edit a service's name, length, price and trial setting; rename a tutor; add a price to a new service.

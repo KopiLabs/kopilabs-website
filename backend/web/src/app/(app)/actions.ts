@@ -71,5 +71,5 @@ export async function createBusiness(formData: FormData) {
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("create_workspace", { p_name: name, p_type: type, p_template: template });
   if (error) redirect("/dashboard?e=failed");
-  redirect("/dashboard");
+  redirect("/dashboard/settings"); // straight to the setup checklist
 }
