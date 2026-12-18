@@ -15,6 +15,7 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Two week layouts** in the calendar: "By time" (the hour grid) or by person (one row each, with days off marked). A switch above the week picks one, and this device remembers it. It shows when a business has more than one person (not on phones).
 - **Calendar filter:** pick more than one person at once (for example Adam and Jason). Click a name again to take it off; "All" shows everyone.
 - **Calendar fixes from the final check:** all free times show when booking or moving (the list stopped at 60); moving a booking to another week takes you there; a wrong phone or email no longer wipes the form; bookings of someone hidden in Settings still show in Day view, in grey; and if bookings don't load, the page says so instead of looking empty.
+- **Plan name** beside Owner or Admin at the bottom left. It reads the plan stored for the business: `starter` shows as Kopi-O, `growth` as Kopi, `pro` as Kopi Gao. Rif to confirm that matching.
 - No database changes.
 
 ## 18 Dec 2026: backend and dashboard copied in (Jun Hong)

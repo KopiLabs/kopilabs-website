@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Hub, Vocab, Workspace } from "@/lib/hub";
+import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
 
@@ -42,7 +42,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         <form className="me" action={logout}>
           <div>
             <b>{hub.email}</b>
-            <span>{role}</span>
+            <span>{role}{!tutor && ` · ${PLAN_NAMES[hub.workspace.plan]}`}</span>
           </div>
           <button className="btn" type="submit">Log out</button>
         </form>

@@ -11,8 +11,11 @@ export type Workspace = {
   timezone: string;
   template: string;
   type: "business" | "solo";
+  plan: "starter" | "growth" | "pro";
   labels: Record<string, string>;
 };
+// The database's plan names, as customers know them from the pricing page.
+export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
 type Role = "owner" | "admin" | "provider";
 export type Hub = { userId: string; email: string } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
 
@@ -24,7 +27,7 @@ export const getHub = cache(async (): Promise<Hub> => {
   if (!user) redirect("/login");
   const { data } = await supabase
     .from("members")
-    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,labels)")
+    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels)")
     .eq("user_id", user.id)
     .order("created_at")
     .limit(1);
