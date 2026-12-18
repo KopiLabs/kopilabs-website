@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 18 Dec 2026: backend and dashboard copied in (Jun Hong)
+
+- Added `backend/`: a copy of `KopiLabs/KopiLabs-Backend` `main` at commit `59be24d` (database, bot docs and the dashboard in `backend/web`). The website in `public/` is unchanged.
+
 ## 18 Dec 2026: demo, sections and fixes (Jun Hong)
 
 - **How it works demo.** The hero chat now looks like a real Telegram chat (header, bubbles, times, ticks, slot buttons, typing). A numbered stepper (Customer asks, Bot offers free slots, Booked and locked, Reminder goes out) lights up as it plays; click any step to replay it. Tabs are now Tuition, Music and Dance (salon, clinic and home services removed). Sample centre renamed to Owlet Learning Centre. Reminder buttons: "I'll be there" / "Change my slot".
