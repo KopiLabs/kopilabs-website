@@ -10,10 +10,13 @@ Things the team needs to decide or connect before the site goes live. Tick them 
 
 ## Placeholders to connect
 
-- [ ] **"Try the demo bot" buttons** jump to the bottom of the page. They should open the real demo bot on Telegram (`t.me/...`).
-- [ ] **"Log in"** goes nowhere. It should open the Kopi Hub dashboard login (from `KopiLabs/KopiLabs`).
-- [ ] **"Get notified when it opens"** (tutors and providers card) has no form or link yet.
-- [ ] **Privacy and Terms pages** (`privacy.html`, `terms.html`) don't exist yet.
+- [ ] **"Book a demo" buttons** open Jun Hong's personal Telegram for now. Swap for a company account. Idea: a real demo bot ("Try the demo bot") for a made-up centre, so owners can book a fake trial themselves (needs Rif, `bot/`).
+- [x] **"Log in"** works on the live site: Rif's copy turns `#login` into `/login`.
+- [x] **"Get notified when it opens"** card removed until the provider product exists.
+- [ ] **Privacy and Terms pages** (`privacy.html`, `terms.html`) don't exist yet. Footer links removed until they do (needed under PDPA).
+- [ ] **"Still brewing"** lists WhatsApp, Payments, AI replies and Provider matching. Rif to confirm these can be shown.
+- [ ] **"Where is my data stored?"** FAQ still says Asia-Pacific. Update once Rif okays the Singapore wording.
+- [ ] **Share image** (`og:image`) needs the full `https://` address once the domain is final.
 
 ## Lining up with the back end
 
