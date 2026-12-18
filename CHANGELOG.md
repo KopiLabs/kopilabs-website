@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
+
+- **Telegram bot:** the owner can connect, update or disconnect the business's own bot. The token is checked with Telegram and stored in the database's vault; it is never shown again. The bot's server still has to be switched on for it by Kopi Labs.
+- **Working hours:** two time blocks a day (for example 10am to 1pm, then 3pm to 7pm). Before, saving a split day lost the second block.
+- **Services and tutors:** edit a service's name, length, price and trial setting; rename a tutor; add a price to a new service.
+- No database changes.
+
 ## 18 Dec 2026: backend and dashboard copied in (Jun Hong)
 
 - Added `backend/`: a copy of `KopiLabs/KopiLabs-Backend` `main` at commit `59be24d` (database, bot docs and the dashboard in `backend/web`). The website in `public/` is unchanged.
