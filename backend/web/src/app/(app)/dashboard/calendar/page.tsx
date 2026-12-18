@@ -1,11 +1,11 @@
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
-import { addDays, bookingsBetween, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
 import { Shell } from "../Shell";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 
 export const dynamic = "force-dynamic";
 
-type View = "day" | "week" | "month";
+type View = "day" | "week" | "team" | "month"; // team = the same week, one row per person
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dow = (ymd: string) => (new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7; // Mon = 0
 const monthStart = (ymd: string) => `${ymd.slice(0, 7)}-01`;
@@ -26,10 +26,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const tz = w.timezone;
 
   const todayYmd = ymdIn(tz, new Date());
-  const view: View = q.v === "day" || q.v === "month" ? q.v : "week";
   const ymd = validYmd(q.d) ? q.d! : todayYmd;
 
   const allProviders = await providersOf(w);
+  const teamView = !tutor && allProviders.length > 1;
+  const view: View = q.v === "day" || q.v === "month" || (q.v === "team" && teamView) ? q.v : "week";
   const own = allProviders.find((p) => p.user_id === hub.userId)?.id;
   // Who is on screen: ?p= holds one or more ids, with commas. Nobody or everybody picked = all. A tutor only ever sees their own.
   const wanted = new Set(String(q.p ?? "").split(","));
@@ -40,7 +41,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   // the days that are on screen
   let first: string, count: number;
   if (view === "day") { first = ymd; count = 1; }
-  else if (view === "week") { first = addDays(ymd, -dow(ymd)); count = 7; }
+  else if (view !== "month") { first = addDays(ymd, -dow(ymd)); count = 7; }
   else {
     first = addDays(monthStart(ymd), -dow(monthStart(ymd)));
     const last = addDays(addMonths(ymd, 1), -1);
@@ -71,16 +72,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     : `${fmtDay(days[0], { day: "numeric", month: "short" })} – ${fmtDay(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
   const clientsLine = (l: Lesson) => `${l.students.length} ${(l.students.length === 1 ? v.client : v.clients).toLowerCase()}`;
 
-  /* time grid (day and week): 48px an hour, from 9am or the earliest lesson to 10pm or the latest */
-  const PX = 48 / 60;
-  let h0 = 9 * 60, h1 = 22 * 60;
+  /* time grid (day and week): 56px an hour (app.css uses the same number), 9 am to 6 pm, longer if there are lessons outside that */
+  const PX = 56 / 60;
+  const nowMin = minutesIn(tz, new Date());
+  let h0 = 9 * 60, h1 = 18 * 60;
+  if (days.includes(todayYmd) && nowMin > h1 && nowMin < 22 * 60) h1 = Math.ceil(nowMin / 60) * 60;
   for (const l of lessons) {
     h0 = Math.min(h0, Math.floor(mins(l.start) / 60) * 60);
     h1 = Math.max(h1, Math.min(24 * 60, Math.ceil(mins(l.end) / 60) * 60));
   }
   const colH = (h1 - h0) * PX;
   const hours = Array.from({ length: (h1 - h0) / 60 }, (_, i) => h0 + i * 60);
-  const nowMin = minutesIn(tz, new Date());
 
   // side-by-side columns for lessons that overlap in one column
   const lanesFor = (list: Lesson[]) => {
@@ -100,9 +102,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     return (
       <a className="ev" key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
         style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 2 : 0}px)`, background: t.bg, borderColor: t.bd, color: t.tx }}>
-        <b>{p.l.title}</b>
-        <span>{timeLabel(p.s)} · {p.l.provider?.name ?? "—"}</span>
-        {p.e - p.s >= 90 && <span>{clientsLine(p.l)}</span>}
+        <b>{p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
+        <span>{p.l.provider?.name ?? "—"}{p.n > 1 ? "" : `, ${p.l.title}`}</span>
+        {p.e - p.s >= 75 && <span>{clientsLine(p.l)}</span>}
       </a>
     );
   };
@@ -118,7 +120,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       ))}
       <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {days.map((d, i) => (
-        <div className={`day${i > 4 ? " we" : ""}`} style={{ height: colH }} key={d}>
+        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}`} style={{ height: colH }} key={d}>
           {d === todayYmd && showNow && nowLine}
           {lanesFor(byDay(d)).map(ev)}
         </div>
@@ -135,6 +137,43 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           {lanesFor(byDay(ymd).filter((l) => l.providerId === p.id)).map(ev)}
         </div>
       ))}
+    </div>
+  );
+
+  // team view: people down the side, days across. Nothing is drawn to scale, so lessons at the same time never squeeze.
+  const isOff = view === "team" ? await daysOff(w, days[0], days[6]) : () => false;
+  const others = lessons.filter((l) => !allProviders.some((p) => p.id === l.providerId)); // people hidden in Settings
+  const teamRows = [
+    ...lanePeople.map((p) => ({ id: p.id, name: p.name, of: lessons.filter((l) => l.providerId === p.id) })),
+    ...(others.length ? [{ id: "", name: "Others", of: others }] : []),
+  ];
+  const team = view === "team" && (
+    <div className="tm-g">
+      <div className="hd" />
+      {days.map((d, i) => <div className={`hd${d === todayYmd ? " today" : ""}`} key={d}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b></div>)}
+      {teamRows.flatMap((r) => {
+        const t = tintFor(allProviders, r.id);
+        return [
+          <div className="tm-p" key={r.id || "others"}><span className="av" style={r.id ? { background: t.bg, color: t.tx } : undefined} aria-hidden>{Array.from(r.name)[0]?.toUpperCase()}</span><b>{r.name}</b></div>,
+          ...days.map((d) => {
+            const list = r.of.filter((l) => ymdIn(tz, new Date(l.start)) === d).sort((a, b) => a.start.localeCompare(b.start));
+            const off = !!r.id && !list.length && isOff(r.id, d);
+            return (
+              <div className={`tm-c${off ? " off" : ""}${d === todayYmd ? " now" : ""}`} key={`${r.id}${d}`}>
+                {off && "Day off"}
+                {list.map((l) => {
+                  const c = tintFor(allProviders, l.providerId);
+                  return (
+                    <a className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} style={{ background: c.bg, borderColor: c.bd, color: c.tx }}>
+                      <b>{timeLabel(mins(l.start))}</b><span>{l.title}</span>{!r.id && <span>{l.provider?.name ?? "—"}</span>}{l.students.length > 1 && <span>{clientsLine(l)}</span>}
+                    </a>
+                  );
+                })}
+              </div>
+            );
+          }),
+        ];
+      })}
     </div>
   );
 
@@ -317,8 +356,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 </div>
               )}
               <div className="pills" role="group" aria-label="View">
-                {(["day", "week", "month"] as const).map((x) => (
-                  <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
+                {(teamView ? ["day", "week", "team", "month"] as const : ["day", "week", "month"] as const).map((x) => (
+                  <a key={x} className={x === "team" ? "v-team" : undefined} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
                 ))}
               </div>
             </div>
@@ -347,7 +386,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               </section>
             ) : (
               <>
-                <section className="panel cal hide-s">{grid}</section>
+                <section className="panel cal hide-s">{team || grid}</section>
                 <div className="only-s">{agenda(days)}</div>
               </>
             )}

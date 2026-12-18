@@ -7,8 +7,9 @@ export const TINTS = [
   { bg: "#f7eee2", bd: "#b57b3e", tx: "#6b4520" },
   { bg: "#edf3e3", bd: "#6f9a36", tx: "#43611c" },
 ];
-export const hourLabel = (m: number) => { const h = Math.floor(m / 60) % 24; return `${((h + 11) % 12) + 1}${h < 12 ? "am" : "pm"}`; };
-export const timeLabel = (m: number) => { const mm = m % 60; return mm ? `${hourLabel(m).replace(/(am|pm)/, `:${String(mm).padStart(2, "0")}$1`)}` : hourLabel(m); };
+// minutes from midnight: hourLabel(540) = "9 am", timeLabel(555) = "9:15 am"
+export const hourLabel = (m: number) => { const h = Math.floor(m / 60) % 24; return `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`; };
+export const timeLabel = (m: number) => hourLabel(m).replace(" ", `:${String(m % 60).padStart(2, "0")} `);
 export const tintFor = (all: Provider[], id: string | null) => TINTS[Math.max(0, all.findIndex((p) => p.id === id)) % TINTS.length];
 
 export type Lesson = { key: string; start: string; end: string; title: string; trial: boolean; capacity: number; provider: Provider | null; providerId: string | null; students: string[]; status: BookingRow["status"]; bookings: { id: string; name: string; status: BookingRow["status"]; by: string | null }[] };

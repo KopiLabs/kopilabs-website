@@ -111,6 +111,24 @@ export async function providersOf(w: Workspace): Promise<Provider[]> {
   return (data ?? []) as Provider[];
 }
 
+// Says if someone is off for a whole day: no weekly hours on that weekday (and no extra hours added), or a day off marked.
+// Someone with no hours set at all isn't called "off", and if this doesn't load nobody is.
+export async function daysOff(w: Workspace, first: string, last: string): Promise<(provider: string, ymd: string) => boolean> {
+  const supabase = await supabaseServer();
+  const [{ data: rules, error: e1 }, { data: changes, error: e2 }] = await Promise.all([
+    supabase.from("availability_rules").select("provider_id,weekday").eq("workspace_id", w.id),
+    supabase.from("availability_exceptions").select("provider_id,day,kind,start_time").eq("workspace_id", w.id).gte("day", first).lte("day", last),
+  ]);
+  if (e1 || e2) return () => false;
+  return (provider, ymd) => {
+    const that = changes.filter((x) => x.provider_id === provider && x.day === ymd);
+    if (that.some((x) => x.kind === "extra")) return false;
+    if (that.some((x) => x.kind === "off" && !x.start_time)) return true;
+    const own = rules.filter((r) => r.provider_id === provider);
+    return own.length > 0 && !own.some((r) => r.weekday === new Date(`${ymd}T00:00:00Z`).getUTCDay());
+  };
+}
+
 export type Waiting = { name: string; text: string; waitMin: number };
 // People who asked for a person. Only owners and admins can read these (row level security), so a tutor gets an empty list.
 export async function waitingFor(w: Workspace): Promise<Waiting[]> {

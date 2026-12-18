@@ -11,6 +11,8 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Telegram bot:** the owner can connect, update or disconnect the business's own bot. The token is checked with Telegram and stored in the database's vault; it is never shown again. The bot's server still has to be switched on for it by Kopi Labs.
 - **Working hours:** breaks in the day (for example 10am to 7pm with a break from 1pm to 3pm). Before, saving a split day lost the second block.
 - **Services and tutors:** edit a service's name, length, price and trial setting; rename a tutor; add a price to a new service.
+- **Calendar look:** the week and day views have bigger text, the time first on each lesson, today's column shaded, and fewer empty evening hours. Times read "9:00 am" everywhere.
+- **New Team view** in the calendar: one row per person and one column per day, with days off marked. It shows when a business has more than one person (not on phones).
 - **Calendar filter:** pick more than one person at once (for example Adam and Jason). Click a name again to take it off; "All" shows everyone.
 - No database changes.
 
