@@ -2,6 +2,20 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 18 Dec 2026: demo, sections and fixes (Jun Hong)
+
+- **How it works demo.** The hero chat now looks like a real Telegram chat (header, bubbles, times, ticks, slot buttons, typing). A numbered stepper (Customer asks, Bot offers free slots, Booked and locked, Reminder goes out) lights up as it plays; click any step to replay it. Tabs are now Tuition, Music and Dance (salon, clinic and home services removed). Sample centre renamed to Owlet Learning Centre. Reminder buttons: "I'll be there" / "Change my slot".
+- **Dashboard in the demo** now copies the real Kopi Hub layout (sidebar, four number cards, schedule) and the numbers go up as the booking happens.
+- **Fixed:** the demo froze after switching browser tabs, and clicks then did nothing.
+- **Businesses section** is now a grid of six cards with icons. Salons and fitness are marked "Coming later". Clinics and home services removed (PDPA).
+- **"Two people, one slot" replaced** by "Bookings don't stop when you close": one Friday night in four moments (fees question at 9:40pm, trial ask, two parents on one slot, owner opens Kopi Hub next morning), each with "Usually" vs "With Kopi Hub".
+- **Pricing colours:** option A. Recommended plan has the dark border and the only dark button; no teal in pricing. Buttons say "Ask about…" (no self sign-up yet). On phones the plans swipe sideways.
+- **One main action:** every "Book a demo" button opens Telegram. TODO(team): it points to Jun Hong's own Telegram for now.
+- **Wording:** "booking assistant in Telegram" instead of "Telegram booking bot"; names are always "Kopi Labs" and "Kopi Hub"; pilot industries only (tutors, teachers, coaches).
+- Removed the "tutor or independent provider" card and the Privacy/Terms links (pages don't exist yet).
+- Footer shows the signboard logo; the menu bar keeps the cup logo.
+- Share preview image for Telegram/WhatsApp links (`public/assets/og-image.png`). Calculator sliders readable by screen readers; bigger tap targets on phones.
+
 ## 15 Dec 2026: first version (Jun Hong)
 
 - Landing page built from the wireframe. Sections, in order: hero with live demo, who it's for, "two people, one slot" race, hours-saved calculator, "Today's menu" signboard, pricing, how to start, FAQ, final call to action, footer.
