@@ -31,7 +31,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const allProviders = await providersOf(w);
   const own = allProviders.find((p) => p.user_id === hub.userId)?.id;
-  const filter = tutor ? own ?? "none" : allProviders.some((p) => p.id === q.p) ? q.p! : "all";
+  // Who is on screen: ?p= holds one or more ids, with commas. Nobody or everybody picked = all. A tutor only ever sees their own.
+  const wanted = new Set(String(q.p ?? "").split(","));
+  const chosen = allProviders.filter((p) => wanted.has(p.id)).map((p) => p.id);
+  const picked = tutor ? [own ?? "none"] : chosen.length === allProviders.length ? [] : chosen;
+  const shows = (id: string | null) => !picked.length || (!!id && picked.includes(id));
 
   // the days that are on screen
   let first: string, count: number;
@@ -44,17 +48,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   }
   const days = Array.from({ length: count }, (_, i) => addDays(first, i));
   const rows = await bookingsBetween(w, midnight(first, tz), midnight(addDays(first, count), tz));
-  const lessons = groupLessons(rows, allProviders).filter((l) => filter === "all" || l.providerId === filter);
+  const lessons = groupLessons(rows, allProviders).filter((l) => shows(l.providerId));
   const byDay = (d: string) => lessons.filter((l) => ymdIn(tz, new Date(l.start)) === d).sort((a, b) => a.start.localeCompare(b.start));
   const mins = (iso: string) => minutesIn(tz, new Date(iso));
   const lenMin = (l: Lesson) => Math.round((new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000);
 
-  const href = (o: { v?: View; d?: string; p?: string; b?: string; new?: boolean }) => {
+  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean }) => {
     const sp = new URLSearchParams();
     sp.set("v", o.v ?? view);
     sp.set("d", o.d ?? ymd);
-    const p = o.p ?? filter;
-    if (p !== "all" && !tutor) sp.set("p", p);
+    const p = o.p ?? picked;
+    if (p.length && !tutor) sp.set("p", p.join(","));
     if (o.b) sp.set("b", o.b);
     if (o.new) sp.set("new", "1");
     return `/dashboard/calendar?${sp}`;
@@ -105,7 +109,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const nowLine = <div className="nowx" style={{ top: (nowMin - h0) * PX }} aria-label="Now" />;
   const showNow = nowMin >= h0 && nowMin <= h1;
 
-  const lanePeople = filter === "all" ? allProviders : allProviders.filter((p) => p.id === filter);
+  const lanePeople = allProviders.filter((p) => shows(p.id));
   const grid = view === "week" ? (
     <div className="wk" style={{ ["--c" as string]: 7 }}>
       <div className="hd corner" />
@@ -242,7 +246,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <aside className="drawer" role="dialog" aria-label={`New ${v.session.toLowerCase()}`}>
       <div className="dh"><h2>New booking</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
       <form method="get" action="/dashboard/calendar" className="dc">
-        <input type="hidden" name="new" value="1" /><input type="hidden" name="v" value={view} /><input type="hidden" name="d" value={ymd} />
+        <input type="hidden" name="new" value="1" /><input type="hidden" name="v" value={view} /><input type="hidden" name="d" value={ymd} />{!tutor && picked.length > 0 && <input type="hidden" name="p" value={picked.join(",")} />}
         <label className="fl">What for?
           <select className="input" name="s" required defaultValue={chosenService?.id ?? ""}>
             <option value="" disabled>Pick one…</option>
@@ -306,9 +310,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
               {!tutor && (
                 <div className="pills" role="group" aria-label={`Filter by ${v.provider.toLowerCase()}`}>
-                  <a href={href({ p: "all" })} aria-pressed={filter === "all"}>All</a>
+                  <a href={href({ p: [] })} aria-pressed={!picked.length}>All</a>
                   {allProviders.map((p, i) => (
-                    <a key={p.id} href={href({ p: p.id })} aria-pressed={filter === p.id}><i className="dot" style={{ background: TINTS[i % TINTS.length].bd }} />{p.name}</a>
+                    <a key={p.id} href={href({ p: picked.includes(p.id) ? picked.filter((x) => x !== p.id) : [...picked, p.id] })} aria-pressed={picked.includes(p.id)}><i className="dot" style={{ background: TINTS[i % TINTS.length].bd }} />{p.name}</a>
                   ))}
                 </div>
               )}
