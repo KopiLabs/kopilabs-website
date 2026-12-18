@@ -33,7 +33,7 @@ const FLASH: Record<string, [string, boolean]> = {
 type Rule = { provider_id: string; weekday: number; start_time: string; end_time: string };
 const hhmm = (t: string) => t.slice(0, 5);
 const dollars = (c: number) => (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
-// ["Mon to Fri: 10am to 1pm, 3pm to 7pm", "Sat: 9am to 1pm"]: neighbouring days with the same hours share a line.
+// ["Mon to Fri: 10:00am to 01:00pm, 03:00pm to 07:00pm", "Sat: 09:00am to 01:00pm"]: neighbouring days with the same hours share a line.
 function hoursSummary(rules: Rule[]) {
   const out: { from: string; to: string; text: string; last: number }[] = [];
   WEEK.forEach(([d, label], i) => {
