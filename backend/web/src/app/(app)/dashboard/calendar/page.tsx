@@ -1,11 +1,13 @@
+import { cookies } from "next/headers";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
 import { Shell } from "../Shell";
+import { setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 
 export const dynamic = "force-dynamic";
 
-type View = "day" | "week" | "team" | "month"; // team = the same week, one row per person
+type View = "day" | "week" | "month";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dow = (ymd: string) => (new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7; // Mon = 0
 const monthStart = (ymd: string) => `${ymd.slice(0, 7)}-01`;
@@ -30,7 +32,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const allProviders = await providersOf(w);
   const teamView = !tutor && allProviders.length > 1;
-  const view: View = q.v === "day" || q.v === "month" || (q.v === "team" && teamView) ? q.v : "week";
+  const view: View = q.v === "day" || q.v === "month" ? q.v : "week";
+  const byPerson = view === "week" && teamView && (await cookies()).get("week_layout")?.value === "person"; // set by the switch above the grid
   const own = allProviders.find((p) => p.user_id === hub.userId)?.id;
   // Who is on screen: ?p= holds one or more ids, with commas. Nobody or everybody picked = all. A tutor only ever sees their own.
   const wanted = new Set(String(q.p ?? "").split(","));
@@ -140,14 +143,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     </div>
   );
 
-  // team view: people down the side, days across. Nothing is drawn to scale, so lessons at the same time never squeeze.
-  const isOff = view === "team" ? await daysOff(w, days[0], days[6]) : () => false;
+  // week by person: people down the side, days across. Nothing is drawn to scale, so lessons at the same time never squeeze.
+  const isOff = byPerson ? await daysOff(w, days[0], days[6]) : () => false;
   const others = lessons.filter((l) => !allProviders.some((p) => p.id === l.providerId)); // people hidden in Settings
   const teamRows = [
     ...lanePeople.map((p) => ({ id: p.id, name: p.name, of: lessons.filter((l) => l.providerId === p.id) })),
     ...(others.length ? [{ id: "", name: "Others", of: others }] : []),
   ];
-  const team = view === "team" && (
+  const team = byPerson && (
     <div className="tm-g">
       <div className="hd" />
       {days.map((d, i) => <div className={`hd${d === todayYmd ? " today" : ""}`} key={d}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b></div>)}
@@ -346,21 +349,30 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <a className="btn sm" href={href({ d: nextD })} aria-label="Next">›</a>
               <span className="lbl">{label}</span>
               <span className="sp" />
+              <div className="pills" role="group" aria-label="View">
+                {(["day", "week", "month"] as const).map((x) => (
+                  <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
+                ))}
+              </div>
               <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
-              {!tutor && (
+            </div>
+            {!tutor && (
+              <div className="tool">
                 <div className="pills" role="group" aria-label={`Filter by ${v.provider.toLowerCase()}`}>
                   <a href={href({ p: [] })} aria-pressed={!picked.length}>All</a>
                   {allProviders.map((p, i) => (
                     <a key={p.id} href={href({ p: picked.includes(p.id) ? picked.filter((x) => x !== p.id) : [...picked, p.id] })} aria-pressed={picked.includes(p.id)}><i className="dot" style={{ background: TINTS[i % TINTS.length].bd }} />{p.name}</a>
                   ))}
                 </div>
-              )}
-              <div className="pills" role="group" aria-label="View">
-                {(teamView ? ["day", "week", "team", "month"] as const : ["day", "week", "month"] as const).map((x) => (
-                  <a key={x} className={x === "team" ? "v-team" : undefined} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
-                ))}
+                <span className="sp" />
+                {view === "week" && teamView && (
+                  <form action={setWeekLayout} className="pills hide-s" role="group" aria-label="Week layout">
+                    <button type="submit" name="layout" value="time" aria-pressed={!byPerson}>By time</button>
+                    <button type="submit" name="layout" value="person" aria-pressed={byPerson}>By {v.provider.toLowerCase()}</button>
+                  </form>
+                )}
               </div>
-            </div>
+            )}
 
             {view === "month" ? (
               <section className="panel">
