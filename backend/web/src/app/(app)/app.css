@@ -235,12 +235,20 @@ a.ag:hover { background: #fbfaf8; }
 .steps { margin: 0 0 18px; padding-left: 20px; display: grid; gap: 6px; }
 .sdet { border-top: 1px solid var(--line); padding: 12px 0; }
 .sdet summary { cursor: pointer; width: fit-content; }
-.hours { display: grid; margin-bottom: 18px; }
-.hday { display: grid; grid-template-columns: 100px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
-.hday > span { line-height: 38px; }
-.hblocks { display: flex; flex-wrap: wrap; gap: 6px 24px; }
-.hrow { display: grid; grid-template-columns: 122px 16px 122px; gap: 6px; align-items: center; }
-.hrow .input { padding: 0 8px; }
+.hgroup { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.hline { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.hline > span { color: var(--ink2); }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.dpick { font: inherit; font-size: 14px; min-width: 50px; height: 38px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink2); cursor: pointer; }
+.dpick[aria-pressed="true"] { background: var(--espresso); border-color: var(--espresso); color: #fff; font-weight: 600; }
+.hrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hrow .input { width: 116px; }
+.lnk { font: inherit; font-size: 14px; min-height: 32px; padding: 0 6px 0 0; border: 0; background: none; color: #1f6b67; cursor: pointer; }
+.lnk:hover { text-decoration: underline; }
+.dpick:focus-visible, .lnk:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.hmsg { margin: 0; color: var(--ink2); font-size: 14px; }
+.hmsg.bad { color: var(--red); }
+.hoff { margin: 14px 0 18px; color: var(--ink2); }
 @media (max-width: 1000px) {
   .setwrap { grid-template-columns: minmax(0, 1fr); }
   .setnav { display: flex; flex-wrap: wrap; }
@@ -248,9 +256,10 @@ a.ag:hover { background: #fbfaf8; }
 }
 @media (max-width: 760px) {
   .setbody { padding: 18px 16px; }
-  .hday { grid-template-columns: 1fr; gap: 2px; }
-  .hblocks { display: grid; }
-  .hrow { grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); }
+  .hgroup { padding: 12px; }
+  .hline { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .hline > span:empty { display: none; }
+  .hrow .input { width: 108px; }
   .sfoot { flex-direction: column; align-items: flex-start; }
 }
 

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { connectBot, disconnectBot, saveBusiness, saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
@@ -32,10 +33,6 @@ const FLASH: Record<string, [string, boolean]> = {
 type Rule = { provider_id: string; weekday: number; start_time: string; end_time: string };
 const hhmm = (t: string) => t.slice(0, 5);
 const dollars = (c: number) => (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
-const clock = (t: string) => {
-  const [h, m] = t.split(":").map(Number);
-  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
-};
 // ["Mon to Fri: 10am to 1pm, 3pm to 7pm", "Sat: 9am to 1pm"]: neighbouring days with the same hours share a line.
 function hoursSummary(rules: Rule[]) {
   const out: { from: string; to: string; text: string; last: number }[] = [];
@@ -230,7 +227,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {here.id === "hours" && hoursFor && (
               <>
                 <h2>Hours for {hoursFor.name}</h2>
-                <p className="lead">Leave a day blank for a day off. Use the second block if there&apos;s a break, like 10am to 1pm, then 3pm to 7pm.</p>
+                <p className="lead">Tap the days they work, then set the time.</p>
                 <HoursForm key={edit} provider={hoursFor.id} back={href("hours")} week={WEEK.map(([d, label]) => ({
                   d, label, blocks: hoursOf(hoursFor.id).filter((x) => x.weekday === d).map((x): [string, string] => [hhmm(x.start_time), hhmm(x.end_time)]),
                 }))} />
