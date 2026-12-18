@@ -99,15 +99,17 @@ const BOOKING_COLS =
 
 export async function bookingsBetween(w: Workspace, from: Date, to: Date): Promise<BookingRow[]> {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).neq("status", "cancelled")
+  const { data, error } = await supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).neq("status", "cancelled")
     .gte("start_at", from.toISOString()).lt("start_at", to.toISOString()).order("start_at");
+  if (error) throw new Error("Bookings didn't load"); // never show a failed load as "nothing booked" (dashboard/error.tsx shows instead)
   return (data ?? []) as unknown as BookingRow[];
 }
 
 export type Provider = { id: string; name: string; user_id: string | null };
 export async function providersOf(w: Workspace): Promise<Provider[]> {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("providers").select("id,name,user_id").eq("workspace_id", w.id).eq("active", true).order("name");
+  const { data, error } = await supabase.from("providers").select("id,name,user_id").eq("workspace_id", w.id).eq("active", true).order("name");
+  if (error) throw new Error("Providers didn't load");
   return (data ?? []) as Provider[];
 }
 
@@ -164,8 +166,9 @@ export async function newEnquiries(w: Workspace): Promise<Enquiry[]> {
 export async function freeTimes(serviceId: string, providerId: string, days = 21): Promise<string[]> {
   const supabase = await supabaseServer();
   const from = new Date(), to = new Date(Date.now() + days * 86400000);
-  const { data } = await supabase.rpc("bookable_times", { p_service: serviceId, p_from: from.toISOString().slice(0, 10), p_to: to.toISOString().slice(0, 10), p_provider: providerId });
-  return ((data ?? []) as { start_at: string }[]).map((r) => r.start_at).slice(0, 60);
+  const { data, error } = await supabase.rpc("bookable_times", { p_service: serviceId, p_from: from.toISOString().slice(0, 10), p_to: to.toISOString().slice(0, 10), p_provider: providerId });
+  if (error) throw new Error("Free times didn't load");
+  return ((data ?? []) as { start_at: string }[]).map((r) => r.start_at);
 }
 
 export type Service = { id: string; name: string; duration_min: number };

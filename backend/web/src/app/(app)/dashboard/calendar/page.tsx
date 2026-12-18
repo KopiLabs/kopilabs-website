@@ -115,6 +115,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const showNow = nowMin >= h0 && nowMin <= h1;
 
   const lanePeople = allProviders.filter((p) => shows(p.id));
+  const others = lessons.filter((l) => !allProviders.some((p) => p.id === l.providerId)); // lessons of people hidden in Settings
+  const dayLanes = [...lanePeople.map((p) => ({ id: p.id, name: p.name })), ...(byDay(ymd).some((l) => others.includes(l)) ? [{ id: "", name: "Others" }] : [])];
   const grid = view === "week" ? (
     <div className="wk" style={{ ["--c" as string]: 7 }}>
       <div className="hd corner" />
@@ -130,14 +132,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       ))}
     </div>
   ) : (
-    <div className="wk" style={{ ["--c" as string]: Math.max(1, lanePeople.length) }}>
+    <div className="wk" style={{ ["--c" as string]: Math.max(1, dayLanes.length) }}>
       <div className="hd corner" />
-      {lanePeople.map((p) => <div className="hd" key={p.id}><i className="dot" style={{ background: tintFor(allProviders, p.id).bd }} /><b>{p.name}</b></div>)}
+      {dayLanes.map((p) => <div className="hd" key={p.id}><i className="dot" style={{ background: tintFor(allProviders, p.id).bd }} /><b>{p.name}</b></div>)}
       <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
-      {lanePeople.map((p) => (
+      {dayLanes.map((p) => (
         <div className="day" style={{ height: colH }} key={p.id}>
           {ymd === todayYmd && showNow && nowLine}
-          {lanesFor(byDay(ymd).filter((l) => l.providerId === p.id)).map(ev)}
+          {lanesFor(byDay(ymd).filter((l) => (p.id ? l.providerId === p.id : others.includes(l)))).map(ev)}
         </div>
       ))}
     </div>
@@ -145,7 +147,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   // week by person: people down the side, days across. Nothing is drawn to scale, so lessons at the same time never squeeze.
   const isOff = byPerson ? await daysOff(w, days[0], days[6]) : () => false;
-  const others = lessons.filter((l) => !allProviders.some((p) => p.id === l.providerId)); // people hidden in Settings
   const teamRows = [
     ...lanePeople.map((p) => ({ id: p.id, name: p.name, of: lessons.filter((l) => l.providerId === p.id) })),
     ...(others.length ? [{ id: "", name: "Others", of: others }] : []),
@@ -219,6 +220,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
   const slots = sel && selRow?.service_id && selRow.provider_id ? await freeTimes(selRow.service_id, selRow.provider_id) : [];
   const slotLabel = (iso: string) => `${fmtDay(ymdIn(tz, new Date(iso)), { weekday: "short", day: "numeric", month: "short" })} · ${timeLabel(mins(iso))}`;
+  // a <select> of free times, with a heading for each day
+  const times = (list: string[]) => {
+    const byDate = new Map<string, string[]>();
+    for (const t of list) { const d = ymdIn(tz, new Date(t)); byDate.set(d, [...(byDate.get(d) ?? []), t]); }
+    return [...byDate].map(([d, ts]) => (
+      <optgroup key={d} label={fmtDay(d, { weekday: "long", day: "numeric", month: "long" })}>
+        {ts.map((t) => <option key={t} value={t}>{slotLabel(t)}</option>)}
+      </optgroup>
+    ));
+  };
   const started = sel ? new Date(sel.start).getTime() <= Date.now() : false;
   const drawer = sel && (
     <>
@@ -254,7 +265,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <form action={rescheduleBooking} className="inl">{hidden}
                       <select className="input" name="when" required defaultValue="">
                         <option value="" disabled>{slots.length ? "Pick a new time…" : "No free times in the next 3 weeks"}</option>
-                        {slots.map((t) => <option key={t} value={t}>{slotLabel(t)}</option>)}
+                        {times(slots)}
                       </select>
                       <button className="btn sm primary" type="submit" disabled={!slots.length}>Move</button>
                     </form>
@@ -311,15 +322,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <label className="fl">When?
             <select className="input" name="when" required defaultValue="">
               <option value="" disabled>{newSlots.length ? "Pick a time…" : "No free times in the next 3 weeks"}</option>
-              {newSlots.map((t) => <option key={t} value={t}>{slotLabel(t)}</option>)}
+              {times(newSlots)}
             </select>
           </label>
+          {!newSlots.length && <p className="note">Check that {newProvider.name} does {chosenService.name} and has working hours{tutor ? "" : <>, in <a href="/dashboard/settings?s=team">Settings</a></>}.</p>}
           <label className="fl">{v.guardian ? `${v.guardian}'s name` : `${v.client}'s name`}
             <input className="input" name="name" maxLength={80} required />
           </label>
           {v.guardian && <label className="fl">{v.client}&apos;s name <span className="note">(leave blank if it&apos;s the same person)</span><input className="input" name="student" maxLength={80} /></label>}
-          <label className="fl">Phone <span className="note">(so we can find them again)</span><input className="input" name="phone" inputMode="tel" maxLength={20} /></label>
-          <label className="fl">Email <span className="note">(optional)</span><input className="input" name="email" type="email" maxLength={120} /></label>
+          <label className="fl">Phone <span className="note">(so we can find them again)</span><input className="input" name="phone" inputMode="tel" maxLength={20} pattern="(\D*\d){8,15}\D*" title="A phone number with 8 to 15 digits" /></label>
+          <label className="fl">Email <span className="note">(optional)</span><input className="input" name="email" type="email" maxLength={120} pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email like name@example.com" /></label>
           <p className="note">If this {v.client.toLowerCase()} is already on the bot, they get a message. If not, your team is told and nobody can message them.</p>
           <button className="btn primary" type="submit" disabled={!newSlots.length}>Book it</button>
         </form>
@@ -334,7 +346,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {newCard}
       <div className={`content${sel || wantNew ? " with-drawer" : ""}`}>
         {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
-        {allProviders.length === 0 ? (
+        {allProviders.length === 0 && !lessons.length ? (
           <section className="panel">
             <div className="empty">
               <h3>Your calendar is empty</h3>

@@ -10,7 +10,8 @@ export const TINTS = [
 // minutes from midnight: hourLabel(540) = "9 am", timeLabel(555) = "9:15 am"
 export const hourLabel = (m: number) => { const h = Math.floor(m / 60) % 24; return `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`; };
 export const timeLabel = (m: number) => hourLabel(m).replace(" ", `:${String(m % 60).padStart(2, "0")} `);
-export const tintFor = (all: Provider[], id: string | null) => TINTS[Math.max(0, all.findIndex((p) => p.id === id)) % TINTS.length];
+const GREY = { bg: "#f1eeea", bd: "#8c847c", tx: "#4a433d" }; // someone hidden in Settings, or nobody
+export const tintFor = (all: Provider[], id: string | null) => { const i = all.findIndex((p) => p.id === id); return i < 0 ? GREY : TINTS[i % TINTS.length]; };
 
 export type Lesson = { key: string; start: string; end: string; title: string; trial: boolean; capacity: number; provider: Provider | null; providerId: string | null; students: string[]; status: BookingRow["status"]; bookings: { id: string; name: string; status: BookingRow["status"]; by: string | null }[] };
 

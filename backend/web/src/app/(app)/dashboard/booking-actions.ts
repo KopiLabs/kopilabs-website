@@ -8,12 +8,13 @@ import { getHub, ymdIn } from "@/lib/hub";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const back = (f: FormData, code: string, keep = false) => {
+const back = (f: FormData, code: string, keep = false, day?: string) => {
   const b = str(f, "back");
   const base = b.startsWith("/dashboard/calendar") ? b : "/dashboard/calendar";
   const u = new URL(base, "http://x");
   u.searchParams.set("m", code);
   if (!keep) u.searchParams.delete("b");
+  if (day) u.searchParams.set("d", day);
   redirect(`${u.pathname}${u.search}`);
 };
 
@@ -30,6 +31,8 @@ export async function rescheduleBooking(f: FormData) {
   if (!UUID.test(id) || Number.isNaN(Date.parse(when))) back(f, "failed", true);
   const supabase = await supabaseServer();
   const { data, error } = await supabase.rpc("reschedule_booking", { p_booking: id, p_new_start: new Date(when).toISOString(), p_enforce_cutoff: false });
+  const hub = await getHub();
+  if (!error && data === "rescheduled" && hub.workspace) back(f, "rescheduled", true, ymdIn(hub.workspace.timezone, new Date(when))); // show the day it moved to
   back(f, error ? "denied" : data === "rescheduled" ? "rescheduled" : data === "unavailable" ? "unavailable" : "failed", true);
 }
 
