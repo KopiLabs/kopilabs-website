@@ -277,7 +277,7 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 - Tutor identity in the bot is "whoever has the tutor code picks their name". Removing one person is now possible (`bot_revoke_staff_chat`), but only admin chats can do it, and a staff member who also has the shared code can unlock again until the owner rotates the codes.
 - With a business gap (e.g. 10 min) free times are 15:00, 16:10, 17:20...; a business that wants round hours should leave the gap at 0 and build breaks into tutors' weekly hours.
 - The morning-schedule test only meaningfully checks one business; the other-business case has no admin chat so it passes trivially.
-- CI (`.github/workflows/tests.yml`) replays the database, runs the SQL tests and builds the web app on pushes to main and on pull requests.
+- CI (`.github/workflows/backend-tests.yml` at the top of `kopilabs-website`, run in `backend/`) replays the database, runs the SQL tests and builds the web app on pushes to main and on pull requests that change `backend/`.
 - Audit log: reading data is not logged, changes by the bot or website are recorded as 'server' without saying which chat, and there is no retention rule.
 - Seed businesses are inserted directly, so only `bright-minds` has the full `settings` keys.
 
