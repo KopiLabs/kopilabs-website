@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { supabaseServer } from "@/lib/supabase";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { closeDay, reopenDay, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
@@ -63,7 +64,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const mins = (iso: string) => minutesIn(tz, new Date(iso));
   const lenMin = (l: Lesson) => Math.round((new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000);
 
-  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean }) => {
+  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean; closed?: boolean }) => {
     const sp = new URLSearchParams();
     sp.set("v", o.v ?? view);
     sp.set("d", o.d ?? ymd);
@@ -71,6 +72,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     if (p.length && !tutor) sp.set("p", p.join(","));
     if (o.b) sp.set("b", o.b);
     if (o.new) sp.set("new", "1");
+    if (o.closed) sp.set("closed", "1");
     return `/dashboard/calendar?${sp}`;
   };
   const prev = view === "month" ? addMonths(ymd, -1) : addDays(ymd, view === "day" ? -1 : -7);
@@ -81,8 +83,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     : `${fmtDay(days[0], { day: "numeric", month: "short" })} – ${fmtDay(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
   const clientsLine = (l: Lesson) => `${l.students.length} ${(l.students.length === 1 ? v.client : v.clients).toLowerCase()}`;
 
-  /* time grid (day and week): 56px an hour (app.css uses the same number), 9 am to 6 pm, longer if there are lessons outside that */
-  const PX = 56 / 60;
+  /* time grid (day and week): 48px an hour (app.css uses the same number), 9 am to 6 pm, longer if there are lessons outside that */
+  const PX = 48 / 60;
   const nowMin = minutesIn(tz, new Date());
   let h0 = 9 * 60, h1 = 18 * 60;
   if (days.includes(todayYmd) && nowMin > h1 && nowMin < 22 * 60) h1 = Math.ceil(nowMin / 60) * 60;
@@ -356,13 +358,44 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     </aside>
   );
 
+  // opened by the "Closed days" button; its messages show in here, next to what was just done
+  const wantClosed = q.closed === "1" && !sel && !wantNew;
+  const message = flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />;
+  const closedCard = wantClosed && (
+    <aside className="drawer" role="dialog" aria-label="Closed days">
+      <div className="dh"><h2>Closed days</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
+      {message}
+      <p className="note">Days the whole business is shut, like public holidays. Nobody can book them, including through the bot.</p>
+      {closedAll.length > 0 && (
+        <ul className="closed-list">
+          {closedAll.map((c) => (
+            <li key={c.day}>
+              <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
+              <span className="note">{c.reason ?? ""}</span>
+              {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit">Reopen</button></form>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canClose ? (
+        <form action={closeDay} className="closed-add dc">
+          <input type="hidden" name="v" value={view} />
+          <label className="note">Date<input className="input" type="date" name="day" min={todayYmd} required defaultValue={ymd >= todayYmd ? ymd : todayYmd} /></label>
+          <label className="note">Why (optional)<input className="input" name="reason" maxLength={80} placeholder="e.g. Chinese New Year" /></label>
+          <button className="btn primary" type="submit">Close this day</button>
+        </form>
+      ) : <p className="note">The owner or an admin can close days.</p>}
+    </aside>
+  );
+
   return (
     <Shell hub={hub} v={v} active="calendar">
       <div className="top"><h1>Calendar</h1><span className="date">{label}</span></div>
       {drawer}
       {newCard}
-      <div className={`content${sel || wantNew ? " with-drawer" : ""}`}>
-        {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
+      {closedCard}
+      <div className={`content calm${sel || wantNew || wantClosed ? " with-drawer" : ""}`}>
+        {!wantClosed && message}
         {allProviders.length === 0 && !lessons.length ? (
           <section className="panel">
             <div className="empty">
@@ -383,33 +416,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
                 ))}
               </div>
+              <a className="btn sm" href={href({ closed: true })} aria-expanded={wantClosed}>Closed days{closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
               <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
             </div>
-            {view === "day" && closedOn(ymd) && <div className="alert-bar" role="status">The business is closed on this day{closedOn(ymd)?.reason ? `: ${closedOn(ymd)!.reason}` : ""}. Nobody can book it.</div>}
-            <details className="closed-panel" open={q.closed === "1"}>
-              <summary><span>Closed days</span><span className="note">{closedAll.length ? `${closedAll.length} coming up` : "None coming up"}</span></summary>
-              <div className="closed-body">
-                <p className="note">Days the whole business is shut, like public holidays. Nobody can book them, including through the bot.</p>
-                {closedAll.length > 0 && (
-                  <ul className="closed-list">
-                    {closedAll.map((c) => (
-                      <li key={c.day}>
-                        <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
-                        <span className="note">{c.reason ?? ""}</span>
-                        {canClose && <form action={reopenDay}><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit">Reopen</button></form>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {canClose ? (
-                  <form action={closeDay} className="closed-add">
-                    <label className="note">Date<input className="input" type="date" name="day" min={todayYmd} required defaultValue={ymd >= todayYmd ? ymd : todayYmd} /></label>
-                    <label className="note">Why (optional)<input className="input" name="reason" maxLength={80} placeholder="e.g. Chinese New Year" /></label>
-                    <button className="btn primary" type="submit">Close this day</button>
-                  </form>
-                ) : <p className="note">The owner or an admin can close days.</p>}
-              </div>
-            </details>
+            {view === "day" && closedOn(ymd) && <div className="shut-bar">The business is closed on this day{closedOn(ymd)?.reason ? `: ${closedOn(ymd)!.reason}` : ""}. Nobody can book it.</div>}
             {!tutor && (
               <div className="tool">
                 <div className="pills" role="group" aria-label={`Filter by ${v.provider.toLowerCase()}`}>

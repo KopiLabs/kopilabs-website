@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: calmer calendar (Jun Hong)
+
+- **Calendar size:** narrower and centred with space on both sides, shorter hours and softer lines.
+- **Closed days** is now a button beside "+ New booking", with a count of the days coming up. It opens a panel on the right, like a new booking does. Closing or reopening a day keeps you in the view you were in.
+- **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
+- No database changes.
+
 ## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
 
 - **New Settings layout:** a menu on the left (Business, Services, Team, Working hours, Telegram bot) and one section on screen at a time. Add and edit forms open only when asked for. A progress bar and ticks show until all five are done.

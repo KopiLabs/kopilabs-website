@@ -12,12 +12,14 @@ import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+// stay in the view they were looking at
+const viewOf = (f: FormData) => { const v = String(f.get("v")); return v === "day" || v === "week" ? v : "month"; };
 const CLOSE_ERRORS: Record<string, string> = { past: "closed_past", too_far: "closed_far", already: "closed_already", too_many: "closed_many", not_allowed: "closed_denied" };
 
 export async function closeDay(f: FormData) {
   const day = String(f.get("day") ?? ""), reason = String(f.get("reason") ?? "").trim().slice(0, 80);
   const hub = await getHub();
-  const back = (m: string, d = day) => redirect(`/dashboard/calendar?v=month&d=${YMD.test(d) ? d : ""}&closed=1&m=${m}`);
+  const back = (m: string, d = day) => redirect(`/dashboard/calendar?v=${viewOf(f)}&d=${YMD.test(d) ? d : ""}&closed=1&m=${m}`);
   if (!hub.workspace || !YMD.test(day)) back("closed_failed", "");
   const supabase = await supabaseServer();
   const { data, error } = await supabase.rpc("close_day", { p_workspace: hub.workspace!.id, p_day: day, p_reason: reason || null });
@@ -31,5 +33,5 @@ export async function reopenDay(f: FormData) {
   if (!hub.workspace || !YMD.test(day)) redirect("/dashboard/calendar?closed=1&m=closed_failed");
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("reopen_day", { p_workspace: hub.workspace!.id, p_day: day });
-  redirect(`/dashboard/calendar?v=month&d=${day}&closed=1&m=${error ? "closed_failed" : "reopened"}`);
+  redirect(`/dashboard/calendar?v=${viewOf(f)}&d=${day}&closed=1&m=${error ? "closed_failed" : "reopened"}`);
 }

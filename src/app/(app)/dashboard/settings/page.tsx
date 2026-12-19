@@ -3,6 +3,7 @@ import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { connectBot, disconnectBot, saveBusiness, saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
+import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { HoursForm } from "./HoursForm";
 
@@ -113,7 +114,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </nav>
 
           <section className="panel setbody">
-            {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
+            {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
 
             {here.id === "business" && (
               <>
