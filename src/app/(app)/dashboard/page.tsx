@@ -215,7 +215,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const share = (d: { open: number; booked: number }) => (d.open ? Math.round((d.booked / d.open) * 100) : 0);
   const that = pick ? load(pick) : null;
   const dropped = pick ? between(from, dayEnd).filter((b) => !kept(b)).sort((a, b) => at(a) - at(b)) : [];
-  const hoursFree = Math.round((openMin - bookedMin) / 60);
+  const hoursFree = Math.round(rooms.reduce((n, d) => n + d.free, 0) / 60);
 
   // came in the last 60 days, with nothing booked next: the ones to ring
   const byId = new Map(contacts.map((c) => [c.id, c]));
@@ -238,10 +238,10 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     const byFamily = new Map<string, number>();
     for (const b of [...misses(month), ...misses(monthBefore)]) { const id = family(b); if (id) byFamily.set(id, (byFamily.get(id) ?? 0) + 1); }
     const worst = [...byFamily].filter(([id]) => byId.has(id)).sort((a, b) => b[1] - a[1])[0];
-    if (worst && worst[1] > 1) tips.push({ title: `${byId.get(worst[0])!.name} keeps missing ${sessions}`, text: `${worst[1]} no-shows in the last 60 days. A quick call may help.`, go: "Open customer", href: person(worst[0]) });
+    if (worst && worst[1] > 1) tips.push({ title: `${byId.get(worst[0])!.name} keeps missing ${sessions}`, text: `${worst[1]} no-shows in the last 60 days. A quick call may help.`, go: `Open ${solo ? v.client.toLowerCase() : "customer"}`, href: person(worst[0]) });
 
     const gap = ahead7.map((ymd) => ({ ymd, ...load(ymd) })).filter((d) => d.open >= 120).sort((a, b) => a.booked / a.open - b.booked / b.open)[0];
-    if (gap && share(gap) < 50) tips.push({ title: `${date(midnight(gap.ymd, tz))} is your emptiest day`, text: `${share(gap)}% full, with about ${Math.round((gap.open - gap.booked) / 60)} hours free to fill.`, go: "See the day", href: `/dashboard/calendar?v=day&d=${gap.ymd}` });
+    if (gap && share(gap) < 50) tips.push({ title: `${date(midnight(gap.ymd, tz))} is your emptiest day`, text: `${share(gap)}% full, with about ${Math.round(gap.free / 60)} hours free to fill.`, go: "See the day", href: `/dashboard/calendar?v=day&d=${gap.ymd}` });
 
     const m1 = misses(month).length, m0 = misses(monthBefore).length;
     if (m1 >= 3 && m1 > m0 && first < now.getTime() - 60 * DAY) tips.push({ title: "No-shows went up", text: `${m1} in the last 30 days, from ${m0} in the 30 before.`, go: manager ? "See reports" : "Open calendar", href: manager ? "/dashboard/reports?days=30" : "/dashboard/calendar" });
