@@ -228,7 +228,15 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     if (at(b) > now.getTime()) r.next = true; else r.last = Math.max(r.last, at(b));
     recent.set(id, r);
   }
-  const quiet = [...recent].filter(([id, r]) => r.last && !r.next && byId.get(id)?.status === "active").map(([id, r]) => ({ c: byId.get(id)!, last: r.last })).sort((a, b) => a.last - b.last);
+  // came for a trial in the last 30 days and has booked nothing since: the likeliest to join, if someone asks
+  const who = (b: ContactBooking) => b.student_contact_id ?? `${b.parent_contact_id}|${b.student_name}`;
+  const trials = !lead || pick ? [] : [...new Map(bookings
+    .filter((b) => b.service?.is_trial && (b.status === "attended" || b.status === "confirmed") && at(b) >= now.getTime() - 30 * DAY && at(b) < now.getTime() && !running.has(b.id))
+    .filter((b) => !bookings.some((x) => x.id !== b.id && kept(x) && at(x) > at(b) && who(x) === who(b)))
+    .map((b) => [who(b), b] as const)).values()]
+    .map((b) => ({ b, c: byId.get(family(b) ?? "") })).filter((x) => !x.c || x.c.status === "active").sort((x, y) => at(x.b) - at(y.b));
+  const trialFamilies = new Set(trials.map((x) => x.c?.id)); // listed once, not in "nothing booked next" as well
+  const quiet = [...recent].filter(([id, r]) => !trialFamilies.has(id) && r.last && !r.next && byId.get(id)?.status === "active").map(([id, r]) => ({ c: byId.get(id)!, last: r.last })).sort((a, b) => a.last - b.last);
 
   /* worth knowing: plain sentences worked out from the numbers, each with something to do. Only when there's enough to go on. */
   const tips: { title: string; text: string; go: string; href: string }[] = [];
@@ -268,6 +276,21 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const ticks = Array.from({ length: span / 60 }, (_, i) => h0 + i * 60);
   const lanes = [...providers, ...new Map(lessons.filter((l) => !providers.some((p) => p.id === l.providerId)).map((l) => [l.providerId, { id: l.providerId, name: l.provider?.name ?? "Unassigned" }])).values()];
   const showLanes = lead && !solo && lanes.length > 1 && lessons.length > 0;
+
+  // beside the to-dos on a normal day; on one date the lessons list is the long side, so it goes under the to-dos
+  const newOnes = lead && !steps && (
+    <section className="panel" aria-label="New enquiries">
+      <header><span>New enquiries</span><span className="note">{pick ? "that day" : "last 24 hours"}</span></header>
+      {enquiries.length === 0 ? <div className="empty small"><p>{pick ? "None that day." : "None yet. New trial bookings and enquiries show here."}</p></div> : enquiries.slice(0, 5).map((x, i) => (
+        <a className="slot" key={i} href={person(x.contactId)}>
+          <time dateTime={x.at}>{time(x.at)}</time>
+          <div><b>{x.name}</b><p>{x.text}</p></div>
+          <span className={`tag ${x.kind === "Trial" ? "amber" : "teal"}`}>{x.kind}</span>
+        </a>
+      ))}
+      {enquiries.length > 5 && <a className="need-more" href="/dashboard/customers">{enquiries.length - 5} more</a>}
+    </section>
+  );
 
   return (
     <Shell hub={hub} v={v} waiting={queue.length}>
@@ -341,34 +364,6 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                 )}
               </section>
             )}
-
-            {!pick && (
-            <div className="grid today-grid">
-              <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
-              <section className="panel" aria-label="How full the next 7 days are">
-                <header><span>How full you are</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
-                {openMin === 0 ? <div className="empty small"><p>{closed.length ? "No open hours in the next 7 days." : "Set working hours, and this shows how full each day is."}</p>{manager && <a className="btn sm" href="/dashboard/settings?s=hours">Working hours</a>}</div> : (
-                  <div className="full">
-                    {rooms.map((d) => (
-                      <a key={d.ymd} className={d.ymd === todayYmd ? "on" : undefined} href={`/dashboard/calendar?v=day&d=${d.ymd}`} aria-label={d.open ? `${d.name}: ${share(d)}% full` : `${d.name}: closed`}>
-                        <span>{d.name === "Today" ? date(now).slice(0, 3) : d.name}</span><span className="room"><i style={{ width: `${share(d)}%` }} /></span><b>{d.open ? `${share(d)}%` : "Off"}</b>
-                      </a>
-                    ))}
-                    <p>About {pl(hoursFree, "hour", "hours")} still free to book.</p>
-                  </div>
-                )}
-              </section>
-            </div>
-            )}
-
-            {tips.length > 0 && (
-              <>
-                <h3 className="block-title">Worth knowing</h3>
-                <div className="tiles">
-                  {tips.slice(0, 3).map((t) => <a className="tip-card" key={t.title} href={t.href}><b>{t.title}</b><p>{t.text}</p><span>{t.go} →</span></a>)}
-                </div>
-              </>
-            )}
           </>
         )}
 
@@ -431,19 +426,23 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                 </ul>
               )}
             </section>
-            {lead && !steps && (
-              <section className="panel" aria-label="New enquiries">
-                <header><span>New enquiries</span><span className="note">{pick ? "that day" : "last 24 hours"}</span></header>
-                {enquiries.length === 0 ? <div className="empty small"><p>{pick ? "None that day." : "None yet. New trial bookings and enquiries show here."}</p></div> : enquiries.slice(0, 5).map((x, i) => (
-                  <a className="slot" key={i} href={person(x.contactId)}>
-                    <time dateTime={x.at}>{time(x.at)}</time>
-                    <div><b>{x.name}</b><p>{x.text}</p></div>
-                    <span className={`tag ${x.kind === "Trial" ? "amber" : "teal"}`}>{x.kind}</span>
-                  </a>
-                ))}
-                {enquiries.length > 5 && <a className="need-more" href="/dashboard/customers">{enquiries.length - 5} more</a>}
+            {lead && !steps && !pick && (
+              <section className="panel" aria-label="Trials to follow up">
+                <header><span>Trials to follow up</span><span className="note">{trials.length ? `${trials.length} came, nothing booked since` : "last 30 days"}</span></header>
+                {trials.length === 0 ? <div className="empty small"><p>No one to chase. People who came for a trial but haven&apos;t booked again show here.</p></div> : (
+                  <ul className="needs">
+                    {trials.slice(0, 5).map(({ b, c }) => (
+                      <Need key={b.id} dot="amber" title={c && c.name !== b.student_name ? `${b.student_name} (${c.name})` : b.student_name} sub={[b.service?.name, date(new Date(b.start_at)), !solo && b.provider?.name].filter(Boolean).join(" · ")}>
+                        {c?.phone && <a className="btn sm" href={`https://wa.me/${waNumber(c.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${c.name}`}>WhatsApp</a>}
+                        <a className="btn sm" href={person(c?.id ?? null)} aria-label={`Open ${c?.name ?? b.student_name}`}>Open</a>
+                      </Need>
+                    ))}
+                    {trials.length > 5 && <li><a className="need-more" href="/dashboard/customers">{trials.length - 5} more</a></li>}
+                  </ul>
+                )}
               </section>
             )}
+            {pick && newOnes}
           </div>
 
           <div className="col">
@@ -473,6 +472,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               {!pick && <div className="day-foot">Tomorrow: {tomorrowText}</div>}
             </section>
 
+            {!pick && newOnes}
             {solo && lead && !pick && (
               <section className="panel">
                 <header><span>Match requests</span><span className="note">Soon</span></header>
@@ -481,6 +481,38 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             )}
           </div>
         </div>
+
+        {!steps && (
+          <>
+            {!pick && (
+            <div className="grid today-grid">
+              <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
+              <section className="panel" aria-label="How full the next 7 days are">
+                <header><span>How full you are</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
+                {openMin === 0 ? <div className="empty small"><p>{closed.length ? "No open hours in the next 7 days." : "Set working hours, and this shows how full each day is."}</p>{manager && <a className="btn sm" href="/dashboard/settings?s=hours">Working hours</a>}</div> : (
+                  <div className="full">
+                    {rooms.map((d) => (
+                      <a key={d.ymd} className={d.ymd === todayYmd ? "on" : undefined} href={`/dashboard/calendar?v=day&d=${d.ymd}`} aria-label={d.open ? `${d.name}: ${share(d)}% full` : `${d.name}: closed`}>
+                        <span>{d.name === "Today" ? date(now).slice(0, 3) : d.name}</span><span className="room"><i style={{ width: `${share(d)}%` }} /></span><b>{d.open ? `${share(d)}%` : "Off"}</b>
+                      </a>
+                    ))}
+                    <p>About {pl(hoursFree, "hour", "hours")} still free to book.</p>
+                  </div>
+                )}
+              </section>
+            </div>
+            )}
+
+            {tips.length > 0 && (
+              <>
+                <h3 className="block-title">Worth knowing</h3>
+                <div className="tiles">
+                  {tips.slice(0, 3).map((t) => <a className="tip-card" key={t.title} href={t.href}><b>{t.title}</b><p>{t.text}</p><span>{t.go} →</span></a>)}
+                </div>
+              </>
+            )}
+          </>
+        )}
 
         {showLanes && (
           <section className="panel" aria-label={`${pick ? "The day" : "Today"} by ${v.provider.toLowerCase()}`}>

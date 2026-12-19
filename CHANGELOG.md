@@ -9,6 +9,8 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Worth knowing:** up to three plain sentences worked out from the bookings, such as the emptiest day coming up or a customer who keeps missing lessons. Each links to what to do. They only show when there is enough to go on.
 - **Lessons each week** for the last 8 weeks. A group class counts as one lesson here; Reports counts each booking.
 - **Waiting for your reply:** everyone who asked for a person and hasn't had an answer, longest wait first, with their last message and WhatsApp, Call and Open buttons. Someone leaves the list when a reply is logged in `messages`, or when staff hand the chat back to the bot. Replies sent on WhatsApp or by phone can't be seen by the database, so hand the chat back after those.
+- **Order:** numbers, people waiting, then to-dos and today's lessons. The charts and tips come after those.
+- **Trials to follow up:** people who came for a trial in the last 30 days and have booked nothing since. They leave the list once they book.
 - **Pick a date:** the date box shows one day only, past or coming: its numbers against the same weekday the week before, lessons, cancellations, enquiries, to-dos and the timeline. The link is `/dashboard?d=2026-12-17`. People waiting for a reply are left out, because that list is about now.
 - **To do:** lessons booked on closed days, follow-ups due today or late, and one group of lessons to mark from the last 7 days.
 - **Also:** today's lessons, today by tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own.

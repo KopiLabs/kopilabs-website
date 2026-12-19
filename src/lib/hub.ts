@@ -315,7 +315,7 @@ export type Contact = {
 };
 export type ContactBooking = {
   id: string; parent_contact_id: string | null; student_contact_id: string | null; student_name: string; start_at: string;
-  status: "confirmed" | "cancelled" | "attended" | "no_show" | "late_cancelled"; service: { name: string } | null; provider: { name: string } | null;
+  status: "confirmed" | "cancelled" | "attended" | "no_show" | "late_cancelled"; service: { name: string; is_trial: boolean } | null; provider: { name: string } | null;
 };
 // Everyone this person may see (owners/admins: all; a provider: only the clients on their own bookings; row level security decides).
 export async function contactsAndBookings(w: Workspace) {
@@ -333,7 +333,7 @@ export async function contactsAndBookings(w: Workspace) {
   const history = async () => {
     const all: ContactBooking[] = [];
     for (let from = 0; from < 20000; from += 1000) {
-      const { data, error } = await supabase.from("bookings").select("id,parent_contact_id,student_contact_id,student_name,start_at,status,service:services(name),provider:providers(name)")
+      const { data, error } = await supabase.from("bookings").select("id,parent_contact_id,student_contact_id,student_name,start_at,status,service:services(name,is_trial),provider:providers(name)")
         .eq("workspace_id", w.id).order("start_at", { ascending: false }).order("id").range(from, from + 999);
       if (error) throw new Error("Bookings didn't load");
       all.push(...((data ?? []) as unknown as ContactBooking[]));
