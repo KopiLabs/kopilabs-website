@@ -2,6 +2,14 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: calendar themes (Jun Hong)
+
+- The calendar has a coloured header with the dates, how many lessons are on screen and the busiest day. It uses the landing page colours and tile pattern by default.
+- **Theme button (owner only):** Kopi, Teh tarik, Peranakan, Pandan, Bandung, Blue pea, Plain, or the business's own colour. Lesson blocks can be soft or bold, and the tile pattern can be switched off. Everyone in the business sees the same look.
+- Text on the header turns black or white, whichever reads better on the colour picked.
+- Eight colours for people instead of four, so a fifth person no longer shares the first one's colour.
+- Saved in `workspaces.settings.calendar_look`, next to the booking rules. No database change. The code is in `src/lib/calendar-look.ts`.
+
 ## 19 Dec 2026: full Today dashboard (Jun Hong)
 
 - **Four main numbers** (lessons, turned up, new customers, value attended) for today, 7 days or 30 days, each against the period before. Today is compared with the same weekday last week. Front desk sees cancellations instead of money. If lessons aren't marked yet, the value says so instead of showing a false drop.
@@ -11,7 +19,7 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Waiting for your reply:** everyone who asked for a person and hasn't had an answer, longest wait first, with their last message and WhatsApp, Call and Open buttons. Someone leaves the list when a reply is logged in `messages`, or when staff hand the chat back to the bot. Replies sent on WhatsApp or by phone can't be seen by the database, so hand the chat back after those.
 - **Order:** numbers, people waiting, then to-dos and today's lessons. The charts and tips come after those.
 - **Trials to follow up:** people who came for a trial in the last 30 days and have booked nothing since. They leave the list once they book.
-- **Pick a date:** the date box shows one day only, past or coming: its numbers against the same weekday the week before, lessons, cancellations, enquiries, to-dos and the timeline. The link is `/dashboard?d=2026-12-17`. People waiting for a reply are left out, because that list is about now.
+- **Pick a date:** the date box shows one day only, past or coming: its numbers against the same weekday the week before (clear the box to go back to the last 7 days), lessons, cancellations, enquiries, to-dos and the timeline. The link is `/dashboard?d=2026-12-17`. People waiting for a reply are left out, because that list is about now.
 - **To do:** lessons booked on closed days, follow-ups due today or late, and one group of lessons to mark from the last 7 days.
 - **Also:** today's lessons, today by tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own.
 - **A business with no bookings yet** sees the setup steps instead of a page of zeros.

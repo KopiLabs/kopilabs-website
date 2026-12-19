@@ -1,11 +1,13 @@
 import { cookies } from "next/headers";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
+import { THEMES, lookVars, readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
 import { addDays, bookingsBetween, closedClashes, closedDaysOf, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
-import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
+import { supabaseServer } from "@/lib/supabase";
+import { keepLessons, reopenDay, saveLook, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +23,7 @@ const addMonths = (ymd: string, n: number) => {
 };
 const validYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; s?: string; pv?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; look?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; s?: string; pv?: string }> }) {
   const q = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return null;
@@ -56,7 +58,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const days = Array.from({ length: count }, (_, i) => addDays(first, i));
   const rows = await bookingsBetween(w, midnight(first, tz), midnight(addDays(first, count), tz));
   // when the whole business is shut, all day or for some hours: the ones on screen, and everything coming up for the list
-  const closedAll = await closedDaysOf(w);
+  const [closedAll, { data: saved }] = await Promise.all([closedDaysOf(w), (await supabaseServer()).from("workspaces").select("look:settings->calendar_look").eq("id", w.id).maybeSingle()]);
+  const look = readLook(saved?.look); // how this business wants its calendar to look
+  const block = (t: typeof TINTS[number]) => (look.blocks === "solid" ? { background: t.so, borderColor: t.so, color: "#fff" } : { background: t.bg, borderColor: t.bd, color: t.tx });
   const closedOn = (d: string) => closedAll.find((c) => c.day === d);
   const shutAllDay = (d: string) => { const c = closedOn(d); return !!c && !c.start_time; };
   const shutHours = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? `${clock(c.start_time)} to ${clock(c.end_time)}` : ""; };
@@ -66,7 +70,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const mins = (iso: string) => minutesIn(tz, new Date(iso));
   const lenMin = (l: Lesson) => Math.round((new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000);
 
-  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean; closed?: boolean }) => {
+  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean; closed?: boolean; look?: boolean }) => {
     const sp = new URLSearchParams();
     sp.set("v", o.v ?? view);
     sp.set("d", o.d ?? ymd);
@@ -75,6 +79,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     if (o.b) sp.set("b", o.b);
     if (o.new) sp.set("new", "1");
     if (o.closed) sp.set("closed", "1");
+    if (o.look) sp.set("look", "1");
     return `/dashboard/calendar?${sp}`;
   };
   const prev = view === "month" ? addMonths(ymd, -1) : addDays(ymd, view === "day" ? -1 : -7);
@@ -124,7 +129,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const t = tintFor(allProviders, p.l.providerId);
     return (
       <a className="ev" key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
-        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 2 : 0}px)`, background: t.bg, borderColor: t.bd, color: t.tx }}>
+        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 2 : 0}px)`, ...block(t) }}>
         <b>{p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
         <span>{p.l.provider?.name ?? "—"}{p.n > 1 ? "" : `, ${p.l.title}`}</span>
         {p.e - p.s >= 75 && <span>{clientsLine(p.l)}</span>}
@@ -190,7 +195,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 {list.map((l) => {
                   const c = tintFor(allProviders, l.providerId);
                   return (
-                    <a className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} style={{ background: c.bg, borderColor: c.bd, color: c.tx }}>
+                    <a className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} style={block(c)}>
                       <b>{timeLabel(mins(l.start))}</b><span>{l.title}</span>{!r.id && <span>{l.provider?.name ?? "—"}</span>}{l.students.length > 1 && <span>{clientsLine(l)}</span>}
                     </a>
                   );
@@ -240,6 +245,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     closed_soon: ["Closing part of a day isn't switched on yet, so nothing was closed. You can still close the whole day.", false],
     closed_time: ["The end must be after the start.", false],
     closed_failed: ["That didn't work. Try again.", false],
+    look_denied: ["Only the owner can change how the calendar looks.", false],
     created_off: [`Booked. This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message. Your team will be told.`, true],
     name: ["Type a name for the booking.", false],
     phone: ["That phone number doesn't look right.", false],
@@ -377,6 +383,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   // opened by the "Closed days" button; its messages show in here, next to what was just done
   const wantClosed = q.closed === "1" && !sel && !wantNew;
+  const wantLook = q.look === "1" && !sel && !wantNew && !wantClosed && hub.role === "owner";
   const message = flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />;
   const closedCard = wantClosed && (
     <aside className="drawer" role="dialog" aria-label="Closed days">
@@ -419,14 +426,50 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     </aside>
   );
 
+  const lookCard = wantLook && (
+    <aside className="drawer look-card" role="dialog" aria-label="Calendar theme">
+      <div className="dh"><h2>Calendar theme</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
+      {message}
+      <p className="note">Pick one and the calendar changes straight away. Everyone in your business sees it.</p>
+      <form action={saveLook} className="looks" role="group" aria-label="Theme">
+        <input type="hidden" name="v" value={view} />
+        {(Object.keys(THEMES) as (keyof typeof THEMES)[]).map((id) => (
+          <button type="submit" name="theme" value={id} key={id} aria-pressed={look.theme === id} style={lookVars({ theme: id, color: look.color })}>
+            <span className="look-pic" aria-hidden><i className={look.pattern && id !== "plain" ? "tiled" : undefined} /><span>{TINTS.slice(0, 3).map((t) => <em key={t.bd} style={block(t)} />)}</span></span>{THEMES[id].name}
+          </button>
+        ))}
+      </form>
+      <form action={saveLook} className="dc own" key={look.color}>
+        <input type="hidden" name="v" value={view} /><input type="hidden" name="theme" value="own" />
+        <label className="fl">Your own colour<span className="note">Like your logo or shopfront</span></label>
+        <input type="color" name="color" defaultValue={look.color} aria-label="Your own colour" />
+        <button className="btn sm" type="submit" aria-pressed={look.theme === "own"}>{look.theme === "own" ? "Update" : "Use it"}</button>
+      </form>
+      <form action={saveLook} className="look-row" role="group" aria-label={`${v.session} blocks`}>
+        <input type="hidden" name="v" value={view} /><b>{v.session} blocks</b>
+        <span className="pills"><button type="submit" name="blocks" value="soft" aria-pressed={look.blocks === "soft"}>Soft</button><button type="submit" name="blocks" value="solid" aria-pressed={look.blocks === "solid"}>Bold</button></span>
+      </form>
+      <form action={saveLook} className="look-row" role="group" aria-label="Tile pattern">
+        <input type="hidden" name="v" value={view} /><b>Tile pattern</b>
+        <span className="pills"><button type="submit" name="pattern" value="on" aria-pressed={look.pattern}>On</button><button type="submit" name="pattern" value="off" aria-pressed={!look.pattern}>Off</button></span>
+      </form>
+    </aside>
+  );
+
+  // a line under the date: how many on screen, and the busiest day
+  const counted = days.filter((d) => view !== "month" || d.slice(0, 7) === ymd.slice(0, 7)).map((d) => ({ d, n: byDay(d).length }));
+  const booked = counted.reduce((n, x) => n + x.n, 0), top = counted.reduce((a, b) => (b.n > a.n ? b : a));
+  const summary = `${booked} ${(booked === 1 ? v.session : v.sessions).toLowerCase()}${view !== "day" && top.n > 1 ? ` · busiest on ${fmtDay(top.d, { weekday: "short", day: "numeric", month: "short" })} (${top.n})` : ""}`;
+
   return (
     <Shell hub={hub} v={v} active="calendar">
-      <div className="top"><h1>Calendar</h1><span className="date">{label}</span></div>
+      <div className="top"><h1>Calendar</h1></div>
       {drawer}
       {newCard}
       {closedCard}
-      <div className={`content calm${sel || wantNew || wantClosed ? " with-drawer" : ""}`}>
-        {!wantClosed && message}
+      {lookCard}
+      <div style={lookVars(look)} className={`content calm cal-look${look.theme === "plain" ? " plain" : ""}${sel || wantNew || wantClosed || wantLook ? " with-drawer" : ""}`}>
+        {!wantClosed && !wantLook && message}
         {allProviders.length === 0 && !lessons.length ? (
           <section className="panel">
             <div className="empty">
@@ -436,12 +479,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </section>
         ) : (
           <>
-            <div className="tool">
-              <a className="btn sm" href={href({ d: todayYmd })}>Today</a>
-              <a className="btn sm" href={href({ d: prev })} aria-label="Previous">‹</a>
-              <a className="btn sm" href={href({ d: nextD })} aria-label="Next">›</a>
-              <span className="lbl">{label}</span>
-              <span className="sp" />
+            <div className={`cal-band${look.pattern && look.theme !== "plain" ? " tiled" : ""}`}>
+              <div className="cal-title"><h2>{label}</h2><p>{summary}</p></div>
+              <div className="cal-step">
+                <a className="btn sm" href={href({ d: prev })} aria-label="Previous">‹</a>
+                <a className="btn sm" href={href({ d: todayYmd })}>Today</a>
+                <a className="btn sm" href={href({ d: nextD })} aria-label="Next">›</a>
+              </div>
               <div className="pills" role="group" aria-label="View">
                 {(["day", "week", "month"] as const).map((x) => (
                   <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
@@ -462,6 +506,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   ))}
                 </div>
                 <span className="sp" />
+                {hub.role === "owner" && <a className="btn sm theme-btn" href={href({ look: !wantLook })} aria-expanded={wantLook}><i aria-hidden />Theme</a>}
                 {view === "week" && teamView && (
                   <form action={setWeekLayout} className="pills hide-s" role="group" aria-label="Week layout">
                     <button type="submit" name="layout" value="time" aria-pressed={!byPerson}>By time</button>
@@ -485,7 +530,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         {closedOn(d) && <span className="shut-tag">Closed{shutHours(d) ? ` ${shutHours(d)}` : closedOn(d)?.reason ? `: ${closedOn(d)!.reason}` : ""}</span>}
                         {dl.slice(0, 3).map((l) => {
                           const t = tintFor(allProviders, l.providerId);
-                          return <span className="chp" key={l.key} style={{ background: t.bg, borderColor: t.bd, color: t.tx }}>{timeLabel(mins(l.start))} {l.title}</span>;
+                          return <span className="chp" key={l.key} style={block(t)}>{timeLabel(mins(l.start))} {l.title}</span>;
                         })}
                         {dl.length > 3 && <span className="more">+{dl.length - 3} more</span>}
                         <span className="dots">{dl.slice(0, 4).map((l) => <i key={l.key} style={{ background: tintFor(allProviders, l.providerId).bd }} />)}</span>
