@@ -38,18 +38,21 @@ button, input, select { font: inherit; }
 
 :root { --side: clamp(24px, 4vw, 64px); --gap: 28px; --pad: 24px; }
 .shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100dvh; overflow-y: auto; }
-.side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
+.side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
 .biz { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; text-decoration: none; min-width: 0; }
 .biz-mark { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--espresso); color: #fff; font-size: 14px; font-weight: 600; }
 .biz b { font-size: 17px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .by { margin-top: auto; padding: 0 8px 10px; }
 .by .brand { font-size: 15px; gap: 6px; }
 .by .brand-mark { width: 20px; height: 20px; }
-.nav { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border-radius: 8px; text-decoration: none; color: var(--ink2); }
+.nav { display: flex; align-items: center; gap: 10px; flex: none; height: 36px; padding: 0 12px; border-radius: 8px; text-decoration: none; color: var(--ink2); }
 .nav.on { background: #f3efea; color: var(--ink); font-weight: 600; }
 .nav.off { color: var(--ink3); cursor: default; }
+.nav svg { flex: none; opacity: .8; }
+.nav .badge { margin-left: auto; }
 .nav .soon { font-size: 11px; color: var(--ink3); }
-.side h4 { margin: 12px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); }
+.side h4 { margin: 10px 0 4px; padding: 14px 12px 0; border-top: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink); }
+.side .biz + h4 { margin-top: 0; }
 .me { flex-wrap: wrap; border-top: 1px solid var(--line); padding: 12px 8px 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .me b { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .me span { color: var(--ink3); font-size: 12px; }
@@ -86,7 +89,8 @@ button, input, select { font: inherit; }
   .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
   .biz { padding: 0 8px; flex: 1 1 100%; }
   .by { display: none; }
-  .side h4, .side .coming { display: none; }
+  .side h4, .side .coming, .side .nav svg { display: none; }
+  .side { gap: 6px; }
   .me { margin: 0 0 0 auto; border: 0; padding: 0; }
   :root { --side: 16px; --gap: 16px; --pad: 16px; }
   .content { padding-block: 16px; }
