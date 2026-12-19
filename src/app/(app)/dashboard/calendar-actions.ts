@@ -27,6 +27,7 @@ export async function closeDay(f: FormData) {
   if (part && !(HM.test(from) && HM.test(to) && from < to)) back("closed_time");
   const supabase = await supabaseServer();
   const { data, error } = await supabase.rpc("close_day", { p_workspace: hub.workspace!.id, p_day: day, p_reason: reason || null, ...(part ? { p_start: from, p_end: to } : {}) });
+  if (part && error?.code === "PGRST202") back("closed_soon"); // the database doesn't have the closed_hours migration yet
   if (error) back(CLOSE_ERRORS[(error as { hint?: string }).hint ?? ""] ?? "closed_failed");
   back(typeof data === "number" && data > 0 ? `closed_${part ? "part_" : ""}warn${Math.min(data, 99)}` : part ? "closed_part_ok" : "closed_ok");
 }

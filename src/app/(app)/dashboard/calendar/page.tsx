@@ -236,6 +236,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     closed_already: ["That day already has closed hours. Reopen it first, then close it again.", false],
     closed_many: ["You have too many closed days ahead. Reopen some first.", false],
     closed_denied: ["Only the owner or an admin can close days.", false],
+    closed_soon: ["Closing part of a day isn't switched on yet, so nothing was closed. You can still close the whole day.", false],
     closed_time: ["The end must be after the start.", false],
     closed_failed: ["That didn't work. Try again.", false],
     created_off: [`Booked. This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message. Your team will be told.`, true],
