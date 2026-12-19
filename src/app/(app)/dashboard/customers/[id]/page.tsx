@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { saveFieldValues } from "../../field-actions";
 import { Shell } from "../../Shell";
 import { Icon } from "./icons";
+import { deleteCustomer } from "./delete";
 import { FilePick, FollowUpForm, Timeline, type TimelineItem } from "./ui";
 import { addFollowUp, addNote, deleteFile, saveContact, saveMarketing, setFollowUpDone, uploadFile } from "../../contact-actions";
 
@@ -19,6 +20,8 @@ const FLASH: Record<string, [string, boolean]> = {
   note_len: ["A note needs 1 to 2000 characters.", false], fu_title: ["Describe the follow-up in 1 to 200 characters.", false],
   fu_date: ["Pick a due date.", false], file_none: ["Choose a file first.", false], file_type: ["Only PDF, PNG or JPG files are allowed.", false],
   file_big: ["That file is over 10 MB.", false], owner_team: ["The account owner must be on your team.", false],
+  del_name: ["The name you typed didn't match, so nothing was deleted.", false],
+  del_upcoming: ["They still have upcoming bookings. Cancel those first.", false],
   denied: ["You aren't allowed to do that for this customer.", false], failed: ["Something went wrong. Try again.", false],
 };
 
@@ -79,6 +82,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const size = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
   const done = mine.filter((b) => b.status === "attended").length, noShow = mine.filter((b) => b.status === "no_show").length;
   const nextUp = mine.filter((b) => b.status === "confirmed" && new Date(b.start_at).getTime() > now).sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
+  const upcomingCount = mine.filter((b) => b.status === "confirmed" && new Date(b.start_at).getTime() > now).length;
   const openFollowUps = followUps.filter((f) => !f.done_at), closedFollowUps = followUps.filter((f) => f.done_at);
   // the business's own boxes; the database leaves out any this person may not see
   const [fieldRes, valueRes] = await Promise.all([
@@ -319,6 +323,27 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       <div><b>{k.name}</b><p className="note">{[k.level, k.school].filter(Boolean).join(" · ") || "No level set"}</p></div>
                     </div>
                   ))}
+                </div>
+              </section>
+            )}
+
+            {(hub.role === "owner" || hub.role === "admin") && (
+              <section className="panel">
+                <header><span>Delete customer</span></header>
+                <div className="pbody">
+                  <p className="note">Removes {cust.name}{kids.length > 0 ? ` and ${kids.map((k) => k.name).join(", ")}` : ""}, with their notes, messages, documents and consent record. This cannot be undone. Past bookings stay in reports, with the name on them.</p>
+                  {upcomingCount > 0 ? (
+                    <p className="note"><b>{upcomingCount} upcoming booking{upcomingCount === 1 ? "" : "s"}.</b> Cancel {upcomingCount === 1 ? "it" : "them"} before deleting.</p>
+                  ) : (
+                    <details>
+                      <summary className="btn danger">Delete this customer</summary>
+                      <form action={deleteCustomer} className="stack delform">
+                        <input type="hidden" name="id" value={cust.id} />
+                        <label className="note"><span>Type <b>{cust.name}</b> to confirm</span><input className="input" name="confirm" autoComplete="off" required /></label>
+                        <div><button className="btn danger" type="submit">Delete permanently</button></div>
+                      </form>
+                    </details>
+                  )}
                 </div>
               </section>
             )}

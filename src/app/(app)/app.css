@@ -638,3 +638,5 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 @keyframes grow { from { transform: scaleX(0); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .reports *, .digit > span { animation: none !important; } }
+
+.delform { margin-top: 12px; }
