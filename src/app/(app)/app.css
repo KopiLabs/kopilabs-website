@@ -658,6 +658,8 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .reports *, .digit > span { animation: none !important; } }
 
+.delform { margin-top: 12px; }
+
 /* Today: the to-do list, and the day's lessons beside it */
 .hello h2 { margin: 0; font-size: 24px; line-height: 1.3; }
 .hello p { margin: 4px 0 0; color: var(--ink2); }
@@ -686,18 +688,47 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 a.kpi { color: inherit; text-decoration: none; }
 a.kpi:hover { border-color: #d8cfc5; }
 .today-grid > .panel { align-self: stretch; }
-.wbars { display: flex; align-items: flex-end; gap: 10px; padding: 24px var(--pad) 20px; min-height: 250px; }
-.wbars a { flex: 1; display: grid; justify-items: center; gap: 6px; color: var(--ink2); text-decoration: none; font-size: 13px; }
-.wbars i { width: 100%; max-width: 34px; min-height: 2px; border-radius: 5px 5px 0 0; background: #dccfc0; }
-.wbars a:hover i { background: #c9b8a5; }
-.wbars .on { color: var(--ink); font-weight: 600; }
-.wbars .on i, .wbars .on:hover i { background: var(--teal); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--gap); align-items: stretch; }
-.came { padding: 20px var(--pad); }
-.split { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
-.came ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
-.came li { display: flex; align-items: center; gap: 8px; color: var(--ink2); }
-.came li b { margin-left: auto; color: var(--ink); }
 .slot.quiet { grid-template-columns: minmax(0, 1fr) auto; }
 a.blk { text-decoration: none; }
 @media (max-width: 760px) { .today-grid .hit:nth-child(even) em { display: none; } } /* room for every other week's date */
+
+/* Today: period switch, comparisons, how full each day is, setup steps */
+.hello { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hello p a { color: inherit; }
+.hello p a.hot { color: var(--red); font-weight: 600; }
+.kpi .vs { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.kpi .vs b { font-weight: 600; color: var(--ink2); }
+.kpi .vs b.good { color: #1f6b67; }
+.kpi .vs b.bad { color: var(--red); }
+.full { display: grid; gap: 4px; padding: 16px var(--pad) 18px; }
+.full a { display: grid; grid-template-columns: 34px minmax(0, 1fr) 44px; gap: 10px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; font-size: 13px; color: var(--ink2); text-decoration: none; }
+.full a:hover { background: #faf7f3; }
+.full .on { color: var(--ink); font-weight: 600; }
+.full .room { height: 12px; border-radius: 6px; background: #f0ebe5; overflow: hidden; }
+.full .room i { display: block; height: 100%; border-radius: 6px; background: var(--teal); }
+.full b { text-align: right; font-weight: 600; }
+.full p { margin: 8px 0 0; font-size: 12px; color: var(--ink3); }
+.tip-card { display: grid; gap: 4px; align-content: start; padding: 18px var(--pad); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; }
+.tip-card:hover { border-color: #d8cfc5; }
+.tip-card p { margin: 0; font-size: 13px; color: var(--ink2); }
+.tip-card span { margin-top: 4px; font-size: 13px; font-weight: 600; color: #1f6b67; }
+.block-title { margin: 0 0 -12px; font-size: 14px; font-weight: 600; }
+.need-group { border-top: 1px solid var(--line); }
+.needs li:first-child .need-group { border-top: 0; }
+.need-group > summary { display: flex; align-items: center; gap: 14px; padding: 14px var(--pad); cursor: pointer; list-style: none; }
+.need-group > summary::-webkit-details-marker { display: none; }
+.need-group > summary:hover { background: #faf7f3; }
+.need-group > summary > span:nth-child(2) { flex: 1; min-width: 0; }
+.need-group > summary b { display: block; font-weight: 600; }
+.need-group > summary small { font-size: 13px; color: var(--ink2); }
+.need-group[open] .when-shut, .need-group:not([open]) .when-open { display: none; }
+.need-group ul { list-style: none; margin: 0; padding: 0; background: #fdfcfa; }
+.setup-list { list-style: none; margin: 0; padding: 0; }
+.setup-list a { display: flex; align-items: center; gap: 12px; padding: 14px var(--pad); border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.setup-list a:hover { background: #faf7f3; }
+.setup-list a > span:last-child { margin-left: auto; font-size: 13px; color: var(--ink2); }
+.setup-list i { flex: none; width: 20px; height: 20px; border: 1.5px solid #cfc5ba; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; }
+.setup-list .ok { color: var(--ink3); }
+.setup-list .ok i { background: var(--teal); border-color: var(--teal); color: #fff; }
+@media (max-width: 760px) { .block-title { margin-bottom: -4px; } }

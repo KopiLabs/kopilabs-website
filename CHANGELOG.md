@@ -21,6 +21,14 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Lessons on closed days:** if lessons are still booked while you are closed, the Closed days button shows a small red "!", and the panel lists them. Open one to move or cancel it, or press "Keep them". Keeping is remembered per device, so each person confirms for themselves.
 - **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
 
+## 19 Dec 2026: activity log (Rif)
+
+- **Settings → Activity log** (owner and admin): who added, changed or deleted what, and when, with filters. Field names only, never their values.
+
+## 19 Dec 2026: delete a customer (Rif)
+
+- Owner and admin can delete a customer from their page by typing the name. Students, notes, messages and documents go too; past bookings stay for reports. Blocked while there are upcoming bookings.
+
 ## 19 Dec 2026: customers, reports and settings (Rif)
 
 - **Customers** (was Contacts, now `/dashboard/customers`): tabs, search, filters and sorting; call, WhatsApp and copy buttons; a full add-customer page; import from a spreadsheet with a duplicate check; CSV download.

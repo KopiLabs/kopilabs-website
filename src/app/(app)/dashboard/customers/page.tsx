@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const initials = (s: string) => s.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 const TABS = [["all", "All"], ["upcoming", "Upcoming"], ["none", "Nothing coming up"], ["nobot", "Not on Telegram"]] as const;
 type Tab = (typeof TABS)[number][0];
-type Params = { q?: string; c?: string; tab?: string; status?: string; with?: string; tag?: string; sort?: string };
+type Params = { m?: string; q?: string; c?: string; tab?: string; status?: string; with?: string; tag?: string; sort?: string };
 type Row = { c: Contact; kids: Contact[]; next?: ContactBooking; last?: ContactBooking; count: number; withWho: Set<string> };
 
 // wa.me wants a country code; a bare 8-digit number is a Singapore one.
@@ -90,6 +90,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         )}
       </div>
       <div className="content">
+        {q.m === "deleted" && <div className="ok-bar" role="status">Customer deleted.</div>}
         <nav className="tabs" aria-label="Show">
           {TABS.map(([id, label]) => (
             <a key={id} href={href(id)} aria-current={tab === id ? "page" : undefined}>{label}<span>{found.filter((r) => inTab(r, id)).length}</span></a>
