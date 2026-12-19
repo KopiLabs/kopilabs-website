@@ -201,7 +201,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                           <b>{l.title}</b> {l.trial && <span className="tag red">Trial</span>}
                           <div className="sub">{Math.round((new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000)} min{l.capacity > 1 ? ` · ${l.students.length} of ${l.capacity}` : ""}</div>
                         </td>
-                        <td className="hide-s"><span className="person"><i className="dot" style={{ background: tint(l.providerId).bd }} />{l.provider?.name ?? "—"}</span></td>
+                        <td className="hide-s"><span className="tutor"><i className="dot" style={{ background: tint(l.providerId).bd }} />{l.provider?.name ?? "—"}</span></td>
                         <td className="hide-s soft">{l.students.map((s) => s.split(" ")[0]).join(", ")}</td>
                         <td className="r">{statusTag(l)}</td>
                       </tr>

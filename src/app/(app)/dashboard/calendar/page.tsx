@@ -83,8 +83,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     : `${fmtDay(days[0], { day: "numeric", month: "short" })} – ${fmtDay(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
   const clientsLine = (l: Lesson) => `${l.students.length} ${(l.students.length === 1 ? v.client : v.clients).toLowerCase()}`;
 
-  /* time grid (day and week): 48px an hour (app.css uses the same number), 9 am to 6 pm, longer if there are lessons outside that */
-  const PX = 48 / 60;
+  /* time grid (day and week): 56px an hour (app.css uses the same number), 9 am to 6 pm, longer if there are lessons outside that */
+  const PX = 56 / 60;
   const nowMin = minutesIn(tz, new Date());
   let h0 = 9 * 60, h1 = 18 * 60;
   if (days.includes(todayYmd) && nowMin > h1 && nowMin < 22 * 60) h1 = Math.ceil(nowMin / 60) * 60;
