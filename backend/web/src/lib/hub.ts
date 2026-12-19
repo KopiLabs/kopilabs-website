@@ -16,7 +16,7 @@ export type Workspace = {
 };
 // The database's plan names, as customers know them from the pricing page.
 export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
-type Role = "owner" | "admin" | "provider";
+type Role = "owner" | "admin" | "front_desk" | "provider";
 export type Hub = { userId: string; email: string } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
 
 export const getHub = cache(async (): Promise<Hub> => {
@@ -48,8 +48,9 @@ export function vocab(w: Workspace): Vocab {
   const provider = l.provider || "Team member", client = l.contact || "Client", session = l.booking || "Appointment";
   return {
     provider, providers: l.providers || plural(provider), client, clients: l.clients || plural(client), session, sessions: l.sessions || plural(session),
-    // "Families" style page names only make sense for a business with a team; a solo practice just lists its clients.
-    contacts: w.type === "business" && l.group ? l.group : l.clients || plural(client),
+    // The page and menu say "Customers" for every business, whatever the template's old "group" label was (tuition said "Families").
+    // A solo practice just lists its own clients.
+    contacts: w.type === "business" ? "Customers" : l.clients || plural(client),
     guardian: l.guardian || null,
     newLabel: `New ${session.toLowerCase()}`,
   };
@@ -199,3 +200,12 @@ export async function contactsAndBookings(w: Workspace) {
   ]);
   return { contacts: (c.data ?? []) as Contact[], bookings: (b.data ?? []) as unknown as ContactBooking[] };
 }
+
+// The business's team, for choosing an account owner and for showing who wrote a note. Any member may read it.
+export type TeamMember = { user_id: string; email: string; role: Role };
+export async function teamOf(w: Workspace): Promise<TeamMember[]> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.rpc("team_names", { p_workspace: w.id });
+  return (data ?? []) as TeamMember[];
+}
+export const ROLE_NAMES: Record<Role, string> = { owner: "Owner", admin: "Admin", front_desk: "Front desk", provider: "Staff" };

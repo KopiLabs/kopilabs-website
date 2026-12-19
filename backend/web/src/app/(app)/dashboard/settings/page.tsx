@@ -56,7 +56,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const supabase = await supabaseServer();
   const [svcR, provR, linkR, ruleR, botR] = await Promise.all([
     supabase.from("services").select("id,name,duration_min,price_cents,capacity,is_trial,active").eq("workspace_id", w.id).order("name"),
-    supabase.from("providers").select("id,name,active").eq("workspace_id", w.id).order("name"),
+    supabase.from("providers").select("id,name,active,user_id").eq("workspace_id", w.id).order("name"),
     supabase.from("provider_services").select("provider_id,service_id"),
     supabase.from("availability_rules").select("provider_id,weekday,start_time,end_time").eq("workspace_id", w.id).order("start_time"),
     supabase.from("channels").select("id,external_id,status").eq("workspace_id", w.id).eq("type", "telegram").order("created_at"),
@@ -109,6 +109,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 {!ready && (x.done ? <span className="sdone" role="img" aria-label="Done">✓</span> : <span className="todo">To do</span>)}
               </a>
             ))}
+            <a href="/dashboard/settings/fields">Customer fields</a>
           </nav>
 
           <section className="panel setbody">
@@ -171,7 +172,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {here.id === "team" && !editing && (
               <>
                 <div className="sethead"><h2>{solo ? "You" : v.providers}</h2>{!solo && <a className="btn primary" href={href("team", "new")}>Add {one}</a>}</div>
-                <p className="lead">{solo ? "Your name, and which services you do." : "Who people can book, and which services they do. Letting them log in comes later."}</p>
+                <p className="lead">{solo ? "Your name, and which services you do." : "Who people can book, and which services they do."}</p>
                 {providers.length === 0 && <p className="none">Nobody here yet. Add your first {one}.</p>}
                 {[...activeProviders, ...providers.filter((x) => !x.active)].map((p) => (
                   <div className="sitem" key={p.id}>
@@ -184,6 +185,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                     )}
                   </div>
                 ))}
+                {!solo && (
+                  <p className="lead" style={{ marginTop: 20 }}>Who can sign in, and what they can do, is on the <a href="/dashboard/team"><b>Team and access</b></a> page.</p>
+                )}
               </>
             )}
             {here.id === "team" && editing && (

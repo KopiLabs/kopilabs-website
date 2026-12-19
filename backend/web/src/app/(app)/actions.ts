@@ -8,6 +8,9 @@ import { INDUSTRY_IDS } from "@/lib/industries";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Where the links in Supabase emails come back to. Supabase only follows addresses on its allowed Redirect URLs list.
+// Only an invite link may be followed after logging in; anything else goes to the dashboard.
+const nextQuery = (f: FormData) => { const n = afterLogin(f); return n === "/dashboard" ? "" : `&next=${encodeURIComponent(n)}`; };
+const afterLogin = (f: FormData) => { const n = String(f.get("next") ?? ""); return /^\/join\/[0-9a-f]{64}$/.test(n) ? n : "/dashboard"; };
 const confirmUrl = async (next: string) => `${(await headers()).get("origin")}/auth/confirm?next=${next}`;
 
 export async function login(formData: FormData) {
@@ -18,8 +21,8 @@ export async function login(formData: FormData) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error?.code === "email_not_confirmed") redirect("/login?e=confirm");
   if (error?.code === "over_request_rate_limit") redirect("/login?e=slow");
-  if (error) redirect("/login?e=bad");
-  redirect("/dashboard");
+  if (error) redirect(`/login?e=bad${nextQuery(formData)}`);
+  redirect(afterLogin(formData));
 }
 
 export async function signup(formData: FormData) {
@@ -28,13 +31,13 @@ export async function signup(formData: FormData) {
   if (!EMAIL.test(email)) redirect("/signup?e=email");
   if (password.length < 8) redirect("/signup?e=short");
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: await confirmUrl("/dashboard") } });
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: await confirmUrl(afterLogin(formData)) } });
   if (error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit") redirect("/signup?e=slow");
   if (error?.code === "weak_password") redirect("/signup?e=weak");
   if (error) redirect("/signup?e=failed");
   // With email confirmation switched on there is no session yet: ask them to check their inbox.
-  if (!data.session) redirect("/login?e=confirm");
-  redirect("/dashboard");
+  if (!data.session) redirect(`/login?e=confirm${nextQuery(formData)}`);
+  redirect(afterLogin(formData));
 }
 
 // Always answers the same way, so nobody can use this to find out who has an account.

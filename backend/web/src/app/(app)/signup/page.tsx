@@ -9,12 +9,14 @@ const MESSAGES: Record<string, string> = {
   failed: "We couldn't create that account. Try a different email, or log in if you already have one.",
 };
 
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
-  const { e } = await searchParams;
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ e?: string; next?: string }> }) {
+  const { e, next: nx } = await searchParams;
+  const next = nx && /^\/join\/[0-9a-f]{64}$/.test(nx) ? nx : "";
   return (
     <main className="auth">
       <form className="auth-card" action={signup}>
         <Logo />
+        {next && <input type="hidden" name="next" value={next} />}
         <h1>Create your account</h1>
         <p className="sub">Next you'll set up your business or your own practice.</p>
         {e && MESSAGES[e] && <div className="alert" role="alert">{MESSAGES[e]}</div>}
@@ -29,7 +31,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         </div>
         <button className="btn primary block" type="submit">Create account</button>
         <p className="auth-foot">
-          Already have one? <a href="/login">Log in</a>
+          Already have one? <a href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}>Log in</a>
         </p>
       </form>
     </main>

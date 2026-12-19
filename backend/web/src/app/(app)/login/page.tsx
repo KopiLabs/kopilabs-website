@@ -7,12 +7,14 @@ const MESSAGES: Record<string, string> = {
   link: "That email link didn't work. It may be old, or opened in a different browser. Try logging in, or ask for a new one.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
-  const { e } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ e?: string; next?: string }> }) {
+  const { e, next: nx } = await searchParams;
+  const next = nx && /^\/join\/[0-9a-f]{64}$/.test(nx) ? nx : "";
   return (
     <main className="auth">
       <form className="auth-card" action={login}>
         <Logo />
+        {next && <input type="hidden" name="next" value={next} />}
         <h1>Log in</h1>
         <p className="sub">Welcome back to Kopi Labs.</p>
         {e === "confirm" && <div className="info">Check your email to confirm your account, then log in.</div>}
@@ -30,7 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <a href="/forgot">Forgot your password?</a>
         </p>
         <p className="auth-foot">
-          New here? <a href="/signup">Create an account</a>
+          New here? <a href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}>Create an account</a>
         </p>
       </form>
     </main>

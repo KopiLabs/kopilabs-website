@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { contactsAndBookings, getHub, vocab, type Contact, type ContactBooking } from "@/lib/hub";
 import { Shell } from "../Shell";
 
@@ -8,6 +9,7 @@ const STATUS: Record<string, string> = { confirmed: "Booked", attended: "Attende
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; c?: string }> }) {
   const q = await searchParams;
+  if (q.c) redirect(`/dashboard/contacts/${encodeURIComponent(q.c)}`); // old links
   const hub = await getHub();
   if (!hub.workspace) return null;
   const w = hub.workspace, v = vocab(w);
@@ -34,43 +36,10 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
     return own.some((x) => x.name.toLowerCase().includes(term) || (x.email ?? "").toLowerCase().includes(term) || (digits.length >= 3 && (x.phone ?? "").replace(/\D/g, "").includes(digits)));
   };
   const rows = tops.filter(match);
-  const sel = q.c ? byId.get(q.c) : undefined;
-  const selTop = sel && (sel.kind === "student" && sel.parent_id && byId.has(sel.parent_id) ? byId.get(sel.parent_id)! : sel);
-  const selBookings: ContactBooking[] = selTop ? bookingsOf(selTop) : [];
-  const href = (id?: string) => `/dashboard/contacts?${new URLSearchParams({ ...(q.q ? { q: q.q } : {}), ...(id ? { c: id } : {}) })}`;
-
   return (
     <Shell hub={hub} v={v} active="contacts">
       <div className="top"><h1>{v.contacts}</h1><span className="date">{rows.length}{term ? " found" : ""}</span></div>
-      {selTop && (
-        <aside className="drawer" role="dialog" aria-label={`${selTop.name} details`}>
-          <div className="dh">
-            <div>
-              <h2>{selTop.name}</h2>
-              <p>{selTop.chat_id ? <span className="tag teal">On Telegram</span> : <span className="tag">Not on the bot</span>} {selTop.status !== "active" && <span className="tag amber">{selTop.status}</span>}</p>
-            </div>
-            <a className="btn sm ghost" href={href()}>Close</a>
-          </div>
-          <div className="dc">
-            <p>Phone: <b>{selTop.phone || "none on file"}</b></p>
-            {selTop.email && <p>Email: <b>{selTop.email}</b></p>}
-            <p>Added: <b>{new Intl.DateTimeFormat("en-SG", { timeZone: tz, day: "numeric", month: "short", year: "numeric" }).format(new Date(selTop.created_at))}</b></p>
-            {(kids.get(selTop.id) ?? []).length > 0 && <p>{v.clients}: <b>{(kids.get(selTop.id) ?? []).map((k) => k.name + (k.level ? ` (${k.level})` : "")).join(", ")}</b></p>}
-          </div>
-          <h3 className="mini">{v.sessions}</h3>
-          <div className="dc">
-            {selBookings.length === 0 && <p className="note">Nothing booked yet.</p>}
-            {selBookings.slice(0, 30).map((b) => (
-              <div className="dr" key={b.id}>
-                <div><b>{b.service?.name ?? "Booking"}</b><p>{fmt(b.start_at)} · {b.provider?.name ?? "—"}{b.student_name && b.student_name !== selTop.name ? ` · ${b.student_name}` : ""}</p></div>
-                <span className={`tag ${b.status === "attended" ? "teal" : b.status === "no_show" || b.status === "late_cancelled" ? "red" : b.status === "cancelled" ? "" : new Date(b.start_at).getTime() > now ? "amber" : ""}`}>{STATUS[b.status]}</span>
-              </div>
-            ))}
-            {selBookings.length > 30 && <p className="note">Showing the latest 30 of {selBookings.length}.</p>}
-          </div>
-        </aside>
-      )}
-      <div className={`content${selTop ? " with-drawer" : ""}`}>
+      <div className="content">
         <form method="get" action="/dashboard/contacts" className="ctool">
           <input className="input" type="search" name="q" defaultValue={q.q ?? ""} placeholder={`Search ${v.contacts.toLowerCase()} by name, phone or email`} aria-label="Search" />
           <button className="btn" type="submit">Search</button>
@@ -89,7 +58,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                 const next = [...bs].filter((b) => new Date(b.start_at).getTime() > now).sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
                 const names = (kids.get(c.id) ?? []).map((k) => k.name).filter((n) => n.toLowerCase() !== c.name.toLowerCase());
                 return (
-                  <a className="row crow" key={c.id} href={href(c.id)}>
+                  <a className="row crow" key={c.id} href={`/dashboard/contacts/${c.id}`}>
                     <span className="av">{initials(c.name)}</span>
                     <div>
                       <b>{c.name}</b>
