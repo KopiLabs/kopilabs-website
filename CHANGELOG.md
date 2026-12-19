@@ -5,8 +5,9 @@ What changed on the website, newest first. Add a line here with every pull reque
 ## 19 Dec 2026: calendar themes (Jun Hong)
 
 - The calendar has a coloured header with the dates, how many lessons are on screen and the busiest day. It uses the landing page colours and tile pattern by default.
-- **Theme button (owner only):** Kopi, Teh tarik, Peranakan, Pandan, Bandung, Blue pea, Plain, or the business's own colour. Lesson blocks can be soft or bold, and the tile pattern can be switched off. Everyone in the business sees the same look.
+- **Theme button (owner only):** Kopi, Kopi O, Teh tarik, Peranakan, Pandan, Bandung, Blue pea, Plain, or the business's own colour. Lesson blocks can be bold (the default) or soft, and the tile pattern can be switched off. Everyone in the business sees the same look.
 - Text on the header turns black or white, whichever reads better on the colour picked.
+- Lessons that overlap in a chain no longer sit on top of each other, and soft blocks have an outline.
 - Eight colours for people instead of four, so a fifth person no longer shares the first one's colour.
 - Saved in `workspaces.settings.calendar_look`, next to the booking rules. No database change. The code is in `src/lib/calendar-look.ts`.
 

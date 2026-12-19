@@ -3,8 +3,9 @@
 import type { CSSProperties } from "react";
 
 export const THEMES = {
-  kopi: { name: "Kopi", band: "#2a1a12", tint: "#f9f1e1", line: "#e8d9bd", accent: "#c9432a" }, // the landing page colours, and the default
-  teh: { name: "Teh tarik", band: "#955426", tint: "#fbefe2", line: "#ecd6bf" },
+  kopi: { name: "Kopi", band: "#80573c", tint: "#f9f1e1", line: "#e8d9bd", accent: "#c9432a" }, // the default: coffee with milk
+  kopio: { name: "Kopi O", band: "#2a1a12", tint: "#f6efe4", line: "#e2d5c0", accent: "#c9432a" },
+  teh: { name: "Teh tarik", band: "#b4591f", tint: "#fdf0e3", line: "#f0d5ba" },
   peranakan: { name: "Peranakan", band: "#23706b", tint: "#e6f2f1", line: "#c6dfdc" },
   pandan: { name: "Pandan", band: "#41692f", tint: "#ecf3e3", line: "#d0dfc1" },
   bandung: { name: "Bandung", band: "#ad3d66", tint: "#fcebf1", line: "#f0cfdb" },
@@ -20,7 +21,7 @@ export function readLook(raw: unknown): Look {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const color = typeof r.color === "string" && HEX.test(r.color) ? r.color.toLowerCase() : "#7a4a2b";
   const theme = typeof r.theme === "string" && (r.theme === "own" || Object.hasOwn(THEMES, r.theme)) ? (r.theme as Theme) : "kopi";
-  return { theme, blocks: r.blocks === "solid" ? "solid" : "soft", pattern: r.pattern !== false, color };
+  return { theme, blocks: r.blocks === "soft" ? "soft" : "solid", pattern: r.pattern !== false, color };
 }
 
 // black or white, whichever is easier to read on this colour
@@ -35,5 +36,8 @@ export function lookVars(look: Pick<Look, "theme" | "color">): CSSProperties {
     ? { band: look.color, tint: `color-mix(in srgb, ${look.color} 10%, white)`, line: `color-mix(in srgb, ${look.color} 24%, white)` }
     : THEMES[look.theme];
   const accent = t.accent ?? t.band;
-  return { "--c-band": t.band, "--c-on": look.theme === "plain" ? "#1c1714" : inkOn(t.band), "--c-tint": t.tint, "--c-line": t.line, "--c-acc": accent, "--c-acc-on": inkOn(accent) } as CSSProperties;
+  const on = look.theme === "plain" ? "#1c1714" : inkOn(t.band);
+  // the header's buttons step away from the words' colour, so the words on them stand out more than on the header itself
+  const button = `color-mix(in srgb, ${on === "#ffffff" ? "black" : "white"} 32%, ${t.band})`;
+  return { "--c-band": t.band, "--c-on": on, "--c-btn": button, "--c-tint": t.tint, "--c-line": t.line, "--c-acc": accent, "--c-acc-on": inkOn(accent) } as CSSProperties;
 }

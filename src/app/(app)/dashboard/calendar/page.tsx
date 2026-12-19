@@ -122,15 +122,22 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       ends[k] = e;
       return { l, s, e, k, n: 1 };
     });
-    placed.forEach((p) => { p.n = Math.max(...placed.filter((o) => o.s < p.e && p.s < o.e).map((o) => o.k + 1)); });
+    // everyone in an unbroken run of overlapping lessons gets the same width, or a wide one would sit on top of a narrow one
+    for (let i = 0; i < placed.length; ) {
+      let j = i, end = placed[i].e;
+      while (j < placed.length && placed[j].s < end) end = Math.max(end, placed[j++].e);
+      const run = placed.slice(i, j), n = Math.max(...run.map((p) => p.k + 1));
+      for (const p of run) p.n = n;
+      i = j;
+    }
     return placed;
   };
   const ev = (p: ReturnType<typeof lanesFor>[number]) => {
     const t = tintFor(allProviders, p.l.providerId);
     return (
-      <a className="ev" key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
-        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 2 : 0}px)`, ...block(t) }}>
-        <b>{p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
+      <a className={`ev${p.n > 2 ? " slim" : ""}`} key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
+        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 4 : 0}px)`, ...block(t) }}>
+        <b>{p.n > 3 ? timeLabel(p.s).replace(/(:00)? .m$/, "") : p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
         <span>{p.l.provider?.name ?? "—"}{p.n > 1 ? "" : `, ${p.l.title}`}</span>
         {p.e - p.s >= 75 && <span>{clientsLine(p.l)}</span>}
       </a>
@@ -468,7 +475,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {newCard}
       {closedCard}
       {lookCard}
-      <div style={lookVars(look)} className={`content calm cal-look${look.theme === "plain" ? " plain" : ""}${sel || wantNew || wantClosed || wantLook ? " with-drawer" : ""}`}>
+      <div style={lookVars(look)} className={`content calm cal-look${look.theme === "plain" ? " plain" : ""}${look.blocks === "soft" ? " soft" : ""}${sel || wantNew || wantClosed || wantLook ? " with-drawer" : ""}`}>
         {!wantClosed && !wantLook && message}
         {allProviders.length === 0 && !lessons.length ? (
           <section className="panel">
