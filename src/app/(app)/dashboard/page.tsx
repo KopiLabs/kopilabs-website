@@ -116,7 +116,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const date = (d: Date) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(d);
   const when = (iso: string) => { const d = ymdIn(tz, new Date(iso)); return `${d === todayYmd ? "Today" : d === addDays(todayYmd, -1) ? "Yesterday" : date(new Date(iso))}, ${time(iso)}`; };
   const open = (l: Lesson) => `/dashboard/calendar?v=day&d=${ymdIn(tz, new Date(l.start))}&b=${l.bookings[0].id}`;
-  const person = (id: string | null) => (id ? `/dashboard/contacts/${id}` : "/dashboard/contacts");
+  const person = (id: string | null) => (id ? `/dashboard/customers/${id}` : "/dashboard/customers");
   const hour = minutesIn(tz, now) / 60;
   const flash = m ? FLASH[m] : undefined;
 
@@ -158,7 +158,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                       <a className="btn sm primary" href={person(x.contactId)}>Open</a>
                     </Need>
                   ))}
-                  {more(queue.length, "waiting for a reply", "/dashboard/contacts")}
+                  {more(queue.length, "waiting for a reply", "/dashboard/customers")}
                   {clashes.slice(0, SHOWN).map(({ c, rows: r }) => {
                     const n = groupLessons(r, providers).length;
                     return (
@@ -181,7 +181,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                       </Need>
                     );
                   })}
-                  {more(followUps.length, "follow-ups due", "/dashboard/contacts")}
+                  {more(followUps.length, "follow-ups due", "/dashboard/customers")}
                   {unmarked.slice(0, SHOWN).map((l) => {
                     const one = l.bookings.length === 1 ? l.bookings[0] : null;
                     return (
@@ -212,7 +212,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                     <span className={`tag ${x.kind === "Trial" ? "amber" : "teal"}`}>{x.kind}</span>
                   </a>
                 ))}
-                {enquiries.length > 6 && <a className="need-more" href="/dashboard/contacts">{enquiries.length - 6} more</a>}
+                {enquiries.length > 6 && <a className="need-more" href="/dashboard/customers">{enquiries.length - 6} more</a>}
               </section>
             )}
           </div>

@@ -11,10 +11,10 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SOURCES = ["bot", "web", "walk_in", "phone", "referral", "other"];
 const FILE_TYPES: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg" };
-const back = (id: string, code: string): never => redirect(`/dashboard/contacts/${id}?m=${code}`);
+const back = (id: string, code: string): never => redirect(`/dashboard/customers/${id}?m=${code}`);
 const idOf = (f: FormData) => {
   const id = str(f, "id");
-  if (!UUID.test(id)) redirect("/dashboard/contacts");
+  if (!UUID.test(id)) redirect("/dashboard/customers");
   return id;
 };
 
@@ -54,7 +54,7 @@ export async function addNote(f: FormData) {
   const id = idOf(f), body = str(f, "body"), kind = str(f, "kind") === "health" ? "health" : "note";
   if (body.length < 1 || body.length > 2000) back(id, "note_len");
   const hub = await getHub();
-  if (!hub.workspace) redirect("/dashboard/contacts");
+  if (!hub.workspace) redirect("/dashboard/customers");
   const supabase = await supabaseServer();
   const { error } = await supabase.from("activity").insert({ workspace_id: hub.workspace!.id, contact_id: id, kind, body, created_by: hub.userId });
   back(id, error ? "denied" : "noted");
@@ -66,7 +66,7 @@ export async function addFollowUp(f: FormData) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) back(id, "fu_date");
   if (who && !UUID.test(who)) back(id, "failed");
   const hub = await getHub();
-  if (!hub.workspace) redirect("/dashboard/contacts");
+  if (!hub.workspace) redirect("/dashboard/customers");
   const supabase = await supabaseServer();
   const { error } = await supabase.from("follow_ups").insert({
     workspace_id: hub.workspace!.id, contact_id: id, title, due_at: midnight(day, hub.workspace!.timezone).toISOString(), assigned_to: who || null,
@@ -95,7 +95,7 @@ export async function uploadFile(f: FormData) {
   if (!ext) back(id, "file_type");
   if (up.size > 10 * 1024 * 1024) back(id, "file_big");
   const hub = await getHub();
-  if (!hub.workspace) redirect("/dashboard/contacts");
+  if (!hub.workspace) redirect("/dashboard/customers");
   const safe = up.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "document";
   const path = `${hub.workspace!.id}/${id}/${randomUUID()}.${ext}`;
   const supabase = await supabaseServer();

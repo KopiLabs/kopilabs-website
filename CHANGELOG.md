@@ -19,6 +19,14 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Lessons on closed days:** if lessons are still booked while you are closed, the Closed days button shows a small red "!", and the panel lists them. Open one to move or cancel it, or press "Keep them". Keeping is remembered per device, so each person confirms for themselves.
 - **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
 
+## 19 Dec 2026: customers, reports and settings (Rif)
+
+- **Customers** (was Contacts, now `/dashboard/customers`): tabs, search, filters and sorting; call, WhatsApp and copy buttons; a full add-customer page; import from a spreadsheet with a duplicate check; CSV download.
+- **Reports** (new, owner and admin): totals against the period before, weekly trend, peak booking times, tutor scorecard, popular services, no-shows and cancellations.
+- **Settings:** business details and wording, booking rules, FAQs, privacy contact.
+- **Team and access:** clearer cards for what each role can do. **Menu** is grouped.
+- `supabase/demo_data.sql`: made-up data for demos on a local database only.
+
 ## 19 Dec 2026: tests run on every pull request (Winston)
 
 - The tests (every migration and the seed from scratch, then the app's type check and build) run from `.github/workflows/backend-tests.yml` on every pull request and every push to `main`. Before #5 they sat in a subfolder, where GitHub never runs them.

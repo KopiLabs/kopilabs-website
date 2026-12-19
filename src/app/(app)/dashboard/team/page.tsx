@@ -3,6 +3,7 @@ import { getHub, ROLE_NAMES, teamOf, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { changeRole, removeMember, revokeInvite } from "../team-actions";
 import { Shell } from "../Shell";
+import { RoleCards } from "./roles";
 import { InviteForm } from "./ui";
 
 export const dynamic = "force-dynamic";
@@ -12,17 +13,6 @@ const FLASH: Record<string, [string, boolean]> = {
   owner_only: ["Only the owner can do that to an admin.", false], owner_locked: ["The owner can't be changed or removed.", false],
   self: ["You can't do that to yourself.", false], denied: ["Only the owner or an admin can do that.", false], failed: ["That didn't work. Refresh and try again.", false],
 };
-// What each role can do. Read only: the roles are fixed, so nobody can build a role that breaks the rules.
-const CHART: { what: string; owner: string; admin: string; front_desk: string; provider: string }[] = [
-  { what: "See customers", owner: "All", admin: "All", front_desk: "All", provider: "Their own" },
-  { what: "Edit customers and add notes", owner: "Yes", admin: "Yes", front_desk: "Yes", provider: "Their own" },
-  { what: "Make, move and cancel bookings", owner: "Yes", admin: "Yes", front_desk: "Yes", provider: "Their own" },
-  { what: "Customer documents", owner: "Yes", admin: "Yes", front_desk: "Yes", provider: "No" },
-  { what: "Delete customers", owner: "Yes", admin: "Yes", front_desk: "No", provider: "No" },
-  { what: "Settings, services and prices", owner: "Yes", admin: "Yes", front_desk: "No", provider: "No" },
-  { what: "Invite and remove people", owner: "Yes", admin: "Staff and front desk", front_desk: "No", provider: "No" },
-  { what: "Admins and billing", owner: "Yes", admin: "No", front_desk: "No", provider: "No" },
-];
 const initials = (s: string) => s.slice(0, 2).toUpperCase();
 const when = (iso: string, tz: string) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, day: "numeric", month: "short" }).format(new Date(iso));
 
@@ -107,20 +97,6 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                 </div>
               </section>
             )}
-
-            <section className="panel">
-              <header><span>What each role can do</span></header>
-              <div className="chartwrap">
-                <table className="tbl rolechart">
-                  <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Front desk</th><th>Staff</th></tr></thead>
-                  <tbody>
-                    {CHART.map((r) => (
-                      <tr key={r.what}><td>{r.what}</td>{[r.owner, r.admin, r.front_desk, r.provider].map((c, i) => <td key={i} className={c === "No" ? "no" : ""}>{c}</td>)}</tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
           </div>
 
           <div className="cust-col">
@@ -130,6 +106,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             </section>
           </div>
         </div>
+        <RoleCards you={hub.role} />
       </div>
     </Shell>
   );

@@ -12,6 +12,7 @@ const initials = (s: string) => s.split(/\s+/).map((x) => x[0]).slice(0, 2).join
 const STATUS: Record<string, string> = { confirmed: "Booked", attended: "Attended", no_show: "No-show", cancelled: "Cancelled", late_cancelled: "Late cancel" };
 const SOURCES: Record<string, string> = { bot: "Chat bot", web: "Booking page", walk_in: "Walk-in", phone: "Phone call", referral: "Referral", other: "Other" };
 const FLASH: Record<string, [string, boolean]> = {
+  partial: ["The customer was added, but some details didn't save. Check the page and add what's missing.", false],
   saved: ["Saved.", true], noted: ["Note added.", true], fu_added: ["Follow-up added.", true], fu_done: ["Follow-up completed.", true],
   fu_reopened: ["Follow-up reopened.", true], file_added: ["Document uploaded.", true], file_removed: ["Document removed.", true],
   name: ["Please enter a name.", false], phone: ["That phone number doesn't look right.", false], email: ["That email doesn't look right.", false],
@@ -38,9 +39,9 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     // Also what staff see for a customer they don't serve (the database hides it from them), so say so without naming anyone.
     return (
       <Shell hub={hub} v={v} active="contacts">
-        <div className="top"><a className="crumb" href="/dashboard/contacts">{v.contacts}</a><span className="crumb-sep" aria-hidden>›</span><h1>Not found</h1></div>
+        <div className="top"><a className="crumb" href="/dashboard/customers">{v.contacts}</a><span className="crumb-sep" aria-hidden>›</span><h1>Not found</h1></div>
         <div className="content">
-          <section className="panel"><div className="empty"><h3>We couldn&apos;t find that customer</h3><p>They may have been removed, or you may not have access to them.</p><p><a className="btn" href="/dashboard/contacts">Back to {v.contacts.toLowerCase()}</a></p></div></section>
+          <section className="panel"><div className="empty"><h3>We couldn&apos;t find that customer</h3><p>They may have been removed, or you may not have access to them.</p><p><a className="btn" href="/dashboard/customers">Back to {v.contacts.toLowerCase()}</a></p></div></section>
         </div>
       </Shell>
     );
@@ -125,7 +126,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   return (
     <Shell hub={hub} v={v} active="contacts">
       <div className="top">
-        <a className="crumb" href="/dashboard/contacts">{v.contacts}</a><span className="crumb-sep" aria-hidden>›</span><h1>{cust.name}</h1>
+        <a className="crumb" href="/dashboard/customers">{v.contacts}</a><span className="crumb-sep" aria-hidden>›</span><h1>{cust.name}</h1>
       </div>
       <div className="content">
         <section className="panel cust-card">
@@ -315,7 +316,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                   {kids.map((k) => (
                     <div className="row crow" key={k.id}>
                       <span className="av">{initials(k.name)}</span>
-                      <div><b>{k.name}</b><p className="note">{k.level || "No level set"}</p></div>
+                      <div><b>{k.name}</b><p className="note">{[k.level, k.school].filter(Boolean).join(" · ") || "No level set"}</p></div>
                     </div>
                   ))}
                 </div>
