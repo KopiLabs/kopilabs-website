@@ -122,10 +122,10 @@ export async function upcomingIn(w: Workspace, spans: { from: Date; to: Date }[]
 }
 
 export type ClosedDay = { id: string; day: string; reason: string | null; start_time?: string | null; end_time?: string | null };
-// When the whole business is shut, all day or for some hours, from today on.
-export async function closedDaysOf(w: Workspace): Promise<ClosedDay[]> {
+// When the whole business is shut, all day or for some hours, from today on (or from an earlier day).
+export async function closedDaysOf(w: Workspace, from = ymdIn(w.timezone, new Date())): Promise<ClosedDay[]> {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("closed_days").select("*").eq("workspace_id", w.id).gte("day", ymdIn(w.timezone, new Date())).order("day").limit(200);
+  const { data } = await supabase.from("closed_days").select("*").eq("workspace_id", w.id).gte("day", from).order("day").limit(200);
   return (data ?? []) as ClosedDay[];
 }
 // Lessons still booked while the business is closed, per closure. "Kept" ones were already seen on this device and are fine.
@@ -234,29 +234,55 @@ export async function setupSteps(w: Workspace): Promise<{ id: string; label: str
   ];
 }
 
-export type Waiting = { contactId: string | null; name: string; text: string; waitMin: number };
-// People who asked for a person. Only owners and admins can read these (row level security), so a tutor gets an empty list.
+export type Waiting = { contactId: string | null; name: string; phone: string | null; text: string; quote: boolean; waitMin: number };
+// The bot saves why it passed someone on as a short code. Anything else is shown as it is.
+const ASKED: Record<string, string> = {
+  button: "Asked to talk to a person", late_change: "Wants to change a booking after the cut-off",
+  data_request: "Asked about their personal data", unmatched: "The bot didn't understand their message",
+};
+// People who asked for a person and haven't had a reply yet, longest wait first. Owners, admins and front desk can read these (row
+// level security), so staff get an empty list. A reply counts when it is logged in `messages`, or when staff hand the chat back to the bot.
 export async function waitingFor(w: Workspace): Promise<Waiting[]> {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("staff_threads").select("reason,handed_off_at,contact:contacts(id,name)")
+  const { data, error } = await supabase.from("staff_threads").select("reason,handed_off_at,contact:contacts(id,name,phone)")
     .eq("workspace_id", w.id).eq("status", "staff").order("handed_off_at");
+  if (error) throw new Error("Waiting chats didn't load"); // never show a failed load as "no one is waiting"
+  const threads = data as unknown as { reason: string; handed_off_at: string; contact: { id: string; name: string; phone: string | null } | null }[];
+  const ids = threads.flatMap((t) => (t.contact ? [t.contact.id] : []));
+  if (!ids.length && !threads.length) return [];
+  const { data: said } = await supabase.from("messages").select("contact_id,direction,body,created_at").eq("workspace_id", w.id).in("contact_id", ids)
+    .gte("created_at", threads[0].handed_off_at).order("created_at", { ascending: false }).limit(500);
   const now = Date.now();
-  return ((data ?? []) as unknown as { reason: string; handed_off_at: string; contact: { id: string; name: string } | null }[]).map((r) => ({
-    contactId: r.contact?.id ?? null,
-    name: r.contact?.name ?? "Someone",
-    text: r.reason || "Asked to talk to a person",
-    waitMin: Math.max(0, Math.round((now - new Date(r.handed_off_at).getTime()) / 60000)),
-  }));
+  return threads.flatMap((t) => {
+    const chat = (said ?? []).filter((x) => x.contact_id === t.contact?.id && x.created_at >= t.handed_off_at); // newest first
+    if (chat[0]?.direction === "out") return []; // the last word was ours
+    // waiting since their first message after our last reply, or since they asked
+    const reply = chat.findIndex((x) => x.direction === "out");
+    const unanswered = reply < 0 ? chat : chat.slice(0, reply);
+    const since = reply < 0 ? t.handed_off_at : unanswered[unanswered.length - 1].created_at;
+    return [{
+      contactId: t.contact?.id ?? null, name: t.contact?.name ?? "Someone", phone: t.contact?.phone ?? null,
+      text: chat[0]?.body ?? ASKED[t.reason] ?? (t.reason || ASKED.button), quote: !!chat[0],
+      waitMin: Math.max(0, Math.round((now - new Date(since).getTime()) / 60000)),
+    }];
+  }).sort((a, b) => b.waitMin - a.waitMin);
 }
+
+// wa.me wants a country code; a bare 8-digit number is a Singapore one.
+export const waNumber = (phone: string) => {
+  const d = phone.replace(/\D/g, "");
+  return d.length === 8 ? "65" + d : d;
+};
 
 export type Enquiry = { contactId: string | null; name: string; text: string; kind: "Trial" | "New"; at: string };
 // New in the last 24 hours: trial bookings, and new leads.
-export async function newEnquiries(w: Workspace): Promise<Enquiry[]> {
+export async function newEnquiries(w: Workspace, on?: { start: Date; end: Date }): Promise<Enquiry[]> {
   const supabase = await supabaseServer();
-  const since = new Date(Date.now() - 86400000).toISOString();
+  const since = (on?.start ?? new Date(Date.now() - 86400000)).toISOString(), until = (on?.end ?? new Date()).toISOString();
+  const stages = on ? ["new", "contacted", "trial_booked", "enrolled", "lost"] : ["new"];
   const [leads, trials] = await Promise.all([
-    supabase.from("leads").select("contact_id,parent_name,student_name,notes,preferred_time,created_at").eq("workspace_id", w.id).eq("stage", "new").gte("created_at", since),
-    supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).neq("status", "cancelled").gte("created_at", since),
+    supabase.from("leads").select("contact_id,parent_name,student_name,notes,preferred_time,created_at").eq("workspace_id", w.id).in("stage", stages).gte("created_at", since).lt("created_at", until),
+    supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).neq("status", "cancelled").gte("created_at", since).lt("created_at", until),
   ]);
   const out: Enquiry[] = [];
   for (const b of ((trials.data ?? []) as unknown as BookingRow[]).filter((x) => x.service?.is_trial))

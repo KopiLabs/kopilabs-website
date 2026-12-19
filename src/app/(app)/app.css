@@ -732,3 +732,13 @@ a.blk { text-decoration: none; }
 .setup-list .ok { color: var(--ink3); }
 .setup-list .ok i { background: var(--teal); border-color: var(--teal); color: #fff; }
 @media (max-width: 760px) { .block-title { margin-bottom: -4px; } }
+.replies.hot { border-color: #eebfb4; }
+.replies.hot > header { background: var(--red-bg); border-radius: 11px 11px 0 0; }
+.replies > header .badge { margin-left: 8px; display: inline-block; }
+.replies .none { margin: 0; padding: 14px var(--pad); color: var(--ink2); font-size: 13px; }
+.need p.said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.need .waited { flex: none; font-size: 13px; font-weight: 600; color: var(--red); }
+@media (max-width: 480px) { .replies > header { flex-wrap: wrap; gap: 2px; } .replies .need > div { flex-basis: calc(100% - 46px); } .replies .waited, .replies .need .acts { margin-left: 46px; } .replies .need { row-gap: 8px; } }
+.day-tools, .day-step { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.day-step { gap: 4px; flex-wrap: nowrap; }
+.day-pick .input { height: 28px; width: 136px; padding: 0 8px; border-radius: 7px; font-size: 13px; }

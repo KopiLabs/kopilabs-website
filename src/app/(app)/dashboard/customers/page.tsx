@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { contactsAndBookings, getHub, vocab, type Contact, type ContactBooking } from "@/lib/hub";
+import { contactsAndBookings, getHub, vocab, type Contact, type ContactBooking, waNumber } from "@/lib/hub";
 import { Shell } from "../Shell";
 import { CopyNumber, FilterForm } from "./ui";
 
@@ -10,12 +10,6 @@ const TABS = [["all", "All"], ["upcoming", "Upcoming"], ["none", "Nothing coming
 type Tab = (typeof TABS)[number][0];
 type Params = { m?: string; q?: string; c?: string; tab?: string; status?: string; with?: string; tag?: string; sort?: string };
 type Row = { c: Contact; kids: Contact[]; next?: ContactBooking; last?: ContactBooking; count: number; withWho: Set<string> };
-
-// wa.me wants a country code; a bare 8-digit number is a Singapore one.
-const waNumber = (phone: string) => {
-  const d = phone.replace(/\D/g, "");
-  return d.length === 8 ? "65" + d : d;
-};
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<Params> }) {
   const q = await searchParams;

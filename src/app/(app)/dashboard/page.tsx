@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, dayRange, followUpsDue, fullness, getHub, midnight, minutesIn, newEnquiries, providersOf, setupSteps, vocab,
-  waitingFor, weekDays, ymdIn, type BookingRow, type ContactBooking, type Enquiry, type Waiting,
+  waitingFor, waNumber, weekDays, ymdIn, type BookingRow, type ContactBooking, type Enquiry, type Waiting,
 } from "@/lib/hub";
 import { groupLessons, hourLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { clock } from "@/lib/clock";
@@ -11,6 +11,7 @@ import { markBooking } from "./booking-actions";
 import { setFollowUpDone } from "./contact-actions";
 import { INDUSTRIES } from "@/lib/industries";
 import { Logo } from "../Logo";
+import { DayPick } from "./DayPick";
 import { Flash } from "./Flash";
 import { Trend } from "./reports/charts";
 import { Shell } from "./Shell";
@@ -78,8 +79,8 @@ function Need({ dot, title, sub, late, children }: { dot: "red" | "amber"; title
 }
 
 // Today: the numbers first, then charts, what needs doing, the day's lessons and the rest. Owners, admins and front desk see the business; staff see their own.
-export default async function Today({ searchParams }: { searchParams: Promise<{ e?: string; m?: string; p?: string; mark?: string }> }) {
-  const { e, m, p: picked, mark } = await searchParams;
+export default async function Today({ searchParams }: { searchParams: Promise<{ e?: string; m?: string; p?: string; d?: string; mark?: string }> }) {
+  const { e, m, p: picked, d: asked, mark } = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return <SetupForm error={e} />;
 
@@ -92,22 +93,27 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const session = v.session.toLowerCase(), sessions = v.sessions.toLowerCase();
 
   const now = new Date();
-  const day = dayRange(tz, now);
   const todayYmd = ymdIn(tz, now), tomorrowYmd = addDays(todayYmd, 1);
+  // ?d=2026-12-17 shows that one date only; anything that isn't a real date is ignored, and today is the normal page
+  const real = /^20\d{2}-\d{2}-\d{2}$/.test(asked ?? "") && !isNaN(Date.parse(`${asked}T00:00:00Z`)) && addDays(asked!, 0) === asked;
+  const pick = real && asked !== todayYmd ? asked! : null;
+  const day = pick ? { start: midnight(pick, tz), end: midnight(addDays(pick, 1), tz) } : dayRange(tz, now);
+  const future = day.start > now;
   const week = weekDays(tz, now);
   // a week back for attendance not marked yet, to a week ahead for how full the days are
   const tomorrowEnd = midnight(addDays(todayYmd, 2), tz);
-  const [providers, allRows, closed, followUps, waiting, enquiries, { contacts, bookings }, priced] = await Promise.all([
+  const [providers, allRows, closed, due, waiting, enquiries, { contacts, bookings }, priced] = await Promise.all([
     providersOf(w),
-    bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), midnight(addDays(todayYmd, 8), tz)),
-    closedDaysOf(w),
+    pick ? bookingsBetween(w, day.start, day.end) : bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), midnight(addDays(todayYmd, 8), tz)),
+    closedDaysOf(w, pick && pick < todayYmd ? pick : undefined),
     followUpsDue(w, day.end, tutor ? hub.userId : undefined),
     lead ? waitingFor(w) : Promise.resolve([] as Waiting[]),
-    lead ? newEnquiries(w) : Promise.resolve([] as Enquiry[]),
+    lead ? newEnquiries(w, pick ? day : undefined) : Promise.resolve([] as Enquiry[]),
     contactsAndBookings(w), // a tutor only gets their own (row level security)
     manager ? (await supabaseServer()).from("services").select("name,price_cents").eq("workspace_id", w.id) : Promise.resolve({ data: [] }),
   ]);
-  const clashes = lead ? (await closedClashes(w, closed)).filter((x) => !x.kept) : [];
+  const clashes = lead ? (await closedClashes(w, closed)).filter((x) => !x.kept && (!pick || x.c.day === pick)) : [];
+  const followUps = pick ? due.filter((x) => new Date(x.due_at) >= day.start) : due; // one date: only what was due that day
 
   const rows = allRows.filter((b) => (b.status as string) !== "late_cancelled");
   const within = (from: Date, until: Date) => groupLessons(rows.filter((b: BookingRow) => new Date(b.start_at) >= from && new Date(b.start_at) < until), providers);
@@ -116,11 +122,11 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const ended = (l: Lesson) => new Date(l.end) <= now;
   // on a busy day, show what's on now and next; the rest is a link to the calendar
   const ahead = lessons.filter((l) => !ended(l));
-  const listed = lessons.length <= ROWS ? lessons : ahead.length ? ahead.slice(0, ROWS) : lessons.slice(-ROWS);
+  const listed = pick || lessons.length <= ROWS ? lessons : ahead.length ? ahead.slice(0, ROWS) : lessons.slice(-ROWS);
   const hiddenDone = lessons.filter((l) => ended(l) && !listed.includes(l)).length, hiddenLater = lessons.length - listed.length - hiddenDone;
   const unmarked = groupLessons(rows.filter((b) => b.status === "confirmed" && new Date(b.end_at) <= now), providers).reverse(); // newest first
-  const queue = [...waiting].sort((a, b) => b.waitMin - a.waitMin);
-  const total = queue.length + clashes.length + followUps.length + unmarked.length;
+  const queue = waiting; // longest wait first
+  const total = clashes.length + followUps.length + unmarked.length;
 
   const time = (iso: string) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).toLowerCase();
   const date = (d: Date) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(d);
@@ -130,7 +136,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const hour = minutesIn(tz, now) / 60;
   const flash = m ? FLASH[m] : undefined;
 
-  const closedToday = closed.find((c) => c.day === todayYmd), closedTomorrow = closed.find((c) => c.day === tomorrowYmd);
+  const closedToday = closed.find((c) => c.day === (pick ?? todayYmd)), closedTomorrow = closed.find((c) => c.day === tomorrowYmd);
   const shut = (c: { start_time?: string | null; end_time?: string | null }) => (c.start_time && c.end_time ? `closed ${clock(c.start_time)} to ${clock(c.end_time)}` : "closed");
   const tomorrowText = [closedTomorrow && shut(closedTomorrow), tomorrow.length > 0 && `${pl(tomorrow.length, session, sessions)}, first at ${time(tomorrow[0].start)}`].filter(Boolean).join(" · ") || `no ${sessions}`;
 
@@ -157,9 +163,10 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     return { label: name, tip: back ? `Week from ${name}` : "This week", value: count(start, mondayOf(back - 1)) };
   });
   /* one period for every number, against the one before (a day is compared with the same weekday last week) */
-  const days = PERIODS.find(([d]) => String(d) === picked)?.[0] ?? 7;
+  const days = pick ? 1 : PERIODS.find(([d]) => String(d) === picked)?.[0] ?? 7;
   const shift = days === 1 ? 7 : days;
-  const from = midnight(addDays(todayYmd, 1 - days), tz).getTime(), dayEnd = day.end.getTime();
+  const from = midnight(addDays(pick ?? todayYmd, 1 - days), tz).getTime(), dayEnd = day.end.getTime();
+  const upTo = Math.min(now.getTime(), dayEnd); // a past date counts as a whole day
   const earlier = (ms: number) => ms - shift * DAY;
   const price = new Map((priced.data ?? []).map((x) => [x.name as string, Number(x.price_cents) || 0]));
   const figures = (start: number, until: number, whole: number) => {
@@ -173,10 +180,10 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       seen: new Set(list.filter((b) => b.status === "attended").map((b) => b.student_contact_id ?? b.student_name)).size,
     };
   };
-  const cur = figures(from, now.getTime(), dayEnd), prev = figures(earlier(from), earlier(now.getTime()), earlier(dayEnd));
+  const cur = figures(from, upTo, dayEnd), prev = figures(earlier(from), earlier(upTo), earlier(dayEnd));
   const first = bookings.reduce((least, b) => Math.min(least, at(b)), Infinity);
-  const comparable = first < earlier(from) + DAY; // only when records go back over the whole earlier period
-  const before = days === 1 ? `last ${new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long" }).format(now)}` : `the ${days} days before`;
+  const comparable = !future && first < earlier(from) + DAY; // only when records go back over the whole earlier period
+  const before = pick ? `the ${new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long" }).format(day.start)} before` : days === 1 ? `last ${new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long" }).format(now)}` : `the ${days} days before`;
   type Change = { text: string; tone?: "good" | "bad" } | null;
   const change = (a: number | null, b: number | null, unit: "%" | "pts" | "n", lessIsBetter = false): Change => {
     if (!comparable || a === null || b === null || (unit === "%" && !b)) return null;
@@ -185,26 +192,29 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     return { text: `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}${unit === "%" ? "%" : unit === "pts" ? (Math.abs(d) === 1 ? " point" : " points") : ""} vs`, tone: d > 0 !== lessIsBetter ? "good" : "bad" };
   };
   const running = new Set(rows.filter((b) => new Date(b.end_at) > now).map((b) => b.id)); // still going on, so nothing to mark yet
-  const pending = between(from, now.getTime()).filter((b) => b.status === "confirmed" && !running.has(b.id)).length; // these count for nothing until someone marks them
+  const pending = between(from, upTo).filter((b) => b.status === "confirmed" && !running.has(b.id)).length; // these count for nothing until someone marks them
   const report = manager ? `/dashboard/reports?days=${days === 30 ? 90 : 30}` : undefined;
+  const span1 = pick ? "that day" : "in this period";
   const kpis: { label: string; value: string | number; change: Change; none: string; href?: string }[] = [
-    { label: v.sessions, value: cur.lessons, change: change(cur.lessons, prev.lessons, "%"), none: "booked in this period", href: "/dashboard/calendar" },
+    { label: v.sessions, value: cur.lessons, change: change(cur.lessons, prev.lessons, "%"), none: `booked ${span1}`, href: pick ? `/dashboard/calendar?v=day&d=${pick}` : "/dashboard/calendar" },
     { label: "Turned up", value: cur.turnUp === null ? "–" : `${cur.turnUp}%`, change: change(cur.turnUp, prev.turnUp, "pts"), none: cur.marked ? pl(cur.missed, "no-show", "no-shows") : "nothing marked yet", href: report },
     lead
-      ? { label: `New ${v.contacts.toLowerCase()}`, value: cur.joined, change: change(cur.joined, prev.joined, "n"), none: "joined in this period", href: "/dashboard/customers" }
+      ? { label: `New ${v.contacts.toLowerCase()}`, value: cur.joined, change: change(cur.joined, prev.joined, "n"), none: `joined ${span1}`, href: "/dashboard/customers" }
       : { label: `${v.clients} seen`, value: cur.seen, change: change(cur.seen, prev.seen, "n"), none: "marked as attended" },
     manager && [...price.values()].some((x) => x > 0)
       ? { label: "Value attended", value: `$${cur.value.toLocaleString("en-SG")}`, change: pending ? null : change(cur.value, prev.value, "%"), none: pending ? `${pending} not marked yet` : "at your list prices", href: report }
-      : { label: "Cancelled", value: cur.cancelled, change: change(cur.cancelled, prev.cancelled, "n", true), none: "in this period", href: report },
+      : { label: "Cancelled", value: cur.cancelled, change: change(cur.cancelled, prev.cancelled, "n", true), none: span1, href: report },
   ];
 
   /* how full: this week by day, and the week ahead for finding gaps to fill */
   const mine = tutor ? providers.find((x) => x.user_id === hub.userId)?.id ?? "none" : undefined;
   const ahead7 = Array.from({ length: 7 }, (_, i) => addDays(todayYmd, i + 1));
-  const load = await fullness(w, todayYmd, ahead7[6], rows, mine);
+  const load = await fullness(w, pick ?? todayYmd, pick ?? ahead7[6], rows, mine);
   const rooms = [todayYmd, ...ahead7.slice(0, 6)].map((ymd) => ({ ymd, ...load(ymd), name: ymd === todayYmd ? "Today" : date(midnight(ymd, tz)).slice(0, 3) }));
   const openMin = rooms.reduce((n, d) => n + d.open, 0), bookedMin = rooms.reduce((n, d) => n + d.booked, 0);
   const share = (d: { open: number; booked: number }) => (d.open ? Math.round((d.booked / d.open) * 100) : 0);
+  const that = pick ? load(pick) : null;
+  const dropped = pick ? between(from, dayEnd).filter((b) => !kept(b)).sort((a, b) => at(a) - at(b)) : [];
   const hoursFree = Math.round((openMin - bookedMin) / 60);
 
   // came in the last 60 days, with nothing booked next: the ones to ring
@@ -222,7 +232,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
   /* worth knowing: plain sentences worked out from the numbers, each with something to do. Only when there's enough to go on. */
   const tips: { title: string; text: string; go: string; href: string }[] = [];
-  if (lead) {
+  if (lead && !pick) {
     const month = between(now.getTime() - 30 * DAY, now.getTime()), monthBefore = between(now.getTime() - 60 * DAY, now.getTime() - 30 * DAY);
     const misses = (list: ContactBooking[]) => list.filter((b) => b.status === "no_show");
     const byFamily = new Map<string, number>();
@@ -242,7 +252,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     const top = [...slots].sort((a, b) => b[1] - a[1])[0];
     if (held.length >= 20 && top) tips.push({ title: `${top[0].replace(",", "")} is your busiest time`, text: `${top[1]} bookings in the last 30 days. Worth adding a slot if people ask for it.`, go: manager ? "See reports" : "Open calendar", href: manager ? "/dashboard/reports?days=30" : "/dashboard/calendar" });
   }
-  const steps = manager && bookings.length === 0 ? await setupSteps(w) : null; // brand new: show what to do, not a page of zeros
+  const steps = manager && !pick && bookings.length === 0 ? await setupSteps(w) : null; // brand new: show what to do, not a page of zeros
   const stepsDone = steps?.filter((x) => x.done).length ?? 0, nextStep = steps?.find((x) => !x.done);
 
   /* ───── one row per person, across the hours that matter today ───── */
@@ -262,19 +272,32 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   return (
     <Shell hub={hub} v={v} waiting={queue.length}>
       <div className="top">
-        <h1>Today</h1>
-        <span className="date">{date(now)}</span>
+        <h1>{pick ? "One day" : "Today"}</h1>
+        <span className="date">{date(pick ? day.start : now)}</span>
       </div>
       <div className="content">
         {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
         <div className="hello">
           <div>
-            <h2>Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}</h2>
-            <p>{lessons.length ? `${pl(lessons.length, session, sessions)} today` : `No ${sessions} today`}
-              {queue.length > 0 && <> · <a className="hot" href="#needs">{queue.length} waiting for a reply</a></>}
-              {" · "}{total ? <a href="#needs">{pl(total, "thing needs", "things need")} you</a> : "nothing needs you"}</p>
+            <h2>{pick ? new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(day.start) : `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}`}</h2>
+            {pick ? (
+              <p>{lessons.length ? pl(lessons.length, session, sessions) : `No ${sessions}`}{that!.open > 0 && ` · ${share(that!)}% full`} · <a href="/dashboard">Back to today</a></p>
+            ) : (
+              <p>{lessons.length ? `${pl(lessons.length, session, sessions)} today` : `No ${sessions} today`}
+                {queue.length > 0 && <> · <a className="hot" href="#replies">{queue.length} waiting for your reply</a></>}
+                {total > 0 ? <> · <a href="#needs">{pl(total, "thing", "things")} to do</a></> : queue.length === 0 && " · nothing needs you"}</p>
+            )}
           </div>
-          {!steps && <nav className="pills" aria-label="Period for the numbers">{PERIODS.map(([d, label]) => <a key={d} href={`/dashboard?p=${d}`} aria-pressed={d === days}>{label}</a>)}</nav>}
+          {!steps && (
+            <div className="day-tools">
+              <nav className="pills" aria-label="Period for the numbers">{PERIODS.map(([d, label]) => <a key={d} href={`/dashboard?p=${d}`} aria-pressed={!pick && d === days}>{label}</a>)}</nav>
+              <div className="day-step">
+                {pick && <a className="btn sm" href={`/dashboard?d=${addDays(pick, -1)}`} aria-label="Day before">‹</a>}
+                <DayPick key={pick ?? "none"} day={pick ?? undefined} />
+                {pick && <a className="btn sm" href={`/dashboard?d=${addDays(pick, 1)}`} aria-label="Day after">›</a>}
+              </div>
+            </div>
+          )}
         </div>
 
         {steps ? (
@@ -296,6 +319,30 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               })}
             </section>
 
+            {lead && !pick && (
+              <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
+                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply from the alert in your Telegram staff chat" : "All answered"}</span></header>
+                {queue.length === 0 ? <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : (
+                  <ul className="needs">
+                    {queue.slice(0, 6).map((x, i) => (
+                      <li className="need" key={x.contactId ?? i}>
+                        <span className="av" aria-hidden>{x.name.split(/\s+/).map((y) => Array.from(y)[0]).slice(0, 2).join("").toUpperCase()}</span>
+                        <div><b>{x.name}</b><p className="said">{x.quote ? `“${x.text}”` : x.text}</p></div>
+                        <span className="waited">{x.waitMin < 1 ? "Just now" : `Waiting ${ago(x.waitMin)}`}</span>
+                        <span className="acts">
+                          {x.phone && <a className="btn sm primary" href={`https://wa.me/${waNumber(x.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${x.name}`}>WhatsApp</a>}
+                          {x.phone && <a className="btn sm" href={`tel:${x.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${x.name}`}>Call</a>}
+                          <a className="btn sm" href={person(x.contactId)} aria-label={`Open ${x.name}`}>Open</a>
+                        </span>
+                      </li>
+                    ))}
+                    {queue.length > 6 && <li><span className="need-more">{queue.length - 6} more waiting</span></li>}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {!pick && (
             <div className="grid today-grid">
               <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
               <section className="panel" aria-label="How full the next 7 days are">
@@ -312,6 +359,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                 )}
               </section>
             </div>
+            )}
 
             {tips.length > 0 && (
               <>
@@ -326,18 +374,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
         <div className="grid today-grid">
           <div className="col">
-            <section className="panel" id="needs" aria-label="Needs you">
-              <header><span>Needs you</span>{total > 0 && <span className="note">{total}</span>}</header>
+            <section className="panel" id="needs" aria-label="To do">
+              <header><span>To do</span>{total > 0 && <span className="note">{total}</span>}</header>
               {total === 0 ? (
-                <div className="empty"><h3>All caught up</h3><p>{lead ? `People waiting for a reply, follow-ups and ${sessions} to mark show up here.` : `Follow-ups and ${sessions} to mark show up here.`}</p></div>
+                <div className="empty"><h3>{pick ? "Nothing to do for this day" : "All caught up"}</h3><p>{lead ? `Follow-ups, ${sessions} to mark and closed-day clashes show up here.` : `Follow-ups and ${sessions} to mark show up here.`}</p></div>
               ) : (
                 <ul className="needs">
-                  {queue.slice(0, SHOWN).map((x, i) => (
-                    <Need key={`w${i}`} dot="red" late title={`${x.name} is waiting for a reply`} sub={`${ago(x.waitMin)} · ${x.text}`}>
-                      <a className="btn sm primary" href={person(x.contactId)}>Open</a>
-                    </Need>
-                  ))}
-                  {more(queue.length, "waiting for a reply", "/dashboard/customers")}
                   {clashes.slice(0, SHOWN).map(({ c, rows: r }) => {
                     const n = groupLessons(r, providers).length;
                     return (
@@ -354,7 +396,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                         <a className="btn sm" href={person(x.contact_id)}>Open</a>
                         <form action={setFollowUpDone}>
                           <input type="hidden" name="id" value={x.contact_id} /><input type="hidden" name="fu" value={x.id} />
-                          <input type="hidden" name="done" value="1" /><input type="hidden" name="from" value="today" />
+                          <input type="hidden" name="done" value="1" /><input type="hidden" name="from" value="today" />{pick && <input type="hidden" name="d" value={pick} />}
                           <button className="btn sm" type="submit" aria-label={`Done: ${x.title}`}>Done</button>
                         </form>
                       </Need>
@@ -373,7 +415,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                                 {one ? (
                                   ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
                                     <form action={markBooking} key={status}>
-                                      <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value={`/dashboard?p=${days}&mark=1`} />
+                                      <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value={`/dashboard?${pick ? `d=${pick}` : `p=${days}`}&mark=1`} />
                                       <button className="btn sm" type="submit" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</button>
                                     </form>
                                   ))
@@ -391,8 +433,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             </section>
             {lead && !steps && (
               <section className="panel" aria-label="New enquiries">
-                <header><span>New enquiries</span><span className="note">last 24 hours</span></header>
-                {enquiries.length === 0 ? <div className="empty small"><p>None yet. New trial bookings and enquiries show here.</p></div> : enquiries.slice(0, 5).map((x, i) => (
+                <header><span>New enquiries</span><span className="note">{pick ? "that day" : "last 24 hours"}</span></header>
+                {enquiries.length === 0 ? <div className="empty small"><p>{pick ? "None that day." : "None yet. New trial bookings and enquiries show here."}</p></div> : enquiries.slice(0, 5).map((x, i) => (
                   <a className="slot" key={i} href={person(x.contactId)}>
                     <time dateTime={x.at}>{time(x.at)}</time>
                     <div><b>{x.name}</b><p>{x.text}</p></div>
@@ -405,11 +447,11 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           </div>
 
           <div className="col">
-            <section className="panel" aria-label={`${v.sessions} today`}>
-              <header><span>{lead && !solo ? `Today's ${sessions}` : `Your ${sessions} today`}</span><a className="btn sm ghost" href="/dashboard/calendar">Calendar →</a></header>
-              {closedToday && <div className="day-foot">You&apos;re {shut(closedToday)} today{closedToday.reason ? ` · ${closedToday.reason}` : ""}</div>}
+            <section className="panel" aria-label={pick ? v.sessions : `${v.sessions} today`}>
+              <header><span>{pick ? v.sessions : lead && !solo ? `Today's ${sessions}` : `Your ${sessions} today`}</span><a className="btn sm ghost" href={pick ? `/dashboard/calendar?v=day&d=${pick}` : "/dashboard/calendar"}>Calendar →</a></header>
+              {closedToday && <div className="day-foot">{pick && !future ? "You were" : "You're"} {shut(closedToday)} {pick ? "this day" : "today"}{closedToday.reason ? ` · ${closedToday.reason}` : ""}</div>}
               {lessons.length === 0 ? (
-                <div className="empty small"><h3>No {sessions} today</h3>{w.slug && lead && <p>Your booking page: <a href={`/${w.slug}`}>/{w.slug}</a></p>}</div>
+                <div className="empty small"><h3>No {sessions} {pick ? "this day" : "today"}</h3>{w.slug && lead && !pick && <p>Your booking page: <a href={`/${w.slug}`}>/{w.slug}</a></p>}</div>
               ) : listed.map((l) => (
                 <a className={`slot${ended(l) ? " past" : new Date(l.start) <= now ? " now" : ""}`} key={l.key} href={open(l)}>
                   <time dateTime={l.start}>{time(l.start)}</time>
@@ -421,10 +463,17 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                 </a>
               ))}
               {lessons.length > listed.length && <a className="need-more" href="/dashboard/calendar?v=day">{[hiddenDone && `${hiddenDone} earlier`, hiddenLater && `${hiddenLater} later`].filter(Boolean).join(" · ")}</a>}
-              <div className="day-foot">Tomorrow: {tomorrowText}</div>
+              {dropped.map((b) => (
+                <a className="slot past" key={b.id} href={person(family(b) ?? null)}>
+                  <time dateTime={b.start_at}>{time(b.start_at)}</time>
+                  <div><b>{b.service?.name ?? v.session}</b><p>{[!tutor && !solo && b.provider?.name, b.student_name].filter(Boolean).join(" · ")}</p></div>
+                  <span className="tag">Cancelled</span>
+                </a>
+              ))}
+              {!pick && <div className="day-foot">Tomorrow: {tomorrowText}</div>}
             </section>
 
-            {solo && lead && (
+            {solo && lead && !pick && (
               <section className="panel">
                 <header><span>Match requests</span><span className="note">Soon</span></header>
                 <div className="empty small"><p>Kopi Labs will send you new customers who need what you offer.</p></div>
@@ -434,8 +483,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         </div>
 
         {showLanes && (
-          <section className="panel" aria-label={`Today by ${v.provider.toLowerCase()}`}>
-            <header><span>Today by {v.provider.toLowerCase()}</span><a className="btn sm ghost" href="/dashboard/calendar?v=day">Open day →</a></header>
+          <section className="panel" aria-label={`${pick ? "The day" : "Today"} by ${v.provider.toLowerCase()}`}>
+            <header><span>{pick ? "The day" : "Today"} by {v.provider.toLowerCase()}</span><a className="btn sm ghost" href={`/dashboard/calendar?v=day&d=${pick ?? todayYmd}`}>Open day →</a></header>
             <div className="lanes-wrap">
               <div className="lanes" style={{ ["--hours" as string]: ticks.length }}>
                 <div className="lane lhead"><span /><div className="track">{ticks.map((t) => <span key={t} className="tick" style={{ left: pos(t - h0) }}>{hourLabel(t)}</span>)}</div></div>
@@ -450,13 +499,13 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                     </div>
                   </div>
                 ))}
-                {nowMin >= h0 && nowMin <= h1 && <div className="nowl" style={{ left: `calc(var(--pad) + 120px + (100% - 2 * var(--pad) - 120px) * ${((nowMin - h0) / span).toFixed(4)})` }} aria-hidden />}
+                {!pick && nowMin >= h0 && nowMin <= h1 && <div className="nowl" style={{ left: `calc(var(--pad) + 120px + (100% - 2 * var(--pad) - 120px) * ${((nowMin - h0) / span).toFixed(4)})` }} aria-hidden />}
               </div>
             </div>
           </section>
         )}
 
-        {lead && !steps && (
+        {lead && !steps && !pick && (
             <section className="panel" aria-label="Nothing booked next">
               <header><span>Nothing booked next</span><span className="note">{quiet.length ? `${quiet.length} came in the last 60 days` : ""}</span></header>
               {quiet.length === 0 ? <div className="empty small"><p>No one to chase. People who came lately but have no next {session} show here.</p></div> : quiet.slice(0, 5).map((x) => (

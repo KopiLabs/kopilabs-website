@@ -8,7 +8,9 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **How full you are:** how much of the bookable time is taken, for each of the next 7 days. It uses working hours, extra hours, time off and closed days, like the bot does.
 - **Worth knowing:** up to three plain sentences worked out from the bookings, such as the emptiest day coming up or a customer who keeps missing lessons. Each links to what to do. They only show when there is enough to go on.
 - **Lessons each week** for the last 8 weeks. A group class counts as one lesson here; Reports counts each booking.
-- **Needs you:** people waiting for a reply, lessons booked on closed days, follow-ups due today or late, and one group of lessons to mark from the last 7 days.
+- **Waiting for your reply:** everyone who asked for a person and hasn't had an answer, longest wait first, with their last message and WhatsApp, Call and Open buttons. Someone leaves the list when a reply is logged in `messages`, or when staff hand the chat back to the bot. Replies sent on WhatsApp or by phone can't be seen by the database, so hand the chat back after those.
+- **Pick a date:** the date box shows one day only, past or coming: its numbers against the same weekday the week before, lessons, cancellations, enquiries, to-dos and the timeline. The link is `/dashboard?d=2026-12-17`. People waiting for a reply are left out, because that list is about now.
+- **To do:** lessons booked on closed days, follow-ups due today or late, and one group of lessons to mark from the last 7 days.
 - **Also:** today's lessons, today by tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own.
 - **A business with no bookings yet** sees the setup steps instead of a page of zeros.
 - The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. No database change.
