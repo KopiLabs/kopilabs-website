@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: tests run on every pull request (Winston)
+
+- The tests (every migration and the seed from scratch, then the app's type check and build) run from `.github/workflows/backend-tests.yml` on every pull request and every push to `main`. Before #5 they sat in a subfolder, where GitHub never runs them.
+
 ## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
 
 - **New Settings layout:** a menu on the left (Business, Services, Team, Working hours, Telegram bot) and one section on screen at a time. Add and edit forms open only when asked for. A progress bar and ticks show until all five are done.
