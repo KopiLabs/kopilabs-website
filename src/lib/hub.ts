@@ -184,7 +184,7 @@ export async function servicesOf(w: Workspace): Promise<Service[]> {
 
 export type Contact = {
   id: string; kind: "parent" | "student"; name: string; phone: string | null; email: string | null; parent_id: string | null;
-  level: string | null; status: "active" | "paused" | "left"; chat_id: string | null; created_at: string;
+  level: string | null; school: string | null; status: "active" | "paused" | "left"; tags: string[] | null; chat_id: string | null; created_at: string;
 };
 export type ContactBooking = {
   id: string; parent_contact_id: string | null; student_contact_id: string | null; student_name: string; start_at: string;
@@ -193,12 +193,29 @@ export type ContactBooking = {
 // Everyone this person may see (owners/admins: all; a provider: only the clients on their own bookings; row level security decides).
 export async function contactsAndBookings(w: Workspace) {
   const supabase = await supabaseServer();
-  const [c, b] = await Promise.all([
-    supabase.from("contacts").select("id,kind,name,phone,email,parent_id,level,status,chat_id,created_at").eq("workspace_id", w.id).order("name").limit(1000),
-    supabase.from("bookings").select("id,parent_contact_id,student_contact_id,student_name,start_at,status,service:services(name),provider:providers(name)")
-      .eq("workspace_id", w.id).order("start_at", { ascending: false }).limit(3000),
-  ]);
-  return { contacts: (c.data ?? []) as Contact[], bookings: (b.data ?? []) as unknown as ContactBooking[] };
+  const people = async () => {
+    const all: Contact[] = [];
+    for (let from = 0; ; from += 1000) { // the database returns at most 1000 rows a call
+      const { data, error } = await supabase.from("contacts").select("id,kind,name,phone,email,parent_id,level,school,status,tags,chat_id,created_at")
+        .eq("workspace_id", w.id).order("name").order("id").range(from, from + 999);
+      if (error) throw new Error("Customers didn't load");
+      all.push(...((data ?? []) as Contact[]));
+      if ((data?.length ?? 0) < 1000) return all;
+    }
+  };
+  const history = async () => {
+    const all: ContactBooking[] = [];
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data, error } = await supabase.from("bookings").select("id,parent_contact_id,student_contact_id,student_name,start_at,status,service:services(name),provider:providers(name)")
+        .eq("workspace_id", w.id).order("start_at", { ascending: false }).order("id").range(from, from + 999);
+      if (error) throw new Error("Bookings didn't load");
+      all.push(...((data ?? []) as unknown as ContactBooking[]));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    return all;
+  };
+  const [contacts, bookings] = await Promise.all([people(), history()]);
+  return { contacts, bookings };
 }
 
 // The business's team, for choosing an account owner and for showing who wrote a note. Any member may read it.

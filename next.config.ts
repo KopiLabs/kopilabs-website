@@ -8,6 +8,10 @@ const config: NextConfig = {
   async rewrites() {
     return { beforeFiles: [{ source: "/", destination: "/index.html" }, { source: "/favicon.ico", destination: "/favicon.svg" }], afterFiles: [], fallback: [] };
   },
+  // Customers used to live at /dashboard/contacts; keep old bookmarks working.
+  async redirects() {
+    return [{ source: "/dashboard/contacts/:path*", destination: "/dashboard/customers/:path*", permanent: false }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] }];
   },

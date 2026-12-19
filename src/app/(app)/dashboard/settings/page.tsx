@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
-import { connectBot, disconnectBot, saveBusiness, saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
+import { connectBot, disconnectBot, saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
 import { Shell } from "../Shell";
 import { HoursForm } from "./HoursForm";
+import { Business, Faqs, Privacy, Rules, type Biz, type Faq } from "./more";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,9 @@ const WEEK: [number, string][] = [[1, "Monday"], [2, "Tuesday"], [3, "Wednesday"
 const FLASH: Record<string, [string, boolean]> = {
   saved: ["Saved.", true], service_added: ["Service added.", true], provider_added: ["Added. Next, set their working hours.", true],
   name: ["Give it a name (up to 80 characters).", false], bizname: ["Give your business a name (2 to 80 characters).", false],
+  toolong: ["That's too long.", false], bizphone: ["That phone number looks wrong.", false], number: ["Pick a value from the list.", false],
+  slug: ["That link can't be used. Use 3 to 40 small letters, numbers or dashes.", false], slug_taken: ["Another business already uses that link.", false],
+  email: ["That email looks wrong.", false], faq_len: ["A question (up to 120 letters) and an answer (up to 1000) are both needed.", false],
   duration: ["Length must be between 5 and 480 minutes.", false], capacity: ["How many people at once must be between 1 and 100.", false],
   hours: ["Each time block needs a start and an end, and the end must be after the start. Nothing was changed.", false],
   overlap: ["Two time blocks on the same day overlap. Nothing was changed.", false],
@@ -54,7 +58,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const solo = w.type === "solo", owner = hub.role === "owner";
   const one = v.provider.toLowerCase();
   const supabase = await supabaseServer();
-  const [svcR, provR, linkR, ruleR, botR] = await Promise.all([
+  const [bizR, faqR, svcR, provR, linkR, ruleR, botR] = await Promise.all([
+    supabase.from("workspaces").select("name,address,phone,hours,slug,labels,settings,pdpa_contact_name,pdpa_contact_email").eq("id", w.id).single(),
+    supabase.from("faq").select("id,title,keywords,answer").eq("workspace_id", w.id).order("sort").order("title"),
     supabase.from("services").select("id,name,duration_min,price_cents,capacity,is_trial,active").eq("workspace_id", w.id).order("name"),
     supabase.from("providers").select("id,name,active,user_id").eq("workspace_id", w.id).order("name"),
     supabase.from("provider_services").select("provider_id,service_id"),
@@ -62,7 +68,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     supabase.from("channels").select("id,external_id,status").eq("workspace_id", w.id).eq("type", "telegram").order("created_at"),
   ]);
   // Never show half the data: an empty hours form that only failed to load could be saved over the real hours.
-  if (svcR.error || provR.error || linkR.error || ruleR.error || botR.error) {
+  if (bizR.error || faqR.error || svcR.error || provR.error || linkR.error || ruleR.error || botR.error) {
     return (
       <Shell hub={hub} v={v} active="settings">
         <div className="top"><h1>Settings</h1></div>
@@ -70,21 +76,26 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       </Shell>
     );
   }
+  const biz = bizR.data as unknown as Biz, faqs = faqR.data as Faq[];
   const services = svcR.data, providers = provR.data, links = linkR.data, rules: Rule[] = ruleR.data, bots = botR.data;
   const activeServices = services.filter((x) => x.active), activeProviders = providers.filter((x) => x.active);
   const does = (p: string) => activeServices.filter((x) => links.some((l) => l.provider_id === p && l.service_id === x.id));
   const hoursOf = (p: string) => rules.filter((r) => r.provider_id === p);
 
-  const sections = [
+  // `done` marks the five steps a new business needs; the others are never "to do"
+  const sections: { id: string; label: string; done?: boolean }[] = [
     { id: "business", label: "Business", done: w.name.trim().length > 1 },
+    { id: "rules", label: "Booking rules" },
     { id: "services", label: "Services", done: activeServices.length > 0 },
     { id: "team", label: solo ? "You" : "Team", done: activeProviders.length > 0 && activeProviders.every((p) => does(p.id).length > 0) },
     { id: "hours", label: "Working hours", done: activeProviders.length > 0 && activeProviders.every((p) => hoursOf(p.id).length > 0) },
-    { id: "bot", label: "Telegram bot", done: bots.some((b) => b.status === "active") },
+    { id: "bot", label: "Bot and FAQ", done: bots.some((b) => b.status === "active") },
+    { id: "privacy", label: "Privacy and data" },
   ];
-  const finished = sections.filter((x) => x.done).length, ready = finished === sections.length;
-  const at = Math.max(0, sections.findIndex((x) => x.id === (wanted ?? sections.find((y) => !y.done)?.id)));
-  const here = sections[at], next = sections[at + 1];
+  const steps = sections.filter((x) => x.done !== undefined);
+  const finished = steps.filter((x) => x.done).length, ready = finished === steps.length;
+  const at = Math.max(0, sections.findIndex((x) => x.id === (wanted ?? sections.find((y) => y.done === false)?.id)));
+  const here = sections[at], next = sections.slice(at + 1).find((x) => x.done !== undefined);
   const href = (s: string, e?: string) => `/dashboard/settings?s=${s}${e ? `&edit=${e}` : ""}`;
   const flash = m ? FLASH[m] : undefined;
 
@@ -98,15 +109,15 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <div className="setwrap">
           {!ready && (
             <div className="setprog">
-              <div><b>Set up your business</b><span>{finished} of {sections.length} done</span></div>
-              <div className="pbar" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={sections.length} aria-valuenow={finished}><i style={{ width: `${(finished / sections.length) * 100}%` }} /></div>
+              <div><b>Set up your business</b><span>{finished} of {steps.length} done</span></div>
+              <div className="pbar" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={finished}><i style={{ width: `${(finished / steps.length) * 100}%` }} /></div>
             </div>
           )}
           <nav className="setnav" aria-label="Settings sections">
             {sections.map((x) => (
               <a key={x.id} href={href(x.id)} className={x.id === here.id ? "on" : ""} aria-current={x.id === here.id ? "page" : undefined}>
                 {x.label}
-                {!ready && (x.done ? <span className="sdone" role="img" aria-label="Done">✓</span> : <span className="todo">To do</span>)}
+                {!ready && x.done !== undefined && (x.done ? <span className="sdone" role="img" aria-label="Done">✓</span> : <span className="todo">To do</span>)}
               </a>
             ))}
             <a href="/dashboard/settings/fields">Customer fields</a>
@@ -115,18 +126,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <section className="panel setbody">
             {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
 
-            {here.id === "business" && (
-              <>
-                <h2>Business name</h2>
-                <p className="lead">{v.clients} see this name when they book. It also shows at the top left of every page here.</p>
-                {owner ? (
-                  <form action={saveBusiness} className="sform">
-                    <label className="fl">Name<input className="input" name="name" minLength={2} maxLength={80} required defaultValue={w.name} /></label>
-                    <div className="acts"><button className="btn primary" type="submit">Save</button></div>
-                  </form>
-                ) : <p><b>{w.name}</b><br /><span className="note">Only the owner can change the name.</span></p>}
-              </>
-            )}
+            {here.id === "business" && <Business key={JSON.stringify(biz)} biz={biz} owner={owner} clients={v.clients} />}
+            {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
+            {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}
 
             {here.id === "services" && !editing && (
               <>
@@ -240,7 +242,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
             {here.id === "bot" && (
               <>
-                <h2>Telegram bot</h2>
+                <h2>Bot and FAQ</h2>
                 <p className="lead">{v.clients} book and get reminders through your own bot.</p>
                 {bots.map((b) => (
                   <div className="sitem" key={b.id}>
@@ -281,6 +283,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 )}
               </>
             )}
+
+            {here.id === "bot" && <Faqs faqs={faqs} edit={edit} />}
 
             {!ready && !editing && here.done && next && <div className="snext"><a className="btn" href={href(next.id)}>Next: {next.label} →</a></div>}
           </section>

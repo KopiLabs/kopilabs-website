@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { getHub } from "@/lib/hub";
 
-type Section = "business" | "services" | "team" | "hours" | "bot";
+type Section = "business" | "rules" | "services" | "team" | "hours" | "bot" | "privacy";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -21,16 +21,81 @@ async function staff(s: Section) {
   return { w: hub.workspace, owner: hub.role === "owner", supabase: await supabaseServer() };
 }
 
+// Owner only (the database says so too). Changing the words changes what the dashboard, booking page and bot call things.
 export async function saveBusiness(f: FormData) {
   const { w, owner, supabase } = await staff("business");
   if (!owner) done("business", "owner");
   const name = str(f, "name");
   if (name.length < 2 || name.length > 80) done("business", "bizname");
-  const { data: cur } = await supabase.from("workspaces").select("short_name").eq("id", w.id).maybeSingle();
+  const address = str(f, "address"), phone = str(f, "phone"), hours = str(f, "hours"), slug = str(f, "slug").toLowerCase();
+  if (address.length > 200 || hours.length > 200) done("business", "toolong");
+  if (phone && !/^[0-9 +()-]{6,20}$/.test(phone)) done("business", "bizphone");
+  if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) done("business", "slug");
+  const { data: cur } = await supabase.from("workspaces").select("short_name,labels").eq("id", w.id).maybeSingle();
+  const labels: Record<string, string> = { ...((cur?.labels as Record<string, string>) ?? {}) };
+  for (const [field, key] of WORDS) {
+    const word = str(f, field);
+    if (word.length > 30) done("business", "toolong");
+    if (word) labels[key] = word;
+    else delete labels[key];
+  }
   // the short name starts as a copy of the name; keep it in step unless someone gave it its own value
   const same = !cur?.short_name || cur.short_name === w.name;
-  const { data, error } = await supabase.from("workspaces").update(same ? { name, short_name: name } : { name }).eq("id", w.id).select("id");
-  done("business", error || !data?.length ? "failed" : "saved");
+  const { data, error } = await supabase.from("workspaces")
+    .update({ name, address, phone, hours, slug, labels, ...(same ? { short_name: name } : {}) }).eq("id", w.id).select("id");
+  if (error) done("business", error.message.includes("slug_key") ? "slug_taken" : error.message.includes("slug") ? "slug" : "failed");
+  done("business", data?.length ? "saved" : "failed");
+}
+const WORDS: [string, string][] = [["w_provider", "provider"], ["w_providers", "providers"], ["w_client", "contact"], ["w_clients", "clients"], ["w_booking", "booking"], ["w_sessions", "sessions"], ["w_guardian", "guardian"]];
+
+// The rules the bot and the booking page already follow; they live in workspaces.settings, next to keys this page doesn't own.
+export async function saveRules(f: FormData) {
+  const { w, owner, supabase } = await staff("rules");
+  if (!owner) done("rules", "owner");
+  const whole = (k: string, max: number) => {
+    const v = str(f, k), n = Number(v);
+    return /^\d{1,3}$/.test(v) && n <= max ? n : null;
+  };
+  const cutoff = whole("cutoff", 168), gap = whole("gap", 240), first = whole("remind1", 168), second = whole("remind2", 168);
+  if (cutoff === null || gap === null || first === null || second === null) done("rules", "number");
+  const { data: cur, error: e1 } = await supabase.from("workspaces").select("settings").eq("id", w.id).single();
+  if (e1) done("rules", "failed");
+  const reminders = [...new Set([first!, second!].filter((h) => h > 0))].sort((a, b) => b - a);
+  const settings = { ...(cur!.settings as object), cancel_cutoff_hours: cutoff, buffer_between_bookings_min: gap, reminders_hours: reminders };
+  const { data, error } = await supabase.from("workspaces").update({ settings }).eq("id", w.id).select("id");
+  done("rules", error || !data?.length ? "failed" : "saved");
+}
+
+export async function savePrivacy(f: FormData) {
+  const { w, owner, supabase } = await staff("privacy");
+  if (!owner) done("privacy", "owner");
+  const pdpa_contact_name = str(f, "contact_name"), pdpa_contact_email = str(f, "contact_email");
+  if (pdpa_contact_name.length > 80) done("privacy", "toolong");
+  if (pdpa_contact_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(pdpa_contact_email)) done("privacy", "email");
+  const { data, error } = await supabase.from("workspaces").update({ pdpa_contact_name, pdpa_contact_email }).eq("id", w.id).select("id");
+  done("privacy", error || !data?.length ? "failed" : "saved");
+}
+
+// Questions and answers the bot can give.
+export async function saveFaq(f: FormData) {
+  const { w, supabase } = await staff("bot");
+  const id = str(f, "id"), title = str(f, "title"), answer = str(f, "answer");
+  if (id && !UUID.test(id)) done("bot", "failed");
+  if (!title || title.length > 120 || !answer || answer.length > 1000) done("bot", "faq_len", id || "new");
+  const keywords = [...new Set(str(f, "keywords").split(",").map((k) => k.trim().toLowerCase().slice(0, 30)).filter(Boolean))].slice(0, 12);
+  const row = { title, answer, keywords };
+  const { data, error } = id
+    ? await supabase.from("faq").update(row).eq("id", id).eq("workspace_id", w.id).select("id")
+    : await supabase.from("faq").insert({ workspace_id: w.id, ...row }).select("id");
+  done("bot", error || !data?.length ? "failed" : "saved");
+}
+
+export async function deleteFaq(f: FormData) {
+  const { w, supabase } = await staff("bot");
+  const id = str(f, "id");
+  if (!UUID.test(id)) done("bot", "failed");
+  const { data, error } = await supabase.from("faq").delete().eq("id", id).eq("workspace_id", w.id).select("id");
+  done("bot", error || !data?.length ? "failed" : "saved");
 }
 
 // Adds a service, or changes one when `id` is sent. "At once" is only set when adding: bookings already made keep the rule they
