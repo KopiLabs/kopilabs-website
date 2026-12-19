@@ -82,6 +82,7 @@ export async function setFollowUpDone(f: FormData) {
   const done = f.get("done") === "1";
   const { data, error } = await supabase.from("follow_ups").update(done ? { done_at: new Date().toISOString(), done_by: hub.userId } : { done_at: null, done_by: null })
     .eq("id", fu).eq("contact_id", id).select("id");
+  if (str(f, "from") === "today") redirect(`/dashboard?m=${error || !data?.length ? "denied" : "fu_done"}`); // ticked off on the Today page
   back(id, error || !data?.length ? "denied" : done ? "fu_done" : "fu_reopened");
 }
 

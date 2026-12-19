@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: Today page starts with what needs doing (Jun Hong)
+
+- **Needs you:** one list of people waiting for a reply, lessons booked on closed days, follow-ups due today or late, and lessons in the last 7 days not marked as attended or no-show. Follow-ups and attendance can be ticked off from the list. It shows at most 4 of each kind, with a link to the rest.
+- **Today's lessons** show once, beside the list, with "Now" on the current one and a line about tomorrow. The hour-by-hour chart and the four number cards are gone from Today; the calendar has the hours.
+- **New enquiries** only show when there are some. Staff see their own lessons, follow-ups and week.
+- The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. No database change.
+
 ## 19 Dec 2026: calmer calendar (Jun Hong)
 
 - **Spacing on every dashboard page:** more room at the sides, wider gaps between cards and more padding inside them. The four numbers on Today are now separate cards. The sizes are `--side`, `--gap` and `--pad` in `app.css`, so they can be changed in one place.

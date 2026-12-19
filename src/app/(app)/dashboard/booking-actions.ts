@@ -10,7 +10,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const back = (f: FormData, code: string, keep = false, day?: string) => {
   const b = str(f, "back");
-  const base = b.startsWith("/dashboard/calendar") ? b : "/dashboard/calendar";
+  const base = b.startsWith("/dashboard/calendar") || b === "/dashboard" ? b : "/dashboard/calendar";
   const u = new URL(base, "http://x");
   u.searchParams.set("m", code);
   if (!keep) u.searchParams.delete("b");

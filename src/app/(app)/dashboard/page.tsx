@@ -1,11 +1,16 @@
+import type { ReactNode } from "react";
 import {
-  bookingsBetween, dayRange, getHub, minutesIn, newEnquiries, providersOf, vocab, waitingFor, weekDays,
-  type BookingRow, type Provider, type Waiting, type Enquiry,
+  addDays, bookingsBetween, closedClashes, closedDaysOf, dayRange, followUpsDue, getHub, midnight, minutesIn, newEnquiries, providersOf, vocab,
+  waitingFor, weekDays, ymdIn, type BookingRow, type Enquiry, type Waiting,
 } from "@/lib/hub";
-import { TINTS, groupLessons, hourLabel, type Lesson } from "@/lib/calendar";
+import { groupLessons, tintFor, type Lesson } from "@/lib/calendar";
+import { clock } from "@/lib/clock";
 import { createBusiness } from "../actions";
+import { markBooking } from "./booking-actions";
+import { setFollowUpDone } from "./contact-actions";
 import { INDUSTRIES } from "@/lib/industries";
 import { Logo } from "../Logo";
+import { Flash } from "./Flash";
 import { Shell } from "./Shell";
 
 export const dynamic = "force-dynamic";
@@ -50,226 +55,208 @@ function SetupForm({ error }: { error?: string }) {
 
 /* ───── small helpers ───── */
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const initials = (s: string) => s.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+const ago = (min: number) => (min < 60 ? `${min} min` : min < 1440 ? pl(Math.floor(min / 60), "hour", "hours") : pl(Math.floor(min / 1440), "day", "days"));
+const SHOWN = 4; // of each kind of to-do, so one long list never hides the others
 
-export default async function Today({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
-  const { e } = await searchParams;
+const FLASH: Record<string, [string, boolean]> = {
+  marked: ["Marked. To change it, open it in the calendar.", true], fu_done: ["Follow-up done.", true],
+  denied: ["You aren't allowed to do that.", false], failed: ["Something went wrong. Try again.", false], early: ["You can mark this once it has started.", false],
+};
+
+function Need({ dot, title, sub, late, children }: { dot: "red" | "amber"; title: string; sub: string; late?: boolean; children: ReactNode }) {
+  return (
+    <li className="need">
+      <span className="dot" style={{ background: `var(--${dot})` }} aria-hidden />
+      <div><b>{title}</b><p className={late ? "late" : undefined}>{sub}</p></div>
+      <span className="acts">{children}</span>
+    </li>
+  );
+}
+
+// Today: what needs doing first, then the day's lessons. Owners, admins and front desk see the business; staff see their own.
+export default async function Today({ searchParams }: { searchParams: Promise<{ e?: string; m?: string }> }) {
+  const { e, m } = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return <SetupForm error={e} />;
 
-  const w = hub.workspace;
+  const w = hub.workspace, tz = w.timezone;
   const v = vocab(w);
   const solo = w.type === "solo";
   const tutor = hub.role === "provider";
-  const lead = !tutor; // owners, admins and solo owners handle the chats; a tutor only sees their own lessons
-
-  const day = dayRange(w.timezone);
-  const week = weekDays(w.timezone);
-  const [allProviders, todayRows, weekRows, waiting, enquiries] = await Promise.all([
-    providersOf(w),
-    bookingsBetween(w, day.start, day.end),
-    tutor ? bookingsBetween(w, week[0].start, week[6].end) : Promise.resolve([] as BookingRow[]),
-    lead ? waitingFor(w) : Promise.resolve([] as Waiting[]),
-    lead && !solo ? newEnquiries(w) : Promise.resolve([] as Enquiry[]),
-  ]);
-  const providers = tutor ? allProviders.filter((p) => p.user_id === hub.userId) : allProviders;
-  const lessons = groupLessons(todayRows, allProviders);
-  const weekLessons = groupLessons(weekRows, allProviders);
+  const lead = !tutor; // owners, admins, front desk and solo owners look after everyone; a tutor only sees their own lessons
+  const session = v.session.toLowerCase(), sessions = v.sessions.toLowerCase();
 
   const now = new Date();
-  const nowMin = minutesIn(w.timezone, now);
-  const fmt = (iso: string) => new Intl.DateTimeFormat("en-SG", { timeZone: w.timezone, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).toLowerCase();
-  const today = new Intl.DateTimeFormat("en-SG", { timeZone: w.timezone, weekday: "short", day: "numeric", month: "short" }).format(now);
-  const isDone = (l: Lesson) => new Date(l.end).getTime() <= now.getTime();
-  const done = lessons.filter(isDone).length;
-  const people = new Set(todayRows.map((b) => b.student_name.toLowerCase())).size;
-  const onTrial = new Set(todayRows.filter((b) => b.service?.is_trial).map((b) => b.student_name.toLowerCase())).size;
-  const sortedWaiting = [...waiting].sort((a, b) => b.waitMin - a.waitMin);
-  const next = lessons.find((l) => new Date(l.start).getTime() > now.getTime());
+  const day = dayRange(tz, now);
+  const todayYmd = ymdIn(tz, now), tomorrowYmd = addDays(todayYmd, 1);
+  const week = weekDays(tz, now);
+  // a week back for attendance not marked yet, to the end of tomorrow (or of this week, for a tutor's own week)
+  const tomorrowEnd = midnight(addDays(todayYmd, 2), tz);
+  const to = tutor && week[6].end > tomorrowEnd ? week[6].end : tomorrowEnd;
+  const [providers, allRows, closed, followUps, waiting, enquiries] = await Promise.all([
+    providersOf(w),
+    bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), to),
+    closedDaysOf(w),
+    followUpsDue(w, day.end, tutor ? hub.userId : undefined),
+    lead ? waitingFor(w) : Promise.resolve([] as Waiting[]),
+    lead ? newEnquiries(w) : Promise.resolve([] as Enquiry[]),
+  ]);
+  const clashes = lead ? (await closedClashes(w, closed)).filter((x) => !x.kept) : [];
 
-  const statusTag = (l: Lesson) =>
-    l.status === "attended" ? <span className="tag teal">Attended</span>
-    : l.status === "no_show" ? <span className="tag red">No-show</span>
-    : isDone(l) ? <span className="tag">Done</span>
-    : new Date(l.start).getTime() <= now.getTime() ? <span className="tag amber">Now</span>
-    : <span className="tag">Upcoming</span>;
+  const rows = allRows.filter((b) => (b.status as string) !== "late_cancelled");
+  const within = (from: Date, until: Date) => groupLessons(rows.filter((b: BookingRow) => new Date(b.start_at) >= from && new Date(b.start_at) < until), providers);
+  const lessons = within(day.start, day.end);
+  const tomorrow = within(day.end, tomorrowEnd);
+  const ended = (l: Lesson) => new Date(l.end) <= now;
+  const unmarked = groupLessons(rows.filter((b) => b.status === "confirmed" && new Date(b.end_at) <= now), providers).reverse(); // newest first
+  const queue = [...waiting].sort((a, b) => b.waitMin - a.waitMin);
+  const total = queue.length + clashes.length + followUps.length + unmarked.length;
 
-  /* hourly timeline: one row per provider, across the hours that matter today */
-  const mins = (iso: string) => minutesIn(w.timezone, new Date(iso));
-  let h0 = 9 * 60, h1 = 21 * 60;
-  if (lessons.length) {
-    h0 = Math.max(0, Math.floor((Math.min(...lessons.map((l) => mins(l.start))) - 60) / 60) * 60);
-    h1 = Math.min(24 * 60, Math.ceil((Math.max(...lessons.map((l) => mins(l.end))) + 60) / 60) * 60);
-    if (h1 - h0 < 6 * 60) h1 = Math.min(24 * 60, h0 + 6 * 60);
-  }
-  const span = h1 - h0;
-  const pct = (m: number) => `${(((m - h0) / span) * 100).toFixed(2)}%`;
-  const ticks = Array.from({ length: Math.floor(span / 60) + 1 }, (_, i) => h0 + i * 60);
-  const lanes = providers.length ? providers : (Array.from(new Map(lessons.filter((l) => l.provider).map((l) => [l.providerId, l.provider!])).values()) as Provider[]);
-  const tint = (id: string | null) => TINTS[Math.max(0, allProviders.findIndex((p) => p.id === id)) % TINTS.length];
+  const time = (iso: string) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).toLowerCase();
+  const date = (d: Date) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(d);
+  const when = (iso: string) => { const d = ymdIn(tz, new Date(iso)); return `${d === todayYmd ? "Today" : d === addDays(todayYmd, -1) ? "Yesterday" : date(new Date(iso))}, ${time(iso)}`; };
+  const open = (l: Lesson) => `/dashboard/calendar?v=day&d=${ymdIn(tz, new Date(l.start))}&b=${l.bookings[0].id}`;
+  const person = (id: string | null) => (id ? `/dashboard/contacts/${id}` : "/dashboard/contacts");
+  const hour = minutesIn(tz, now) / 60;
+  const flash = m ? FLASH[m] : undefined;
 
-  /* KPI row: it depends on who is looking, as in the design */
-  const kpis: { label: string; value: string | number; sub: string; red?: boolean }[] = [
-    { label: `${v.sessions} today`, value: lessons.length, sub: `${done} done · ${lessons.length - done} to go` },
-    { label: `${v.clients} coming`, value: people, sub: `${onTrial} on a trial` },
-  ];
-  if (tutor) {
-    kpis.push({ label: "This week", value: weekLessons.length, sub: v.sessions.toLowerCase() });
-    kpis.push({ label: "Next up", value: next ? fmt(next.start).replace(":00", "").replace(" ", "") : "—", sub: next ? next.title : "done for today" });
-  } else if (solo) {
-    kpis.push({ label: "Match requests", value: 0, sub: "none new" });
-    kpis.push({ label: "Waiting for you", value: sortedWaiting.length, red: sortedWaiting.length > 0, sub: sortedWaiting.length ? `oldest ${sortedWaiting[0].waitMin} min` : "all clear" });
-  } else {
-    kpis.push({ label: "New enquiries", value: enquiries.length, sub: "in the last 24 hours" });
-    kpis.push({ label: "Waiting for staff", value: sortedWaiting.length, red: sortedWaiting.length > 0, sub: sortedWaiting.length ? `oldest ${sortedWaiting[0].waitMin} min` : "all clear" });
-  }
+  const closedToday = closed.find((c) => c.day === todayYmd), closedTomorrow = closed.find((c) => c.day === tomorrowYmd);
+  const shut = (c: { start_time?: string | null; end_time?: string | null }) => (c.start_time && c.end_time ? `closed ${clock(c.start_time)} to ${clock(c.end_time)}` : "closed");
+  const tomorrowText = [closedTomorrow && shut(closedTomorrow), tomorrow.length > 0 && `${pl(tomorrow.length, session, sessions)}, first at ${time(tomorrow[0].start)}`].filter(Boolean).join(" · ") || `no ${sessions}`;
+
+  const tag = (l: Lesson) =>
+    l.bookings.every((b) => b.status === "attended") ? <span className="tag teal">Attended</span>
+    : l.bookings.every((b) => b.status === "no_show") ? <span className="tag red">No-show</span>
+    : ended(l) ? <span className="tag">Done</span>
+    : new Date(l.start) <= now ? <span className="tag teal">Now</span>
+    : l.trial ? <span className="tag amber">Trial</span> : null;
+  const more = (n: number, what: string, href: string) => n > SHOWN && <li><a className="need-more" href={href}>{n - SHOWN} more {what}</a></li>;
 
   return (
-    <Shell hub={hub} v={v} waiting={sortedWaiting.length}>
+    <Shell hub={hub} v={v} waiting={queue.length}>
       <div className="top">
         <h1>Today</h1>
-        <span className="date">{today}</span>
+        <span className="date">{date(now)}</span>
       </div>
       <div className="content">
-        {lead && sortedWaiting.length > 0 && (
-          <div className="alert-bar" role="status">
-            <span className="pulse" aria-hidden />
-            <b>{pl(sortedWaiting.length, `${v.guardian ? v.guardian.toLowerCase() : "person"} is`, `${v.guardian ? v.guardian.toLowerCase() + "s" : "people"} are`)} waiting for a reply</b>
-            <span className="hide-m">· longest {sortedWaiting[0].waitMin} min</span>
-            <a href="#waiting">Review →</a>
-          </div>
-        )}
+        {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
+        <div className="hello">
+          <h2>Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}</h2>
+          <p>{lessons.length ? `${pl(lessons.length, session, sessions)} today` : `No ${sessions} today`} · {total ? `${pl(total, "thing needs", "things need")} you` : "nothing needs you"}</p>
+        </div>
 
-        <section className="kpis" aria-label="Today at a glance">
-          {kpis.map((k) => (
-            <div className="kpi" key={k.label}>
-              <small>{k.label}</small>
-              <strong className={k.red ? "red" : ""}>{k.value}</strong>
-              <span>{k.sub}</span>
-            </div>
-          ))}
-        </section>
+        <div className="grid today-grid">
+          <div className="col">
+            <section className="panel" id="needs" aria-label="Needs you">
+              <header><span>Needs you</span>{total > 0 && <span className="note">{total}</span>}</header>
+              {total === 0 ? (
+                <div className="empty"><h3>All caught up</h3><p>{lead ? `People waiting for a reply, follow-ups and ${sessions} to mark show up here.` : `Follow-ups and ${sessions} to mark show up here.`}</p></div>
+              ) : (
+                <ul className="needs">
+                  {queue.slice(0, SHOWN).map((x, i) => (
+                    <Need key={`w${i}`} dot="red" late title={`${x.name} is waiting for a reply`} sub={`${ago(x.waitMin)} · ${x.text}`}>
+                      <a className="btn sm primary" href={person(x.contactId)}>Open</a>
+                    </Need>
+                  ))}
+                  {more(queue.length, "waiting for a reply", "/dashboard/contacts")}
+                  {clashes.slice(0, SHOWN).map(({ c, rows: r }) => {
+                    const n = groupLessons(r, providers).length;
+                    return (
+                      <Need key={c.id} dot="red" title={`${pl(n, session, sessions)} booked while you're closed`} sub={[date(midnight(c.day, tz)), c.reason].filter(Boolean).join(" · ")}>
+                        <a className="btn sm" href="/dashboard/calendar?closed=1">Review</a>
+                      </Need>
+                    );
+                  })}
+                  {more(clashes.length, "closed days to review", "/dashboard/calendar?closed=1")}
+                  {followUps.slice(0, SHOWN).map((x) => {
+                    const late = new Date(x.due_at) < day.start;
+                    return (
+                      <Need key={x.id} dot="amber" late={late} title={x.title} sub={`Follow-up · ${x.contact?.name ?? v.client} · ${late ? `was due ${date(new Date(x.due_at))}` : "due today"}`}>
+                        <a className="btn sm" href={person(x.contact_id)}>Open</a>
+                        <form action={setFollowUpDone}>
+                          <input type="hidden" name="id" value={x.contact_id} /><input type="hidden" name="fu" value={x.id} />
+                          <input type="hidden" name="done" value="1" /><input type="hidden" name="from" value="today" />
+                          <button className="btn sm" type="submit" aria-label={`Done: ${x.title}`}>Done</button>
+                        </form>
+                      </Need>
+                    );
+                  })}
+                  {more(followUps.length, "follow-ups due", "/dashboard/contacts")}
+                  {unmarked.slice(0, SHOWN).map((l) => {
+                    const one = l.bookings.length === 1 ? l.bookings[0] : null;
+                    return (
+                      <Need key={l.key} dot="amber" title={one ? `Did ${one.name} come?` : `Who came to ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
+                        {one ? (
+                          ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
+                            <form action={markBooking} key={status}>
+                              <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value="/dashboard" />
+                              <button className="btn sm" type="submit" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</button>
+                            </form>
+                          ))
+                        ) : <a className="btn sm" href={open(l)}>Mark</a>}
+                      </Need>
+                    );
+                  })}
+                  {more(unmarked.length, `${sessions} to mark`, "/dashboard/calendar")}
+                </ul>
+              )}
+            </section>
 
-        <div className="grid">
-          <section className="panel" aria-label="Schedule">
-            <header>
-              <span>{tutor ? "Your schedule" : solo ? "Your schedule" : "Schedule"}</span>
-              <a className="btn sm ghost" href="/dashboard/calendar">Open calendar →</a>
-            </header>
-            {lessons.length === 0 ? (
-              <div className="empty">
-                <h3>No {v.sessions.toLowerCase()} today</h3>
-                <p>{w.slug ? <>Bookings from the bot and your page show up here. Your page: <a href={`/${w.slug}`}>/{w.slug}</a></> : "Bookings from the bot and your page show up here."}</p>
-              </div>
-            ) : (
-              <>
-                <div className="lanes-wrap">
-                  <div className="lanes" style={{ ["--hours" as string]: ticks.length - 1 }}>
-                    <div className="lane lhead">
-                      <span />
-                      <div className="track">
-                        {ticks.map((m) => <span key={m} className="tick" style={{ left: pct(m) }}>{hourLabel(m)}</span>)}
-                      </div>
-                    </div>
-                    {lanes.map((p) => (
-                      <div className="lane" key={p.id}>
-                        <span className="nm"><i className="dot" style={{ background: tint(p.id).bd }} />{p.name}</span>
-                        <div className="track">
-                          {lessons.filter((l) => l.providerId === p.id).map((l) => {
-                            const t = tint(l.providerId);
-                            const s = mins(l.start), len = Math.max(30, (new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000);
-                            return (
-                              <span key={l.key} className={`blk${isDone(l) ? " past" : ""}`} title={`${l.title} · ${fmt(l.start)}`}
-                                style={{ left: pct(s), width: `calc(${((len / span) * 100).toFixed(2)}% - 3px)`, background: t.bg, borderColor: t.bd, color: t.tx }}>{l.title}</span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                    {nowMin >= h0 && nowMin <= h1 && (
-                      <div className="nowl" style={{ left: `calc(120px + (100% - 120px) * ${((nowMin - h0) / span).toFixed(4)})` }} aria-label="Now" />
-                    )}
-                  </div>
-                </div>
-                <table className="tbl">
-                  <thead><tr><th>Time</th><th>{v.session}</th><th className="hide-s">{v.provider}</th><th className="hide-s">{v.clients}</th><th className="r">Status</th></tr></thead>
-                  <tbody>
-                    {lessons.map((l) => (
-                      <tr key={l.key}>
-                        <td className="time">{fmt(l.start)}</td>
-                        <td>
-                          <b>{l.title}</b> {l.trial && <span className="tag red">Trial</span>}
-                          <div className="sub">{Math.round((new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000)} min{l.capacity > 1 ? ` · ${l.students.length} of ${l.capacity}` : ""}</div>
-                        </td>
-                        <td className="hide-s"><span className="tutor"><i className="dot" style={{ background: tint(l.providerId).bd }} />{l.provider?.name ?? "—"}</span></td>
-                        <td className="hide-s soft">{l.students.map((s) => s.split(" ")[0]).join(", ")}</td>
-                        <td className="r">{statusTag(l)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
+            {enquiries.length > 0 && (
+              <section className="panel" aria-label="New enquiries">
+                <header><span>New enquiries</span><span className="note">last 24 hours</span></header>
+                {enquiries.slice(0, 6).map((x, i) => (
+                  <a className="slot" key={i} href={person(x.contactId)}>
+                    <time dateTime={x.at}>{time(x.at)}</time>
+                    <div><b>{x.name}</b><p>{x.text}</p></div>
+                    <span className={`tag ${x.kind === "Trial" ? "amber" : "teal"}`}>{x.kind}</span>
+                  </a>
+                ))}
+                {enquiries.length > 6 && <a className="need-more" href="/dashboard/contacts">{enquiries.length - 6} more</a>}
+              </section>
             )}
-          </section>
+          </div>
 
           <div className="col">
-            {solo && lead && (
-              <section className="panel">
-                <header><span>Match requests</span><span className="note">Soon</span></header>
-                <div className="empty small"><h3>No new requests</h3><p>Kopi Labs will send you new customers who need what you offer.</p></div>
-              </section>
-            )}
-            {lead && (
-              <section className="panel" id="waiting">
-                <header><span>{solo ? "Waiting for you" : "Waiting for staff"}</span><span className="note">{sortedWaiting.length}</span></header>
-                {sortedWaiting.length ? (
-                  <div className="rows">
-                    {sortedWaiting.map((x, i) => (
-                      <div className="row" key={i}>
-                        <span className="av">{initials(x.name)}</span>
-                        <div><b>{x.name}</b><p>{x.text}</p></div>
-                        <div className="meta"><span className="wait">{x.waitMin}m</span></div>
-                      </div>
-                    ))}
+            <section className="panel" aria-label={`${v.sessions} today`}>
+              <header><span>{lead && !solo ? `Today's ${sessions}` : `Your ${sessions} today`}</span><a className="btn sm ghost" href="/dashboard/calendar">Calendar →</a></header>
+              {closedToday && <div className="day-foot">You&apos;re {shut(closedToday)} today{closedToday.reason ? ` · ${closedToday.reason}` : ""}</div>}
+              {lessons.length === 0 ? (
+                <div className="empty small"><h3>No {sessions} today</h3>{w.slug && lead && <p>Your booking page: <a href={`/${w.slug}`}>/{w.slug}</a></p>}</div>
+              ) : lessons.map((l) => (
+                <a className={`slot${ended(l) ? " past" : new Date(l.start) <= now ? " now" : ""}`} key={l.key} href={open(l)}>
+                  <time dateTime={l.start}>{time(l.start)}</time>
+                  <div>
+                    <b>{l.title}</b>
+                    <p>{!tutor && !solo && l.provider && <><i className="dot" style={{ background: tintFor(providers, l.providerId).bd }} /> {l.provider.name} · </>}{l.students.length > 2 ? pl(l.students.length, v.client.toLowerCase(), v.clients.toLowerCase()) : l.students.join(", ")}</p>
                   </div>
-                ) : (
-                  <div className="empty small"><h3>No one waiting</h3><p>The bot is handling every chat right now.</p></div>
-                )}
-              </section>
-            )}
-            {lead && !solo && (
-              <section className="panel">
-                <header><span>New enquiries</span><span className="note">{enquiries.length}</span></header>
-                {enquiries.length ? (
-                  <div className="rows">
-                    {enquiries.map((x, i) => (
-                      <div className="row" key={i}>
-                        <span className="av">{initials(x.name)}</span>
-                        <div><b>{x.name}</b><p>{x.text}</p></div>
-                        <div className="meta"><span className={`tag ${x.kind === "Trial" ? "red" : "teal"}`}>{x.kind}</span></div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="empty small"><h3>No enquiries yet</h3><p>When someone messages your bot, they appear here.</p></div>
-                )}
-              </section>
-            )}
+                  {tag(l)}
+                </a>
+              ))}
+              <div className="day-foot">Tomorrow: {tomorrowText}</div>
+            </section>
+
             {tutor && (
               <section className="panel">
                 <header><span>Your week</span></header>
                 <div className="rows">
                   {week.map((d) => {
-                    const n = weekLessons.filter((l) => l.start >= d.start.toISOString() && l.start < d.end.toISOString()).length;
-                    const dd = new Intl.DateTimeFormat("en-SG", { timeZone: w.timezone, weekday: "short", day: "numeric", month: "short" }).format(d.start).split(" ");
+                    const n = within(d.start, d.end).length;
+                    const [name, ...rest] = date(d.start).replace(",", "").split(" ");
                     return (
                       <div className="row week" key={d.ymd}>
-                        <span className="note">{dd[0].replace(",", "")}</span><span>{dd[1]} {dd[2]}</span>
-                        <span className="meta">{n ? pl(n, v.session.toLowerCase(), v.sessions.toLowerCase()) : "Free"}</span>
+                        <span className="note">{name}</span><span>{rest.join(" ")}</span>
+                        <span className="meta">{n ? pl(n, session, sessions) : "Free"}</span>
                       </div>
                     );
                   })}
                 </div>
+              </section>
+            )}
+            {solo && lead && (
+              <section className="panel">
+                <header><span>Match requests</span><span className="note">Soon</span></header>
+                <div className="empty small"><p>Kopi Labs will send you new customers who need what you offer.</p></div>
               </section>
             )}
           </div>
