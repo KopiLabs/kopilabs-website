@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: activity log (Rif)
+
+- **Settings → Activity log** (owner and admin): who added, changed or deleted what, and when, with filters. Field names only, never their values.
+
 ## 19 Dec 2026: delete a customer (Rif)
 
 - Owner and admin can delete a customer from their page by typing the name. Students, notes, messages and documents go too; past bookings stay for reports. Blocked while there are upcoming bookings.

@@ -121,6 +121,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               </a>
             ))}
             <a href="/dashboard/settings/fields">Customer fields</a>
+            <a href="/dashboard/settings/activity">Activity log</a>
           </nav>
 
           <section className="panel setbody">
