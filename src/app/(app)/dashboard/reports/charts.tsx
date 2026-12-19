@@ -67,7 +67,7 @@ export function Heat({ title, what, note, unit, rows, cols, at }: { title: strin
           <tbody>{rows.map((r) => (
             <tr key={r}><th scope="row">{r}</th>{cols.map((c, i) => {
               const n = at(r, c.key), share = n ? Math.round(12 + (n / max) * 88) : 0;
-              return <td key={c.key} className={share > 55 ? "dark" : ""} style={{ "--i": i, ...(n && { background: `color-mix(in srgb, var(--teal) ${share}%, #fff)` }) } as CSSProperties} title={`${r} ${c.label}: ${n} ${unit}`}>{n || ""}</td>;
+              return <td key={c.key} className={share > 55 ? "dark" : ""} style={{ "--i": i, ...(n && { background: `color-mix(in srgb, var(--c-mark, var(--teal)) ${share}%, #fff)` }) } as CSSProperties} title={`${r} ${c.label}: ${n} ${unit}`}>{n || ""}</td>;
             })}</tr>
           ))}</tbody>
         </table>

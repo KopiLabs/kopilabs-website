@@ -4,6 +4,7 @@ import {
   waitingFor, waNumber, weekDays, ymdIn, type BookingRow, type ContactBooking, type Enquiry, type Waiting,
 } from "@/lib/hub";
 import { groupLessons, hourLabel, tintFor, type Lesson } from "@/lib/calendar";
+import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
 import { supabaseServer } from "@/lib/supabase";
 import { createBusiness } from "../actions";
@@ -92,6 +93,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const manager = hub.role === "owner" || hub.role === "admin"; // front desk doesn't see money
   const session = v.session.toLowerCase(), sessions = v.sessions.toLowerCase();
 
+  const look = readLook(w.look);
   const now = new Date();
   const todayYmd = ymdIn(tz, now), tomorrowYmd = addDays(todayYmd, 1);
   // ?d=2026-12-17 shows that one date only; anything that isn't a real date is ignored, and today is the normal page
@@ -296,17 +298,16 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     <Shell hub={hub} v={v} waiting={queue.length}>
       <div className="top">
         <h1>{pick ? "One day" : "Today"}</h1>
-        <span className="date">{date(pick ? day.start : now)}</span>
       </div>
       <div className="content">
         {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
-        <div className="hello">
-          <div>
+        <div className={`cal-band${look.pattern && look.theme !== "plain" ? " tiled" : ""}`}>
+          <div className="cal-title">
             <h2>{pick ? new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(day.start) : `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}`}</h2>
             {pick ? (
               <p>{lessons.length ? pl(lessons.length, session, sessions) : `No ${sessions}`}{that!.open > 0 && ` · ${share(that!)}% full`} · <a href="/dashboard">Back to today</a></p>
             ) : (
-              <p>{lessons.length ? `${pl(lessons.length, session, sessions)} today` : `No ${sessions} today`}
+              <p>{date(now)} · {lessons.length ? `${pl(lessons.length, session, sessions)} today` : `no ${sessions} today`}
                 {queue.length > 0 && <> · <a className="hot" href="#replies">{queue.length} waiting for your reply</a></>}
                 {total > 0 ? <> · <a href="#needs">{pl(total, "thing", "things")} to do</a></> : queue.length === 0 && " · nothing needs you"}</p>
             )}

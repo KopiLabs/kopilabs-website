@@ -1,4 +1,4 @@
-// How a business's calendar looks: a theme (or its own colour), soft or filled lesson blocks, and the Kopi Labs tile pattern.
+// How a business's dashboard looks: one theme for every page (or its own colour), soft or filled lesson blocks, and the Kopi Labs tile pattern.
 // Saved in workspaces.settings.calendar_look by the owner; everyone in the business sees the same one.
 import type { CSSProperties } from "react";
 
@@ -39,5 +39,7 @@ export function lookVars(look: Pick<Look, "theme" | "color">): CSSProperties {
   const on = look.theme === "plain" ? "#1c1714" : inkOn(t.band);
   // the header's buttons step away from the words' colour, so the words on them stand out more than on the header itself
   const button = `color-mix(in srgb, ${on === "#ffffff" ? "black" : "white"} 32%, ${t.band})`;
-  return { "--c-band": t.band, "--c-on": on, "--c-btn": button, "--c-tint": t.tint, "--c-line": t.line, "--c-acc": accent, "--c-acc-on": inkOn(accent) } as CSSProperties;
+  // lines and bars drawn on white: a pale colour is darkened so it still shows
+  const mark = look.theme === "plain" ? "var(--teal)" : on === "#ffffff" ? t.band : `color-mix(in srgb, black 40%, ${t.band})`;
+  return { "--c-mark": mark, "--c-band": t.band, "--c-on": on, "--c-btn": button, "--c-tint": t.tint, "--c-line": t.line, "--c-acc": accent, "--c-acc-on": inkOn(accent) } as CSSProperties;
 }

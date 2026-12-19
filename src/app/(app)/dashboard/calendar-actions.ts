@@ -7,9 +7,7 @@ export async function setWeekLayout(f: FormData) {
 }
 
 // Closed days: the whole business is shut on a date, all day or for some hours. Only the owner or an admin can; the database checks that.
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { HEX, THEMES, readLook } from "@/lib/calendar-look";
 import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 
@@ -50,24 +48,4 @@ export async function reopenDay(f: FormData) {
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("reopen_day", { p_workspace: hub.workspace!.id, p_day: day });
   redirect(`/dashboard/calendar?v=${viewOf(f)}&d=${day}&closed=1&m=${error ? "closed_failed" : "reopened"}`);
-}
-
-// The calendar's look, for the whole business. Owner only (the database says so too). Each button sends only what it changes;
-// the other settings on the business are kept as they are.
-export async function saveLook(f: FormData) {
-  const hub = await getHub();
-  const fail = (m: string) => redirect(`/dashboard/calendar?v=${viewOf(f)}&look=1&m=${m}`);
-  if (!hub.workspace || hub.role !== "owner") return fail("look_denied");
-  const supabase = await supabaseServer();
-  const { data: cur, error: e1 } = await supabase.from("workspaces").select("settings").eq("id", hub.workspace.id).single();
-  if (e1) return fail("failed");
-  const settings = cur.settings as Record<string, unknown>, look = readLook(settings.calendar_look);
-  const theme = String(f.get("theme") ?? ""), color = String(f.get("color") ?? "");
-  if (theme === "own" && HEX.test(color)) Object.assign(look, { theme, color: color.toLowerCase() });
-  else if (Object.hasOwn(THEMES, theme)) Object.assign(look, { theme });
-  if (f.has("blocks")) look.blocks = f.get("blocks") === "solid" ? "solid" : "soft";
-  if (f.has("pattern")) look.pattern = f.get("pattern") === "on";
-  const { data, error } = await supabase.from("workspaces").update({ settings: { ...settings, calendar_look: look } }).eq("id", hub.workspace.id).select("id");
-  if (error || !data?.length) return fail("failed");
-  revalidatePath("/dashboard/calendar"); // redraws the page they're on, with the card still open
 }

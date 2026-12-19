@@ -661,8 +661,6 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 .delform { margin-top: 12px; }
 
 /* Today: the to-do list, and the day's lessons beside it */
-.hello h2 { margin: 0; font-size: 24px; line-height: 1.3; }
-.hello p { margin: 4px 0 0; color: var(--ink2); }
 .today-grid { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); }
 .needs { list-style: none; margin: 0; padding: 0; }
 .need { display: flex; align-items: center; gap: 14px; padding: 14px var(--pad); border-top: 1px solid var(--line); }
@@ -694,9 +692,6 @@ a.blk { text-decoration: none; }
 @media (max-width: 760px) { .today-grid .hit:nth-child(even) em { display: none; } } /* room for every other week's date */
 
 /* Today: period switch, comparisons, how full each day is, setup steps */
-.hello { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.hello p a { color: inherit; }
-.hello p a.hot { color: var(--red); font-weight: 600; }
 .kpi .vs { display: flex; flex-wrap: wrap; gap: 2px 6px; }
 .kpi .vs b { font-weight: 600; color: var(--ink2); }
 .kpi .vs b.good { color: #1f6b67; }
@@ -788,8 +783,38 @@ a.blk { text-decoration: none; }
 .looks .look-pic i.tiled::before { -webkit-mask-size: 26px; mask-size: 26px; opacity: .16; }
 .looks .look-pic > span { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; }
 .looks .look-pic em { height: 18px; border-radius: 4px; border-left: 3px solid; }
-.look-card .own { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; }
-.look-card input[type=color] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
-.look-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.look-own input[type=color] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+.look-set .looks { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); margin-bottom: 18px; }
+.look-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.look-row p { margin: 2px 0 0; color: var(--ink2); font-size: 14px; }
+.look-own { display: flex; align-items: center; gap: 8px; flex: none; }
 @media (max-width: 760px) { .cal-band { padding: 16px; } .cal-title { flex-basis: 100%; } .cal-title h2 { font-size: 21px; } }
 @media (max-width: 760px) { .cal-band { gap: 10px 8px; } .cal-band .btn, .cal-band .pills a { font-size: 13px; padding: 0 9px; } }
+
+/* Every page wears the theme. Lists stay white, and red and amber keep their meaning. */
+.cal-title p a { color: inherit; text-underline-offset: 3px; }
+.cal-title p a.hot { display: inline-block; padding: 0 9px; border-radius: 999px; background: var(--c-on); color: var(--c-btn); font-weight: 600; text-decoration: none; }
+.plain .cal-title p a.hot { background: var(--red-bg); color: var(--red); }
+.cal-band .day-pick .input { height: 32px; width: 144px; border-color: transparent; background: #fff; color: #1c1714; color-scheme: light; }
+.plain .cal-band .day-pick .input { border-color: var(--line); }
+.themed .panel, .themed .kpi, .themed .tip-card { border-color: var(--c-line); }
+.themed .panel:not(.hot) > header { background: var(--c-tint); border-color: var(--c-line); }
+.themed .kpi { box-shadow: inset 0 3px 0 var(--c-mark); }
+.themed .area .fill { fill: var(--c-mark); }
+.themed .area .line { stroke: var(--c-mark); }
+.themed .hit .dot, .themed .full .room i { background: var(--c-mark); }
+.themed .full .room { background: color-mix(in srgb, var(--c-mark) 13%, white); }
+.themed .tip-card span { color: var(--c-mark); }
+.themed.plain .kpi { box-shadow: none; }
+.themed .biz-mark { background: var(--c-band); color: var(--c-on); }
+.themed .nav.on, .themed .setnav a.on { background: var(--c-tint); box-shadow: inset 3px 0 0 var(--c-mark); }
+.themed.plain .biz-mark { background: var(--espresso); color: #fff; }
+.themed.plain .nav.on, .themed.plain .setnav a.on { background: #f3efea; box-shadow: none; }
+.day-pick { position: relative; }
+.day-pick > span { position: absolute; left: 10px; top: 0; height: 100%; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: #1c1714; pointer-events: none; }
+.day-pick .input { cursor: pointer; }
+.empty-date .input { color: transparent !important; }
+.empty-date .input::-webkit-datetime-edit { opacity: 0; }
+.themed .panel table:not(.heat) thead th { background: var(--c-tint); }
+.themed .pbar i { background: var(--c-mark); }
+.look-row .pills { flex: none; flex-wrap: nowrap; }

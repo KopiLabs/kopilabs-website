@@ -14,6 +14,7 @@ export type Workspace = {
   type: "business" | "solo";
   plan: "starter" | "growth" | "pro";
   labels: Record<string, string>;
+  look?: unknown; // the theme the owner picked; read it with readLook
 };
 // The database's plan names, as customers know them from the pricing page.
 export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
@@ -28,7 +29,7 @@ export const getHub = cache(async (): Promise<Hub> => {
   if (!user) redirect("/login");
   const { data } = await supabase
     .from("members")
-    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels)")
+    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look)")
     .eq("user_id", user.id)
     .order("created_at")
     .limit(1);

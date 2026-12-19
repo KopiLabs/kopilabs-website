@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
+import { lookVars, readLook } from "@/lib/calendar-look";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
 
@@ -13,6 +14,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
   const deskOnly = hub.role === "front_desk"; // sees every customer and booking, but not settings, team or money
   const role = solo ? `Solo ${v.provider.toLowerCase()}` : tutor ? v.provider : deskOnly ? "Front desk" : hub.role === "admin" ? "Admin" : "Owner";
 
+  const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
   const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox", "Payments"] : ["Leads", "Inbox", "Payments"];
   const link = (id: typeof active, href: string, label: ReactNode) => (
@@ -20,7 +22,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
   );
 
   return (
-    <div className="shell">
+    <div className={`shell themed${look.theme === "plain" ? " plain" : ""}`} style={lookVars(look)}>
       <aside className="side">
         <a className="biz" href="/dashboard">
           <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
