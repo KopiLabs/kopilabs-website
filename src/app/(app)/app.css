@@ -636,8 +636,8 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 .hbars { list-style: none; margin: 0; padding: 14px 18px; display: grid; gap: 10px; font-size: 13px; }
 .hbars li { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 1fr) 40px; gap: 10px; align-items: center; }
 .hbars li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.track { height: 10px; }
-.track i { display: block; height: 100%; min-width: 2px; background: var(--teal); border-radius: 0 4px 4px 0; }
+.hbars .track { height: 10px; }
+.hbars .track i { display: block; height: 100%; min-width: 2px; background: var(--teal); border-radius: 0 4px 4px 0; }
 .hbars b { text-align: right; }
 @media (max-width: 900px) { .rgrid { grid-template-columns: 1fr; } }
 
@@ -683,3 +683,21 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 @media (max-width: 480px) { .need { flex-wrap: wrap; } .need > div { flex-basis: calc(100% - 22px); } .need .acts { margin-left: 22px; } }
 .panel > header + .slot, .panel > header + .day-foot { border-top: 0; } /* the header already has a line */
 .slot.now .tag { background: #fff; }
+a.kpi { color: inherit; text-decoration: none; }
+a.kpi:hover { border-color: #d8cfc5; }
+.today-grid > .panel { align-self: stretch; }
+.wbars { display: flex; align-items: flex-end; gap: 10px; padding: 24px var(--pad) 20px; min-height: 250px; }
+.wbars a { flex: 1; display: grid; justify-items: center; gap: 6px; color: var(--ink2); text-decoration: none; font-size: 13px; }
+.wbars i { width: 100%; max-width: 34px; min-height: 2px; border-radius: 5px 5px 0 0; background: #dccfc0; }
+.wbars a:hover i { background: #c9b8a5; }
+.wbars .on { color: var(--ink); font-weight: 600; }
+.wbars .on i, .wbars .on:hover i { background: var(--teal); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--gap); align-items: stretch; }
+.came { padding: 20px var(--pad); }
+.split { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.came ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.came li { display: flex; align-items: center; gap: 8px; color: var(--ink2); }
+.came li b { margin-left: auto; color: var(--ink); }
+.slot.quiet { grid-template-columns: minmax(0, 1fr) auto; }
+a.blk { text-decoration: none; }
+@media (max-width: 760px) { .today-grid .hit:nth-child(even) em { display: none; } } /* room for every other week's date */

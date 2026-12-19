@@ -2,12 +2,14 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
-## 19 Dec 2026: Today page starts with what needs doing (Jun Hong)
+## 19 Dec 2026: full Today dashboard (Jun Hong)
 
-- **Needs you:** one list of people waiting for a reply, lessons booked on closed days, follow-ups due today or late, and lessons in the last 7 days not marked as attended or no-show. Follow-ups and attendance can be ticked off from the list. It shows at most 4 of each kind, with a link to the rest.
-- **Today's lessons** show once, beside the list, with "Now" on the current one and a line about tomorrow. The hour-by-hour chart and the four number cards are gone from Today; the calendar has the hours.
-- **New enquiries** only show when there are some. Staff see their own lessons, follow-ups and week.
-- The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. No database change.
+- **Numbers first:** lessons and people today, waiting for a reply, follow-ups due, lessons this week against last week, new customers, how many turned up, and the value of lessons attended (owner and admin only; front desk sees cancellations instead).
+- **Charts:** lessons each week for 8 weeks, and this week by day. Click a day to open it in the calendar. A group class counts as one lesson here; Reports counts each booking.
+- **Needs you:** people waiting for a reply, lessons booked on closed days, follow-ups due today or late, and lessons in the last 7 days not marked as attended or no-show. Follow-ups and attendance can be ticked off from the list. It shows at most 4 of each kind, with a link to the rest.
+- **Today's lessons**, and today by tutor across the hours.
+- **Also:** attendance, most booked services, bookings per tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own numbers, lessons and follow-ups.
+- The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. The Reports bar style no longer changes the Today timeline. No database change.
 
 ## 19 Dec 2026: calmer calendar (Jun Hong)
 
