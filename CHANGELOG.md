@@ -8,7 +8,6 @@ What changed on the website, newest first. Add a line here with every pull reque
 - The owner picks it in **Settings > Theme**. The Theme button on the calendar goes there.
 - The date box on Today says "Pick a date" until one is chosen.
 - The side menu has a line between sections, darker headings, and an icon beside each page.
-
 - The calendar has a coloured header with the dates, how many lessons are on screen and the busiest day. It uses the landing page colours and tile pattern by default.
 - **Themes (owner only):** Kopi, Kopi O, Teh tarik, Peranakan, Pandan, Bandung, Blue pea, Plain, or the business's own colour. Lesson blocks can be bold (the default) or soft, and the tile pattern can be switched off. Everyone in the business sees the same look.
 - Text on the header turns black or white, whichever reads better on the colour picked.
