@@ -57,6 +57,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261219120000 | customer_fields (builds on the unused `custom_fields` table: new `hidden` and `staff_can_see`, 30 visible boxes max, no duplicate names; its all-member policy replaced with team read / owner+admin write. New table `contact_field_values`, type-checked, visible only if you can see both the customer and the box. `contacts.custom` and everything the bot uses are untouched) |
 | 20261219130000 | bot_contact_name (a parent confirms or types their own name in the bot, once; add-only: two new functions) | no | no |
 | 20261219140000 | bot_service_description (`services.description`, one line of 150 characters at most, default ''; `bot_list_services` returns it as its last column) | no | no |
+| 20261219150000 | bot_tutor_profile (`providers.bot_line`, 100 characters at most, and `show_in_bot`, default off; `bot_list_providers` and `bot_list_all_providers` also return subjects, levels and bot_line; no photos yet) | no | no |
 
 ## Tables
 
@@ -209,6 +210,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | error_codes.sql | every raise of a recognised message has its code; web_book with a blank name returns the old message and hint name_required |
 | bot_contact_name.sql | own name saved (spaces tidied, time written, other custom kept), confirm again, another business / a student / unknown id = not_found and unchanged and not read, empty / null / long name and no consent refused, hint name_required, audited, browser roles blocked |
 | bot_service_description.sql | default '', 150 characters at most, owner sets it (a tutor and another business can't), bot_list_services returns it trimmed with every earlier column unchanged, active services of that business only, browser roles still blocked |
+| bot_tutor_profile.sql | defaults, 100 characters at most, owner sets the line and the flag (a tutor and another business can't), both lists return subjects / levels / the trimmed line only when shown, active tutors of that business only, browser roles still blocked |
 | bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
