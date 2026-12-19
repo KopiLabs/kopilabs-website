@@ -2,6 +2,44 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: dashboard themes (Jun Hong)
+
+- One theme for every page: the header on Today and Calendar, panel titles, charts and the menu. Lists stay white, and red and amber keep their meaning.
+- The owner picks it in **Settings > Theme**. The Theme button on the calendar goes there.
+- The date box on Today says "Pick a date" until one is chosen.
+- The side menu has a line between sections, darker headings, and an icon beside each page.
+- The calendar has a coloured header with the dates, how many lessons are on screen and the busiest day. It uses the landing page colours and tile pattern by default.
+- **Themes (owner only):** Kopi, Kopi O, Teh tarik, Peranakan, Pandan, Bandung, Blue pea, Plain, or the business's own colour. Lesson blocks can be bold (the default) or soft, and the tile pattern can be switched off. Everyone in the business sees the same look.
+- Text on the header turns black or white, whichever reads better on the colour picked.
+- Lessons that overlap in a chain no longer sit on top of each other, and soft blocks have an outline.
+- Eight colours for people instead of four, so a fifth person no longer shares the first one's colour.
+- Saved in `workspaces.settings.calendar_look`, next to the booking rules. No database change. The code is in `src/lib/calendar-look.ts`.
+
+## 19 Dec 2026: full Today dashboard (Jun Hong)
+
+- **Four main numbers** (lessons, turned up, new customers, value attended) for today, 7 days or 30 days, each against the period before. Today is compared with the same weekday last week. Front desk sees cancellations instead of money. If lessons aren't marked yet, the value says so instead of showing a false drop.
+- **How full you are:** how much of the bookable time is taken, for each of the next 7 days. It uses working hours, extra hours, time off and closed days, like the bot does.
+- **Worth knowing:** up to three plain sentences worked out from the bookings, such as the emptiest day coming up or a customer who keeps missing lessons. Each links to what to do. They only show when there is enough to go on.
+- **Lessons each week** for the last 8 weeks. A group class counts as one lesson here; Reports counts each booking.
+- **Waiting for your reply:** everyone who asked for a person and hasn't had an answer, longest wait first, with their last message and WhatsApp, Call and Open buttons. Someone leaves the list when a reply is logged in `messages`, or when staff hand the chat back to the bot. Replies sent on WhatsApp or by phone can't be seen by the database, so hand the chat back after those.
+- **Order:** numbers, people waiting, then to-dos and today's lessons. The charts and tips come after those.
+- **Trials to follow up:** people who came for a trial in the last 30 days and have booked nothing since. They leave the list once they book.
+- **Pick a date:** the date box shows one day only, past or coming: its numbers against the same weekday the week before (clear the box to go back to the last 7 days), lessons, cancellations, enquiries, to-dos and the timeline. The link is `/dashboard?d=2026-12-17`. People waiting for a reply are left out, because that list is about now.
+- **To do:** lessons booked on closed days, follow-ups due today or late, and one group of lessons to mark from the last 7 days.
+- **Also:** today's lessons, today by tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own.
+- **A business with no bookings yet** sees the setup steps instead of a page of zeros.
+- The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. No database change.
+
+## 19 Dec 2026: calmer calendar (Jun Hong)
+
+- **Spacing on every dashboard page:** more room at the sides, wider gaps between cards and more padding inside them. The four numbers on Today are now separate cards. The sizes are `--side`, `--gap` and `--pad` in `app.css`, so they can be changed in one place.
+- **Calendar:** softer grid lines, so the lessons stand out.
+- **Fix:** tutor names in the Today schedule were out of line, because two styles shared the name `.person`.
+- **Closed days** is now a dark "+ Closed days" button beside "+ New booking", with a count of the days coming up. It opens a panel on the right, like a new booking does. Closing or reopening a day keeps you in the view you were in.
+- **Close part of a day:** Closed days now offers "All day" or "Part of the day" with a start and end time, for an early closing or a morning off. The closed hours show as a striped block. Database change: `20261219160000_closed_hours` (already on live).
+- **Lessons on closed days:** if lessons are still booked while you are closed, the Closed days button shows a small red "!", and the panel lists them. Open one to move or cancel it, or press "Keep them". Keeping is remembered per device, so each person confirms for themselves.
+- **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
+
 ## 19 Dec 2026: activity log (Rif)
 
 - **Settings → Activity log** (owner and admin): who added, changed or deleted what, and when, with filters. Field names only, never their values.

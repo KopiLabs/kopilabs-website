@@ -1,16 +1,21 @@
 // Shared by the Today and Calendar pages: provider colours, grouping bookings into lessons, small time helpers.
 import type { BookingRow, Provider } from "@/lib/hub";
 
+// One per person, in order. bg, bd and tx are the soft block; so is the filled one, dark enough for white text.
 export const TINTS = [
-  { bg: "#e7f2f1", bd: "#2f8f8a", tx: "#1c5a56" },
-  { bg: "#fbebe6", bd: "#c9432a", tx: "#8a2e1c" },
-  { bg: "#f7eee2", bd: "#b57b3e", tx: "#6b4520" },
-  { bg: "#edf3e3", bd: "#6f9a36", tx: "#43611c" },
+  { bg: "#e7f2f1", bd: "#2f8f8a", tx: "#1c5a56", so: "#27756f" },
+  { bg: "#fbebe6", bd: "#c9432a", tx: "#8a2e1c", so: "#b93a23" },
+  { bg: "#f7eee2", bd: "#b57b3e", tx: "#6b4520", so: "#8f5c28" },
+  { bg: "#edf3e3", bd: "#6f9a36", tx: "#43611c", so: "#537a25" },
+  { bg: "#e8eef8", bd: "#4a7bc4", tx: "#274a80", so: "#3563a8" },
+  { bg: "#f1eaf7", bd: "#8f62b5", tx: "#563576", so: "#7a4fa0" },
+  { bg: "#fbe9f0", bd: "#c9558a", tx: "#85294f", so: "#b03a6e" },
+  { bg: "#e9edf1", bd: "#64748b", tx: "#37424f", so: "#55606e" },
 ];
 // minutes from midnight: hourLabel(540) = "9 am", timeLabel(555) = "9:15 am"
 export const hourLabel = (m: number) => { const h = Math.floor(m / 60) % 24; return `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`; };
 export const timeLabel = (m: number) => hourLabel(m).replace(" ", `:${String(m % 60).padStart(2, "0")} `);
-const GREY = { bg: "#f1eeea", bd: "#8c847c", tx: "#4a433d" }; // someone hidden in Settings, or nobody
+const GREY = { bg: "#f1eeea", bd: "#8c847c", tx: "#4a433d", so: "#6a625b" }; // someone hidden in Settings, or nobody
 export const tintFor = (all: Provider[], id: string | null) => { const i = all.findIndex((p) => p.id === id); return i < 0 ? GREY : TINTS[i % TINTS.length]; };
 
 export type Lesson = { key: string; start: string; end: string; title: string; trial: boolean; capacity: number; provider: Provider | null; providerId: string | null; students: string[]; status: BookingRow["status"]; bookings: { id: string; name: string; status: BookingRow["status"]; by: string | null }[] };

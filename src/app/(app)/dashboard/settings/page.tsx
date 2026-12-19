@@ -3,8 +3,10 @@ import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { connectBot, disconnectBot, saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
+import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { HoursForm } from "./HoursForm";
+import { Theme } from "./Theme";
 import { Business, Faqs, Privacy, Rules, type Biz, type Faq } from "./more";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +87,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   // `done` marks the five steps a new business needs; the others are never "to do"
   const sections: { id: string; label: string; done?: boolean }[] = [
     { id: "business", label: "Business", done: w.name.trim().length > 1 },
+    { id: "theme", label: "Theme" },
     { id: "rules", label: "Booking rules" },
     { id: "services", label: "Services", done: activeServices.length > 0 },
     { id: "team", label: solo ? "You" : "Team", done: activeProviders.length > 0 && activeProviders.every((p) => does(p.id).length > 0) },
@@ -125,9 +128,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </nav>
 
           <section className="panel setbody">
-            {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
+            {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
 
             {here.id === "business" && <Business key={JSON.stringify(biz)} biz={biz} owner={owner} clients={v.clients} />}
+            {here.id === "theme" && <Theme raw={w.look} owner={owner} session={v.session} />}
             {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
             {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}
 

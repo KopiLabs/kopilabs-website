@@ -1,9 +1,12 @@
 import { cookies } from "next/headers";
-import { supabaseServer } from "@/lib/supabase";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
-import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { readLook } from "@/lib/calendar-look";
+import { clock } from "@/lib/clock";
+import { addDays, bookingsBetween, closedClashes, closedDaysOf, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { Flash } from "../Flash";
 import { Shell } from "../Shell";
-import { closeDay, reopenDay, setWeekLayout } from "../calendar-actions";
+import { CloseForm } from "./CloseForm";
+import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 
 export const dynamic = "force-dynamic";
@@ -53,17 +56,20 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   }
   const days = Array.from({ length: count }, (_, i) => addDays(first, i));
   const rows = await bookingsBetween(w, midnight(first, tz), midnight(addDays(first, count), tz));
-  // days the whole business is shut: the ones on screen, and everything coming up for the list
-  const { data: closedRaw } = await (await supabaseServer()).from("closed_days").select("day,reason").eq("workspace_id", w.id).gte("day", todayYmd).order("day").limit(200);
-  const closedAll = (closedRaw ?? []) as { day: string; reason: string | null }[];
+  // when the whole business is shut, all day or for some hours: the ones on screen, and everything coming up for the list
+  const closedAll = await closedDaysOf(w);
+  const look = readLook(w.look);
+  const block = (t: typeof TINTS[number]) => (look.blocks === "solid" ? { background: t.so, borderColor: t.so, color: "#fff" } : { background: t.bg, borderColor: t.bd, color: t.tx });
   const closedOn = (d: string) => closedAll.find((c) => c.day === d);
+  const shutAllDay = (d: string) => { const c = closedOn(d); return !!c && !c.start_time; };
+  const shutHours = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? `${clock(c.start_time)} to ${clock(c.end_time)}` : ""; };
   const canClose = hub.role === "owner" || hub.role === "admin";
   const lessons = groupLessons(rows, allProviders).filter((l) => shows(l.providerId));
   const byDay = (d: string) => lessons.filter((l) => ymdIn(tz, new Date(l.start)) === d).sort((a, b) => a.start.localeCompare(b.start));
   const mins = (iso: string) => minutesIn(tz, new Date(iso));
   const lenMin = (l: Lesson) => Math.round((new Date(l.end).getTime() - new Date(l.start).getTime()) / 60000);
 
-  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean }) => {
+  const href = (o: { v?: View; d?: string; p?: string[]; b?: string; new?: boolean; closed?: boolean }) => {
     const sp = new URLSearchParams();
     sp.set("v", o.v ?? view);
     sp.set("d", o.d ?? ymd);
@@ -71,6 +77,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     if (p.length && !tutor) sp.set("p", p.join(","));
     if (o.b) sp.set("b", o.b);
     if (o.new) sp.set("new", "1");
+    if (o.closed) sp.set("closed", "1");
     return `/dashboard/calendar?${sp}`;
   };
   const prev = view === "month" ? addMonths(ymd, -1) : addDays(ymd, view === "day" ? -1 : -7);
@@ -90,7 +97,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     h0 = Math.min(h0, Math.floor(mins(l.start) / 60) * 60);
     h1 = Math.max(h1, Math.min(24 * 60, Math.ceil(mins(l.end) / 60) * 60));
   }
+  const asMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  if (view !== "month") for (const c of closedAll) if (c.start_time && c.end_time && days.includes(c.day)) {
+    h0 = Math.min(h0, Math.floor(asMin(c.start_time) / 60) * 60);
+    h1 = Math.max(h1, Math.ceil(asMin(c.end_time) / 60) * 60);
+  }
+  // lessons still booked while the business is closed, per closure; "kept" ones were already seen and are fine
+  const clashes = (await closedClashes(w, closedAll)).map((x) => ({ ...x, list: groupLessons(x.rows, allProviders) }));
+  const unseen = clashes.filter((x) => !x.kept);
   const colH = (h1 - h0) * PX;
+  // the striped block over closed hours
+  const shutBand = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? <div className="shut-band" style={{ top: (asMin(c.start_time) - h0) * PX, height: (asMin(c.end_time) - asMin(c.start_time)) * PX }}><span className="shut-tag">Closed</span></div> : null; };
   const hours = Array.from({ length: (h1 - h0) / 60 }, (_, i) => h0 + i * 60);
 
   // side-by-side columns for lessons that overlap in one column
@@ -103,15 +120,22 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       ends[k] = e;
       return { l, s, e, k, n: 1 };
     });
-    placed.forEach((p) => { p.n = Math.max(...placed.filter((o) => o.s < p.e && p.s < o.e).map((o) => o.k + 1)); });
+    // everyone in an unbroken run of overlapping lessons gets the same width, or a wide one would sit on top of a narrow one
+    for (let i = 0; i < placed.length; ) {
+      let j = i, end = placed[i].e;
+      while (j < placed.length && placed[j].s < end) end = Math.max(end, placed[j++].e);
+      const run = placed.slice(i, j), n = Math.max(...run.map((p) => p.k + 1));
+      for (const p of run) p.n = n;
+      i = j;
+    }
     return placed;
   };
   const ev = (p: ReturnType<typeof lanesFor>[number]) => {
     const t = tintFor(allProviders, p.l.providerId);
     return (
-      <a className="ev" key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
-        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 2 : 0}px)`, background: t.bg, borderColor: t.bd, color: t.tx }}>
-        <b>{p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
+      <a className={`ev${p.n > 2 ? " slim" : ""}`} key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
+        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 4 : 0}px)`, ...block(t) }}>
+        <b>{p.n > 3 ? timeLabel(p.s).replace(/(:00)? .m$/, "") : p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
         <span>{p.l.provider?.name ?? "—"}{p.n > 1 ? "" : `, ${p.l.title}`}</span>
         {p.e - p.s >= 75 && <span>{clientsLine(p.l)}</span>}
       </a>
@@ -127,11 +151,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <div className="wk" style={{ ["--c" as string]: 7 }}>
       <div className="hd corner" />
       {days.map((d, i) => (
-        <div className={`hd${d === todayYmd ? " today" : ""}${closedOn(d) ? " shut" : ""}`} key={d} title={closedOn(d)?.reason ?? undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{closedOn(d) && <span className="shut-tag">Closed</span>}</div>
+        <div className={`hd${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} title={closedOn(d)?.reason ?? undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{shutAllDay(d) && <span className="shut-tag">Closed</span>}</div>
       ))}
       <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {days.map((d, i) => (
-        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}${closedOn(d) ? " shut" : ""}`} style={{ height: colH }} key={d}>
+        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}${shutAllDay(d) ? " shut" : ""}`} style={{ height: colH }} key={d}>
+          {shutBand(d)}
           {d === todayYmd && showNow && nowLine}
           {lanesFor(byDay(d)).map(ev)}
         </div>
@@ -143,7 +168,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {dayLanes.map((p) => <div className="hd" key={p.id}><i className="dot" style={{ background: tintFor(allProviders, p.id).bd }} /><b>{p.name}</b></div>)}
       <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {dayLanes.map((p) => (
-        <div className="day" style={{ height: colH }} key={p.id}>
+        <div className={`day${shutAllDay(ymd) ? " shut" : ""}`} style={{ height: colH }} key={p.id}>
+          {shutBand(ymd)}
           {ymd === todayYmd && showNow && nowLine}
           {lanesFor(byDay(ymd).filter((l) => (p.id ? l.providerId === p.id : others.includes(l)))).map(ev)}
         </div>
@@ -160,7 +186,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const team = byPerson && (
     <div className="tm-g">
       <div className="hd" />
-      {days.map((d, i) => <div className={`hd${d === todayYmd ? " today" : ""}`} key={d}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b></div>)}
+      {days.map((d, i) => <div className={`hd${d === todayYmd ? " today" : ""}`} key={d} title={closedOn(d) ? `Closed ${shutHours(d) || "all day"}` : undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{closedOn(d) && <span className="shut-tag">{shutHours(d) ? "Part closed" : "Closed"}</span>}</div>)}
       {teamRows.flatMap((r) => {
         const t = tintFor(allProviders, r.id);
         return [
@@ -170,11 +196,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             const off = !!r.id && !list.length && isOff(r.id, d);
             return (
               <div className={`tm-c${off ? " off" : ""}${d === todayYmd ? " now" : ""}`} key={`${r.id}${d}`}>
-                {off && "Day off"}
+                {off && (shutAllDay(d) ? "Closed" : "Day off")}
                 {list.map((l) => {
                   const c = tintFor(allProviders, l.providerId);
                   return (
-                    <a className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} style={{ background: c.bg, borderColor: c.bd, color: c.tx }}>
+                    <a className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} style={block(c)}>
                       <b>{timeLabel(mins(l.start))}</b><span>{l.title}</span>{!r.id && <span>{l.provider?.name ?? "—"}</span>}{l.students.length > 1 && <span>{clientsLine(l)}</span>}
                     </a>
                   );
@@ -193,7 +219,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         const dl = byDay(d);
         return (
           <div key={d}>
-            <div className="ag-d">{fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}{d === todayYmd ? " · Today" : ""}</div>
+            <div className="ag-d">{fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}{d === todayYmd ? " · Today" : ""}{closedOn(d) && ` · Closed${shutHours(d) && ` ${shutHours(d)}`}`}</div>
             {dl.length ? dl.map((l) => (
               <a className="ag" key={l.key} href={href({ b: l.bookings[0].id })}>
                 <span className="tm">{timeLabel(mins(l.start))}<small>{lenMin(l)} min</small></span>
@@ -214,12 +240,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     marked: ["Saved.", true],
     created: [`Booked. Your team will be told.`, true],
     closed_ok: ["Day closed. Nobody can book it, including the bot.", true],
-    reopened: ["Day reopened.", true],
+    closed_part_ok: ["Closed for those hours. Nobody can book them, including the bot.", true],
+    reopened: ["Reopened. It can be booked again.", true],
     closed_past: ["Pick today or a later day.", false],
     closed_far: ["That's too far ahead. Pick a day within two years.", false],
-    closed_already: ["That day is already closed.", false],
+    closed_already: ["That day already has closed hours. Reopen it first, then close it again.", false],
     closed_many: ["You have too many closed days ahead. Reopen some first.", false],
     closed_denied: ["Only the owner or an admin can close days.", false],
+    closed_soon: ["Closing part of a day isn't switched on yet, so nothing was closed. You can still close the whole day.", false],
+    closed_time: ["The end must be after the start.", false],
     closed_failed: ["That didn't work. Try again.", false],
     created_off: [`Booked. This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message. Your team will be told.`, true],
     name: ["Type a name for the booking.", false],
@@ -230,9 +259,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     denied: ["You aren't allowed to change that booking.", false],
     failed: ["That didn't work. Refresh and try again.", false],
   };
-  const warn = /^closed_warn(\d+)$/.exec(q.m ?? "");
+  const warn = /^closed_(?:part_)?warn(\d+)$/.exec(q.m ?? "");
   const flash = warn
-    ? [`Day closed. Nobody new can book it, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already on that day. Open it and move or cancel ${Number(warn[1]) === 1 ? "it" : "them"}.`, true] as [string, boolean]
+    ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. See below.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
   const slots = sel && selRow?.service_id && selRow.provider_id ? await freeTimes(selRow.service_id, selRow.provider_id) : [];
@@ -356,13 +385,63 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     </aside>
   );
 
+  // opened by the "Closed days" button; its messages show in here, next to what was just done
+  const wantClosed = q.closed === "1" && !sel && !wantNew;
+  const message = flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />;
+  const closedCard = wantClosed && (
+    <aside className="drawer" role="dialog" aria-label="Closed days">
+      <div className="dh"><h2>Closed days</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
+      {message}
+      <p className="note">When the whole business is shut, like a public holiday or an early closing. Nobody can book those times, including through the bot.</p>
+      {closedAll.length > 0 && (
+        <ul className="closed-list">
+          {closedAll.map((c) => (
+            <li key={c.day}>
+              <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
+              <span className="note">{shutHours(c.day) || "All day"}{c.reason ? ` · ${c.reason}` : ""}</span>
+              {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit">Reopen</button></form>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canClose ? (
+        <CloseForm key={closedAll.length} view={view} min={todayYmd} day={ymd >= todayYmd ? ymd : todayYmd} />
+      ) : <p className="note">The owner or an admin can close days.</p>}
+      {clashes.length > 0 && (
+        <section className="clash" aria-label={`${v.sessions} on closed days`}>
+          <h3>{unseen.length > 0 && <span className="clash-i" aria-hidden>!</span>}{v.sessions} on closed days</h3>
+          <p className="note">{unseen.length > 0 ? `You're closed, but these are still booked. Open one to move or cancel it, or keep them.` : `You chose to keep these. Open one to move or cancel it.`}</p>
+          {clashes.map(({ c, keys, kept, list }) => (
+            <div className={`clash-d${kept ? " kept" : ""}`} key={c.id}>
+              <div className="dr">
+                <b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short" })}</b>
+                {kept ? <span className="tag">Kept</span> : <form action={keepLessons}><input type="hidden" name="keys" value={keys.join(".")} /><button className="btn sm" type="submit">{keys.length === 1 ? "Keep it" : "Keep them"}</button></form>}
+              </div>
+              {list.map((l) => (
+                <a key={l.key} href={href({ v: "day", d: ymdIn(tz, new Date(l.start)), p: [], b: l.bookings[0].id })}>
+                  <span><b>{timeLabel(mins(l.start))}</b> {l.title}<small>{l.provider?.name ?? "—"} · {clientsLine(l)}</small></span><span aria-hidden>›</span>
+                </a>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
+    </aside>
+  );
+
+  // a line under the date: how many on screen, and the busiest day
+  const counted = days.filter((d) => view !== "month" || d.slice(0, 7) === ymd.slice(0, 7)).map((d) => ({ d, n: byDay(d).length }));
+  const booked = counted.reduce((n, x) => n + x.n, 0), top = counted.reduce((a, b) => (b.n > a.n ? b : a));
+  const summary = `${booked} ${(booked === 1 ? v.session : v.sessions).toLowerCase()}${view !== "day" && top.n > 1 ? ` · busiest on ${fmtDay(top.d, { weekday: "short", day: "numeric", month: "short" })} (${top.n})` : ""}`;
+
   return (
     <Shell hub={hub} v={v} active="calendar">
-      <div className="top"><h1>Calendar</h1><span className="date">{label}</span></div>
+      <div className="top"><h1>Calendar</h1></div>
       {drawer}
       {newCard}
-      <div className={`content${sel || wantNew ? " with-drawer" : ""}`}>
-        {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
+      {closedCard}
+      <div className={`content calm cal-look${look.theme === "plain" ? " plain" : ""}${look.blocks === "soft" ? " soft" : ""}${sel || wantNew || wantClosed ? " with-drawer" : ""}`}>
+        {!wantClosed && message}
         {allProviders.length === 0 && !lessons.length ? (
           <section className="panel">
             <div className="empty">
@@ -372,44 +451,24 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </section>
         ) : (
           <>
-            <div className="tool">
-              <a className="btn sm" href={href({ d: todayYmd })}>Today</a>
-              <a className="btn sm" href={href({ d: prev })} aria-label="Previous">‹</a>
-              <a className="btn sm" href={href({ d: nextD })} aria-label="Next">›</a>
-              <span className="lbl">{label}</span>
-              <span className="sp" />
+            <div className={`cal-band${look.pattern && look.theme !== "plain" ? " tiled" : ""}`}>
+              <div className="cal-title"><h2>{label}</h2><p>{summary}</p></div>
+              <div className="cal-step">
+                <a className="btn sm" href={href({ d: prev })} aria-label="Previous">‹</a>
+                <a className="btn sm" href={href({ d: todayYmd })}>Today</a>
+                <a className="btn sm" href={href({ d: nextD })} aria-label="Next">›</a>
+              </div>
               <div className="pills" role="group" aria-label="View">
                 {(["day", "week", "month"] as const).map((x) => (
                   <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
                 ))}
               </div>
-              <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
+              <span className="tool-add">
+                <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{unseen.length > 0 ? <span className="count bad" title={`${v.sessions} are still booked on a closed day`} aria-label={`Needs a look: ${v.sessions.toLowerCase()} are still booked on a closed day`}>!</span> : closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
+                <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
+              </span>
             </div>
-            {view === "day" && closedOn(ymd) && <div className="alert-bar" role="status">The business is closed on this day{closedOn(ymd)?.reason ? `: ${closedOn(ymd)!.reason}` : ""}. Nobody can book it.</div>}
-            <details className="closed-panel" open={q.closed === "1"}>
-              <summary><span>Closed days</span><span className="note">{closedAll.length ? `${closedAll.length} coming up` : "None coming up"}</span></summary>
-              <div className="closed-body">
-                <p className="note">Days the whole business is shut, like public holidays. Nobody can book them, including through the bot.</p>
-                {closedAll.length > 0 && (
-                  <ul className="closed-list">
-                    {closedAll.map((c) => (
-                      <li key={c.day}>
-                        <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
-                        <span className="note">{c.reason ?? ""}</span>
-                        {canClose && <form action={reopenDay}><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit">Reopen</button></form>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {canClose ? (
-                  <form action={closeDay} className="closed-add">
-                    <label className="note">Date<input className="input" type="date" name="day" min={todayYmd} required defaultValue={ymd >= todayYmd ? ymd : todayYmd} /></label>
-                    <label className="note">Why (optional)<input className="input" name="reason" maxLength={80} placeholder="e.g. Chinese New Year" /></label>
-                    <button className="btn primary" type="submit">Close this day</button>
-                  </form>
-                ) : <p className="note">The owner or an admin can close days.</p>}
-              </div>
-            </details>
+            {view === "day" && closedOn(ymd) && <div className="shut-bar">The business is closed {shutHours(ymd) ? `from ${shutHours(ymd)}` : "on this day"}{closedOn(ymd)?.reason ? ` (${closedOn(ymd)!.reason})` : ""}. Nobody can book {shutHours(ymd) ? "those hours" : "it"}.</div>}
             {!tutor && (
               <div className="tool">
                 <div className="pills" role="group" aria-label={`Filter by ${v.provider.toLowerCase()}`}>
@@ -419,6 +478,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   ))}
                 </div>
                 <span className="sp" />
+                {hub.role === "owner" && <a className="btn sm theme-btn" href="/dashboard/settings?s=theme"><i aria-hidden />Theme</a>}
                 {view === "week" && teamView && (
                   <form action={setWeekLayout} className="pills hide-s" role="group" aria-label="Week layout">
                     <button type="submit" name="layout" value="time" aria-pressed={!byPerson}>By time</button>
@@ -436,13 +496,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     const dl = byDay(d);
                     const out = d.slice(0, 7) !== ymd.slice(0, 7);
                     return (
-                      <a className={`mc${out ? " out" : ""}${d === todayYmd ? " today" : ""}${closedOn(d) ? " shut" : ""}`} key={d} href={href({ v: "day", d })}
+                      <a className={`mc${out ? " out" : ""}${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} href={href({ v: "day", d })}
                         aria-label={`${fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}, ${dl.length} ${(dl.length === 1 ? v.session : v.sessions).toLowerCase()}`}>
                         <span className="n">{fmtDay(d, { day: "numeric" })}</span>
-                        {closedOn(d) && <span className="shut-tag">Closed{closedOn(d)?.reason ? `: ${closedOn(d)!.reason}` : ""}</span>}
+                        {closedOn(d) && <span className="shut-tag">Closed{shutHours(d) ? ` ${shutHours(d)}` : closedOn(d)?.reason ? `: ${closedOn(d)!.reason}` : ""}</span>}
                         {dl.slice(0, 3).map((l) => {
                           const t = tintFor(allProviders, l.providerId);
-                          return <span className="chp" key={l.key} style={{ background: t.bg, borderColor: t.bd, color: t.tx }}>{timeLabel(mins(l.start))} {l.title}</span>;
+                          return <span className="chp" key={l.key} style={block(t)}>{timeLabel(mins(l.start))} {l.title}</span>;
                         })}
                         {dl.length > 3 && <span className="more">+{dl.length - 3} more</span>}
                         <span className="dots">{dl.slice(0, 4).map((l) => <i key={l.key} style={{ background: tintFor(allProviders, l.providerId).bd }} />)}</span>

@@ -1,9 +1,28 @@
 import type { ReactNode } from "react";
 import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
+import { lookVars, readLook } from "@/lib/calendar-look";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
 
 type Ready = Extract<Hub, { workspace: Workspace }>;
+
+// One small line icon per menu item, so pages don't read like the headings above them.
+const ICONS: Record<string, string> = {
+  today: "M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6",
+  calendar: "M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
+  contacts: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18.5 14.5A6 6 0 0 1 22 20v1",
+  team: "M12 3 4 6v6c0 4.5 3.3 7.8 8 9 4.7-1.2 8-4.5 8-9V6l-8-3ZM9 12l2 2 4-4",
+  reports: "M4 20h16M7 16v-5M12 16V5M17 16V9",
+  settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  account: "M4 7h9M19 7h1M4 17h1M11 17h9M16 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  Leads: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
+  Matches: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
+  Inbox: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
+  Payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
+};
+const Icon = ({ of }: { of: string }) => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[of]} /></svg>
+);
 
 // Rendered by each dashboard page (not a layout), because layouts are reused after a redirect and would show a stale menu.
 // The menu follows the design: a tutor sees less than an owner, a solo practice has Matches, all words come from the vocab.
@@ -13,14 +32,15 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
   const deskOnly = hub.role === "front_desk"; // sees every customer and booking, but not settings, team or money
   const role = solo ? `Solo ${v.provider.toLowerCase()}` : tutor ? v.provider : deskOnly ? "Front desk" : hub.role === "admin" ? "Admin" : "Owner";
 
+  const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
   const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox", "Payments"] : ["Leads", "Inbox", "Payments"];
   const link = (id: typeof active, href: string, label: ReactNode) => (
-    <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}>{label}</a>
+    <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
   );
 
   return (
-    <div className="shell">
+    <div className={`shell themed${look.theme === "plain" ? " plain" : ""}`} style={lookVars(look)}>
       <aside className="side">
         <a className="biz" href="/dashboard">
           <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
@@ -42,7 +62,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         {manager ? link("settings", "/dashboard/settings", "Settings") : link("account", "/dashboard/account", "My settings")}
         <h4>Coming soon</h4>
         {later.map((l) => (
-          <span className="nav off" key={l}>{l}</span>
+          <span className="nav off" key={l}><Icon of={l} />{l}</span>
         ))}
         <div className="by"><Logo /></div>
         <form className="me" action={logout}>

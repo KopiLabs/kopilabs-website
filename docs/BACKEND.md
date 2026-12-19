@@ -58,6 +58,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261219130000 | bot_contact_name (a parent confirms or types their own name in the bot, once; add-only: two new functions) | no | no |
 | 20261219140000 | bot_service_description (`services.description`, one line of 150 characters at most, default ''; `bot_list_services` returns it as its last column) | no | no |
 | 20261219150000 | bot_tutor_profile (`providers.bot_line`, 100 characters at most, and `show_in_bot`, default off; `bot_list_providers` and `bot_list_all_providers` also return subjects, levels and bot_line; no photos yet) | no | no |
+| 20261219160000 | closed_hours (close part of a day: nullable `start_time`/`end_time` on `closed_days`, both empty = all day; `close_day` gains optional `p_start`, `p_end` and writes the `off` rows with those times, which the booking engine already honours. Returns how many confirmed bookings overlap. Still one closure per day. **Applied to live on 19 Dec 2026 through the SQL Editor, before 20261219130000 to 20261219150000**, so `supabase db push` may need `--include-all` for those) |
 
 ## Tables
 
@@ -200,6 +201,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | customer_record.sql | account owner (same business only; front desk sets it, staff can't), marketing consent time follows the switch and staff can't flip it, source values, follow-ups (front desk all, staff only on their own customers, never another business), documents table and path scope, team list for members only |
 | team_access.sql | invites (owner/admin only, admin invites owner-only, one email one use, expiry, revoke, replace), secret never stored or readable, join preview for anon, accept (wrong email refused, links tutor profile, single use), role changes and removal rules, clean-up, other business untouched |
 | closed_days.sql | close writes tagged offs for active tutors only, a tutor's own leave is kept and survives reopening, existing bookings counted not cancelled, front desk can read not close, past/duplicate/far-future refused, other business sees nothing |
+| closed_hours.sql | closing 1 pm to 6 pm leaves only the other hours bookable in the real engine, only overlapping bookings are counted, reopening gives the hours back, the old three-argument call still closes the whole day, bad times refused |
 | customer_fields.sql | who can define and fill boxes, hidden-from-staff boxes and answers invisible to staff, staff only their own customers, answer type checks, duplicate and 30-box limits, other business sees nothing |
 | bot_sessions_service_only.sql | no policy left, signed-in and anon have no select, a tutor can't read or delete the notes, the owner can't read them, the service role still reads and writes |
 | bot_booking_source.sql | each source as saved, another business's booking (both ways) / unknown / null id give null, read only (bookings unchanged), signed-in and anon refused |
