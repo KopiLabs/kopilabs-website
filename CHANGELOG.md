@@ -8,10 +8,13 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Calendar:** softer grid lines, so the lessons stand out.
 - **Fix:** tutor names in the Today schedule were out of line, because two styles shared the name `.person`.
 - **Closed days** is now a dark "+ Closed days" button beside "+ New booking", with a count of the days coming up. It opens a panel on the right, like a new booking does. Closing or reopening a day keeps you in the view you were in.
-- **Close part of a day:** Closed days now offers "All day" or "Part of the day" with a start and end time, for an early closing or a morning off. The closed hours show as a striped block. Needs a database change first (see `docs/NOTE_FOR_RIF.md`); until then, "Part of the day" says it isn't switched on yet and nothing is saved. "All day" works either way.
+- **Close part of a day:** Closed days now offers "All day" or "Part of the day" with a start and end time, for an early closing or a morning off. The closed hours show as a striped block. Database change: `20261219160000_closed_hours` (already on live).
 - **Lessons on closed days:** if lessons are still booked while you are closed, the Closed days button shows a small red "!", and the panel lists them. Open one to move or cancel it, or press "Keep them". Keeping is remembered per device, so each person confirms for themselves.
 - **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
-- No database changes.
+
+## 19 Dec 2026: tests run on every pull request (Winston)
+
+- The tests (every migration and the seed from scratch, then the app's type check and build) run from `.github/workflows/backend-tests.yml` on every pull request and every push to `main`. Before #5 they sat in a subfolder, where GitHub never runs them.
 
 ## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
 
