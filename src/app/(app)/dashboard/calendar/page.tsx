@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import { supabaseServer } from "@/lib/supabase";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
+import { clock } from "@/lib/clock";
 import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
-import { closeDay, reopenDay, setWeekLayout } from "../calendar-actions";
+import { CloseForm } from "./CloseForm";
+import { reopenDay, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 
 export const dynamic = "force-dynamic";
@@ -54,10 +56,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   }
   const days = Array.from({ length: count }, (_, i) => addDays(first, i));
   const rows = await bookingsBetween(w, midnight(first, tz), midnight(addDays(first, count), tz));
-  // days the whole business is shut: the ones on screen, and everything coming up for the list
-  const { data: closedRaw } = await (await supabaseServer()).from("closed_days").select("day,reason").eq("workspace_id", w.id).gte("day", todayYmd).order("day").limit(200);
-  const closedAll = (closedRaw ?? []) as { day: string; reason: string | null }[];
+  // when the whole business is shut, all day or for some hours: the ones on screen, and everything coming up for the list
+  const { data: closedRaw } = await (await supabaseServer()).from("closed_days").select("*").eq("workspace_id", w.id).gte("day", todayYmd).order("day").limit(200);
+  const closedAll = (closedRaw ?? []) as { day: string; reason: string | null; start_time?: string | null; end_time?: string | null }[];
   const closedOn = (d: string) => closedAll.find((c) => c.day === d);
+  const shutAllDay = (d: string) => { const c = closedOn(d); return !!c && !c.start_time; };
+  const shutHours = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? `${clock(c.start_time)} to ${clock(c.end_time)}` : ""; };
   const canClose = hub.role === "owner" || hub.role === "admin";
   const lessons = groupLessons(rows, allProviders).filter((l) => shows(l.providerId));
   const byDay = (d: string) => lessons.filter((l) => ymdIn(tz, new Date(l.start)) === d).sort((a, b) => a.start.localeCompare(b.start));
@@ -92,7 +96,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     h0 = Math.min(h0, Math.floor(mins(l.start) / 60) * 60);
     h1 = Math.max(h1, Math.min(24 * 60, Math.ceil(mins(l.end) / 60) * 60));
   }
+  const asMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  if (view !== "month") for (const c of closedAll) if (c.start_time && c.end_time && days.includes(c.day)) {
+    h0 = Math.min(h0, Math.floor(asMin(c.start_time) / 60) * 60);
+    h1 = Math.max(h1, Math.ceil(asMin(c.end_time) / 60) * 60);
+  }
   const colH = (h1 - h0) * PX;
+  // the striped block over closed hours
+  const shutBand = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? <div className="shut-band" style={{ top: (asMin(c.start_time) - h0) * PX, height: (asMin(c.end_time) - asMin(c.start_time)) * PX }}><span className="shut-tag">Closed</span></div> : null; };
   const hours = Array.from({ length: (h1 - h0) / 60 }, (_, i) => h0 + i * 60);
 
   // side-by-side columns for lessons that overlap in one column
@@ -129,11 +140,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <div className="wk" style={{ ["--c" as string]: 7 }}>
       <div className="hd corner" />
       {days.map((d, i) => (
-        <div className={`hd${d === todayYmd ? " today" : ""}${closedOn(d) ? " shut" : ""}`} key={d} title={closedOn(d)?.reason ?? undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{closedOn(d) && <span className="shut-tag">Closed</span>}</div>
+        <div className={`hd${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} title={closedOn(d)?.reason ?? undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{shutAllDay(d) && <span className="shut-tag">Closed</span>}</div>
       ))}
       <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {days.map((d, i) => (
-        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}${closedOn(d) ? " shut" : ""}`} style={{ height: colH }} key={d}>
+        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}${shutAllDay(d) ? " shut" : ""}`} style={{ height: colH }} key={d}>
+          {shutBand(d)}
           {d === todayYmd && showNow && nowLine}
           {lanesFor(byDay(d)).map(ev)}
         </div>
@@ -145,7 +157,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {dayLanes.map((p) => <div className="hd" key={p.id}><i className="dot" style={{ background: tintFor(allProviders, p.id).bd }} /><b>{p.name}</b></div>)}
       <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {dayLanes.map((p) => (
-        <div className="day" style={{ height: colH }} key={p.id}>
+        <div className={`day${shutAllDay(ymd) ? " shut" : ""}`} style={{ height: colH }} key={p.id}>
+          {shutBand(ymd)}
           {ymd === todayYmd && showNow && nowLine}
           {lanesFor(byDay(ymd).filter((l) => (p.id ? l.providerId === p.id : others.includes(l)))).map(ev)}
         </div>
@@ -162,7 +175,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const team = byPerson && (
     <div className="tm-g">
       <div className="hd" />
-      {days.map((d, i) => <div className={`hd${d === todayYmd ? " today" : ""}`} key={d}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b></div>)}
+      {days.map((d, i) => <div className={`hd${d === todayYmd ? " today" : ""}`} key={d} title={closedOn(d) ? `Closed ${shutHours(d) || "all day"}` : undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{closedOn(d) && <span className="shut-tag">{shutHours(d) ? "Part closed" : "Closed"}</span>}</div>)}
       {teamRows.flatMap((r) => {
         const t = tintFor(allProviders, r.id);
         return [
@@ -172,7 +185,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             const off = !!r.id && !list.length && isOff(r.id, d);
             return (
               <div className={`tm-c${off ? " off" : ""}${d === todayYmd ? " now" : ""}`} key={`${r.id}${d}`}>
-                {off && "Day off"}
+                {off && (shutAllDay(d) ? "Closed" : "Day off")}
                 {list.map((l) => {
                   const c = tintFor(allProviders, l.providerId);
                   return (
@@ -195,7 +208,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         const dl = byDay(d);
         return (
           <div key={d}>
-            <div className="ag-d">{fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}{d === todayYmd ? " · Today" : ""}</div>
+            <div className="ag-d">{fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}{d === todayYmd ? " · Today" : ""}{closedOn(d) && ` · Closed${shutHours(d) && ` ${shutHours(d)}`}`}</div>
             {dl.length ? dl.map((l) => (
               <a className="ag" key={l.key} href={href({ b: l.bookings[0].id })}>
                 <span className="tm">{timeLabel(mins(l.start))}<small>{lenMin(l)} min</small></span>
@@ -216,12 +229,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     marked: ["Saved.", true],
     created: [`Booked. Your team will be told.`, true],
     closed_ok: ["Day closed. Nobody can book it, including the bot.", true],
-    reopened: ["Day reopened.", true],
+    closed_part_ok: ["Closed for those hours. Nobody can book them, including the bot.", true],
+    reopened: ["Reopened. It can be booked again.", true],
     closed_past: ["Pick today or a later day.", false],
     closed_far: ["That's too far ahead. Pick a day within two years.", false],
-    closed_already: ["That day is already closed.", false],
+    closed_already: ["That day already has closed hours. Reopen it first, then close it again.", false],
     closed_many: ["You have too many closed days ahead. Reopen some first.", false],
     closed_denied: ["Only the owner or an admin can close days.", false],
+    closed_time: ["The end must be after the start.", false],
     closed_failed: ["That didn't work. Try again.", false],
     created_off: [`Booked. This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message. Your team will be told.`, true],
     name: ["Type a name for the booking.", false],
@@ -232,9 +247,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     denied: ["You aren't allowed to change that booking.", false],
     failed: ["That didn't work. Refresh and try again.", false],
   };
-  const warn = /^closed_warn(\d+)$/.exec(q.m ?? "");
+  const warn = /^closed_(?:part_)?warn(\d+)$/.exec(q.m ?? "");
   const flash = warn
-    ? [`Day closed. Nobody new can book it, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already on that day. Open it and move or cancel ${Number(warn[1]) === 1 ? "it" : "them"}.`, true] as [string, boolean]
+    ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. Open the day and move or cancel ${Number(warn[1]) === 1 ? "it" : "them"}.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
   const slots = sel && selRow?.service_id && selRow.provider_id ? await freeTimes(selRow.service_id, selRow.provider_id) : [];
@@ -365,25 +380,20 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <aside className="drawer" role="dialog" aria-label="Closed days">
       <div className="dh"><h2>Closed days</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
       {message}
-      <p className="note">Days the whole business is shut, like public holidays. Nobody can book them, including through the bot.</p>
+      <p className="note">When the whole business is shut, like a public holiday or an early closing. Nobody can book those times, including through the bot.</p>
       {closedAll.length > 0 && (
         <ul className="closed-list">
           {closedAll.map((c) => (
             <li key={c.day}>
               <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
-              <span className="note">{c.reason ?? ""}</span>
+              <span className="note">{shutHours(c.day) || "All day"}{c.reason ? ` · ${c.reason}` : ""}</span>
               {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit">Reopen</button></form>}
             </li>
           ))}
         </ul>
       )}
       {canClose ? (
-        <form action={closeDay} className="closed-add dc">
-          <input type="hidden" name="v" value={view} />
-          <label className="note">Date<input className="input" type="date" name="day" min={todayYmd} required defaultValue={ymd >= todayYmd ? ymd : todayYmd} /></label>
-          <label className="note">Why (optional)<input className="input" name="reason" maxLength={80} placeholder="e.g. Chinese New Year" /></label>
-          <button className="btn primary" type="submit">Close this day</button>
-        </form>
+        <CloseForm key={closedAll.length} view={view} min={todayYmd} day={ymd >= todayYmd ? ymd : todayYmd} />
       ) : <p className="note">The owner or an admin can close days.</p>}
     </aside>
   );
@@ -421,7 +431,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
               </span>
             </div>
-            {view === "day" && closedOn(ymd) && <div className="shut-bar">The business is closed on this day{closedOn(ymd)?.reason ? `: ${closedOn(ymd)!.reason}` : ""}. Nobody can book it.</div>}
+            {view === "day" && closedOn(ymd) && <div className="shut-bar">The business is closed {shutHours(ymd) ? `from ${shutHours(ymd)}` : "on this day"}{closedOn(ymd)?.reason ? ` (${closedOn(ymd)!.reason})` : ""}. Nobody can book {shutHours(ymd) ? "those hours" : "it"}.</div>}
             {!tutor && (
               <div className="tool">
                 <div className="pills" role="group" aria-label={`Filter by ${v.provider.toLowerCase()}`}>
@@ -448,10 +458,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     const dl = byDay(d);
                     const out = d.slice(0, 7) !== ymd.slice(0, 7);
                     return (
-                      <a className={`mc${out ? " out" : ""}${d === todayYmd ? " today" : ""}${closedOn(d) ? " shut" : ""}`} key={d} href={href({ v: "day", d })}
+                      <a className={`mc${out ? " out" : ""}${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} href={href({ v: "day", d })}
                         aria-label={`${fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}, ${dl.length} ${(dl.length === 1 ? v.session : v.sessions).toLowerCase()}`}>
                         <span className="n">{fmtDay(d, { day: "numeric" })}</span>
-                        {closedOn(d) && <span className="shut-tag">Closed{closedOn(d)?.reason ? `: ${closedOn(d)!.reason}` : ""}</span>}
+                        {closedOn(d) && <span className="shut-tag">Closed{shutHours(d) ? ` ${shutHours(d)}` : closedOn(d)?.reason ? `: ${closedOn(d)!.reason}` : ""}</span>}
                         {dl.slice(0, 3).map((l) => {
                           const t = tintFor(allProviders, l.providerId);
                           return <span className="chp" key={l.key} style={{ background: t.bg, borderColor: t.bd, color: t.tx }}>{timeLabel(mins(l.start))} {l.title}</span>;
