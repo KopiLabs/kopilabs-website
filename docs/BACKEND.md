@@ -56,6 +56,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261218150000 | closed_days (table `closed_days`; `close_day(p_workspace, p_day, p_reason)` writes a full-day `off` row in `availability_exceptions` for every active tutor, tagged by the new nullable column `closed_day_id`, so the booking engine and bot honour it with no change to any booking function; returns how many bookings are already that day; `reopen_day` deletes it and the tagged rows cascade. Owner/admin only, team reads. Known gaps: a tutor added later isn't shut on already-closed days; existing bookings are left for staff to move) |
 | 20261219120000 | customer_fields (builds on the unused `custom_fields` table: new `hidden` and `staff_can_see`, 30 visible boxes max, no duplicate names; its all-member policy replaced with team read / owner+admin write. New table `contact_field_values`, type-checked, visible only if you can see both the customer and the box. `contacts.custom` and everything the bot uses are untouched) |
 | 20261219130000 | bot_contact_name (a parent confirms or types their own name in the bot, once; add-only: two new functions) | no | no |
+| 20261219140000 | bot_service_description (`services.description`, one line of 150 characters at most, default ''; `bot_list_services` returns it as its last column) | no | no |
 
 ## Tables
 
@@ -64,7 +65,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | workspaces | business or solo provider: type, template, plan, labels, branding, settings, `slug` (public handle, unique, auto-made from the name), `listed` (opt-in to bot search), tutor/admin unlock codes (unique, hidden from browser roles) | members read safe columns; owner updates safe columns only (not plan/type/template/codes). **Frontend must select explicit columns, not `*`** | todo |
 | members | login ↔ workspace with role owner/admin/front_desk/provider | members read; owner deletes others | todo |
 | providers | tutors/stylists; optional `user_id` login link | members | todo |
-| services | what is sold: length, price, buffer, capacity, mode | members read; owner/admin write | todo |
+| services | what is sold: length, price, buffer, capacity, mode, a one-line description | members read; owner/admin write | todo |
 | provider_services | who delivers which service | members read; owner/admin write | todo |
 | availability_rules | weekly hours per provider | members read; owner/admin or that provider write | todo |
 | availability_exceptions | leave (`off`) and extra hours | same as rules | todo |
@@ -207,6 +208,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | providers_write.sql | owner and admin can add, rename, hide and remove their own business's providers, a plain provider can read but not add, rename, hide or delete anyone (not even themselves), another business can't see or change them, signed-out visitors refused, create_workspace still seeds a solo provider |
 | error_codes.sql | every raise of a recognised message has its code; web_book with a blank name returns the old message and hint name_required |
 | bot_contact_name.sql | own name saved (spaces tidied, time written, other custom kept), confirm again, another business / a student / unknown id = not_found and unchanged and not read, empty / null / long name and no consent refused, hint name_required, audited, browser roles blocked |
+| bot_service_description.sql | default '', 150 characters at most, owner sets it (a tutor and another business can't), bot_list_services returns it trimmed with every earlier column unchanged, active services of that business only, browser roles still blocked |
 | bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |
