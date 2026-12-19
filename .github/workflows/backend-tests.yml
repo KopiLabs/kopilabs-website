@@ -1,26 +1,15 @@
-# The backend's tests (moved from backend/.github/workflows/tests.yml, which
-# GitHub never runs from a subfolder). Runs only when backend/ (or this file)
-# changes; the website in public/ doesn't trigger it.
+# Database tests (every migration and seed from scratch) and the website build.
 name: backend tests
 on:
   push:
     branches: [main]
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend-tests.yml"
   pull_request:
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend-tests.yml"
 permissions:
   contents: read
 jobs:
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
@@ -31,16 +20,13 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: backend/web/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
