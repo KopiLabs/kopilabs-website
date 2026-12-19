@@ -413,6 +413,17 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 /* Closed days */
 .tool-add { display: inline-flex; gap: 8px; margin-left: auto; } /* the two dark buttons move to a new line together */
 .count { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #ebe6df; color: var(--ink); font-size: 12px; }
+.count.bad { background: var(--red); color: #fff; font-weight: 600; }
+.clash { display: grid; gap: 8px; }
+.clash h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.clash > .note { margin: 0; }
+.clash-i { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; }
+.clash-d { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #f3cfc6; border-left: 3px solid var(--red); border-radius: 10px; }
+.clash-d.kept { border-color: var(--line); }
+.clash-d .dr { align-items: center; min-height: 28px; }
+.clash-d a { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 -6px; padding: 6px; border-radius: 8px; color: inherit; text-decoration: none; font-size: 14px; }
+.clash-d a:hover { background: #f5f2ee; }
+.clash-d small { display: block; color: var(--ink3); font-size: 13px; }
 .shut-bar { padding: 12px 16px; border-radius: 12px; background: #f5f2ee; color: var(--ink2); border: 1px solid var(--line); }
 .flash { display: flex; align-items: flex-start; gap: 12px; }
 .flash span { flex: 1; }

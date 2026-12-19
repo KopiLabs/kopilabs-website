@@ -32,6 +32,15 @@ export async function closeDay(f: FormData) {
   back(typeof data === "number" && data > 0 ? `closed_${part ? "part_" : ""}warn${Math.min(data, 99)}` : part ? "closed_part_ok" : "closed_ok");
 }
 
+// "Keep them": this person has seen the lessons on a closed day and is fine with it. Remembered on this device, for this closure only,
+// so closing the same day again asks again.
+export async function keepLessons(f: FormData) {
+  const jar = await cookies();
+  const keys = String(f.get("keys") ?? "").split(".").filter((k) => /^[0-9a-f]{16}$/.test(k));
+  const all = [...new Set([...(jar.get("kept_lessons")?.value ?? "").split(".").filter(Boolean), ...keys])].slice(-200);
+  jar.set("kept_lessons", all.join("."), { path: "/dashboard", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: true });
+}
+
 export async function reopenDay(f: FormData) {
   const day = String(f.get("day") ?? "");
   const hub = await getHub();

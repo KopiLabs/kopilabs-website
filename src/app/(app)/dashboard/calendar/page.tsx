@@ -2,11 +2,11 @@ import { cookies } from "next/headers";
 import { supabaseServer } from "@/lib/supabase";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { clock } from "@/lib/clock";
-import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { addDays, bookingsBetween, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, upcomingIn, vocab, ymdIn } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
-import { reopenDay, setWeekLayout } from "../calendar-actions";
+import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +58,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const rows = await bookingsBetween(w, midnight(first, tz), midnight(addDays(first, count), tz));
   // when the whole business is shut, all day or for some hours: the ones on screen, and everything coming up for the list
   const { data: closedRaw } = await (await supabaseServer()).from("closed_days").select("*").eq("workspace_id", w.id).gte("day", todayYmd).order("day").limit(200);
-  const closedAll = (closedRaw ?? []) as { day: string; reason: string | null; start_time?: string | null; end_time?: string | null }[];
+  const closedAll = (closedRaw ?? []) as { id: string; day: string; reason: string | null; start_time?: string | null; end_time?: string | null }[];
   const closedOn = (d: string) => closedAll.find((c) => c.day === d);
   const shutAllDay = (d: string) => { const c = closedOn(d); return !!c && !c.start_time; };
   const shutHours = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? `${clock(c.start_time)} to ${clock(c.end_time)}` : ""; };
@@ -101,6 +101,19 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     h0 = Math.min(h0, Math.floor(asMin(c.start_time) / 60) * 60);
     h1 = Math.max(h1, Math.ceil(asMin(c.end_time) / 60) * 60);
   }
+  // lessons still booked while the business is closed, per closure; "kept" ones were already seen and are fine
+  const spanOf = (c: (typeof closedAll)[number]) => {
+    const at = (m: number) => new Date(midnight(c.day, tz).getTime() + m * 60000);
+    return c.start_time && c.end_time ? { from: at(asMin(c.start_time)), to: at(asMin(c.end_time)) } : { from: at(0), to: midnight(addDays(c.day, 1), tz) };
+  };
+  const inClosed = await upcomingIn(w, closedAll.map(spanOf));
+  const keptKeys = new Set((await cookies()).get("kept_lessons")?.value.split("."));
+  const clashes = closedAll.map((c) => {
+    const s = spanOf(c), rowsIn = inClosed.filter((b) => new Date(b.start_at) < s.to && new Date(b.end_at) > s.from);
+    const keys = rowsIn.map((b) => c.id.slice(0, 8) + b.id.slice(0, 8));
+    return { c, keys, kept: keys.every((k) => keptKeys.has(k)), list: groupLessons(rowsIn, allProviders) };
+  }).filter((x) => x.list.length > 0);
+  const unseen = clashes.filter((x) => !x.kept);
   const colH = (h1 - h0) * PX;
   // the striped block over closed hours
   const shutBand = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? <div className="shut-band" style={{ top: (asMin(c.start_time) - h0) * PX, height: (asMin(c.end_time) - asMin(c.start_time)) * PX }}><span className="shut-tag">Closed</span></div> : null; };
@@ -250,7 +263,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   };
   const warn = /^closed_(?:part_)?warn(\d+)$/.exec(q.m ?? "");
   const flash = warn
-    ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. Open the day and move or cancel ${Number(warn[1]) === 1 ? "it" : "them"}.`, true] as [string, boolean]
+    ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. See below.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
   const slots = sel && selRow?.service_id && selRow.provider_id ? await freeTimes(selRow.service_id, selRow.provider_id) : [];
@@ -396,6 +409,25 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {canClose ? (
         <CloseForm key={closedAll.length} view={view} min={todayYmd} day={ymd >= todayYmd ? ymd : todayYmd} />
       ) : <p className="note">The owner or an admin can close days.</p>}
+      {clashes.length > 0 && (
+        <section className="clash" aria-label={`${v.sessions} on closed days`}>
+          <h3>{unseen.length > 0 && <span className="clash-i" aria-hidden>!</span>}{v.sessions} on closed days</h3>
+          <p className="note">{unseen.length > 0 ? `You're closed, but these are still booked. Open one to move or cancel it, or keep them.` : `You chose to keep these. Open one to move or cancel it.`}</p>
+          {clashes.map(({ c, keys, kept, list }) => (
+            <div className={`clash-d${kept ? " kept" : ""}`} key={c.id}>
+              <div className="dr">
+                <b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short" })}</b>
+                {kept ? <span className="tag">Kept</span> : <form action={keepLessons}><input type="hidden" name="keys" value={keys.join(".")} /><button className="btn sm" type="submit">{keys.length === 1 ? "Keep it" : "Keep them"}</button></form>}
+              </div>
+              {list.map((l) => (
+                <a key={l.key} href={href({ v: "day", d: ymdIn(tz, new Date(l.start)), p: [], b: l.bookings[0].id })}>
+                  <span><b>{timeLabel(mins(l.start))}</b> {l.title}<small>{l.provider?.name ?? "—"} · {clientsLine(l)}</small></span><span aria-hidden>›</span>
+                </a>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
     </aside>
   );
 
@@ -428,7 +460,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 ))}
               </div>
               <span className="tool-add">
-                <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
+                <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{unseen.length > 0 ? <span className="count bad" title={`${v.sessions} are still booked on a closed day`} aria-label={`Needs a look: ${v.sessions.toLowerCase()} are still booked on a closed day`}>!</span> : closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
                 <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
               </span>
             </div>

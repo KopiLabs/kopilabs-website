@@ -109,6 +109,17 @@ export async function bookingsBetween(w: Workspace, from: Date, to: Date): Promi
   return (data ?? []) as unknown as BookingRow[];
 }
 
+// Bookings still to come that overlap any of these times (used for closed days). Asked in groups, so the web address never gets too long.
+export async function upcomingIn(w: Workspace, spans: { from: Date; to: Date }[]): Promise<BookingRow[]> {
+  if (!spans.length) return [];
+  const supabase = await supabaseServer();
+  const groups = Array.from({ length: Math.ceil(spans.length / 40) }, (_, i) => spans.slice(i * 40, i * 40 + 40));
+  const found = await Promise.all(groups.map((g) => supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).eq("status", "confirmed")
+    .gt("start_at", new Date().toISOString()).or(g.map((s) => `and(start_at.lt.${s.to.toISOString()},end_at.gt.${s.from.toISOString()})`).join(",")).order("start_at")));
+  if (found.some((r) => r.error)) throw new Error("Bookings didn't load");
+  return found.flatMap((r) => r.data ?? []) as unknown as BookingRow[];
+}
+
 export type Provider = { id: string; name: string; user_id: string | null };
 export async function providersOf(w: Workspace): Promise<Provider[]> {
   const supabase = await supabaseServer();
