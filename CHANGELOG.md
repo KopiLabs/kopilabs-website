@@ -7,7 +7,7 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Spacing on every dashboard page:** more room at the sides, wider gaps between cards and more padding inside them. The four numbers on Today are now separate cards. The sizes are `--side`, `--gap` and `--pad` in `app.css`, so they can be changed in one place.
 - **Calendar:** softer grid lines, so the lessons stand out.
 - **Fix:** tutor names in the Today schedule were out of line, because two styles shared the name `.person`.
-- **Closed days** is now a button beside "+ New booking", with a count of the days coming up. It opens a panel on the right, like a new booking does. Closing or reopening a day keeps you in the view you were in.
+- **Closed days** is now a dark "+ Closed days" button beside "+ New booking", with a count of the days coming up. It opens a panel on the right, like a new booking does. Closing or reopening a day keeps you in the view you were in.
 - **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
 - No database changes.
 

@@ -416,7 +416,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
                 ))}
               </div>
-              <a className="btn sm" href={href({ closed: true })} aria-expanded={wantClosed}>Closed days{closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
+              <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
               <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
             </div>
             {view === "day" && closedOn(ymd) && <div className="shut-bar">The business is closed on this day{closedOn(ymd)?.reason ? `: ${closedOn(ymd)!.reason}` : ""}. Nobody can book it.</div>}
