@@ -69,7 +69,7 @@ export async function moveField(f: FormData) {
 export async function saveFieldValues(f: FormData) {
   const hub = await getHub();
   const contact = str(f, "contact");
-  if (!hub.workspace || !UUID.test(contact)) redirect("/dashboard/contacts");
+  if (!hub.workspace || !UUID.test(contact)) redirect("/dashboard/customers");
   const db = await supabaseServer();
   const ids = str(f, "fields").split(",").filter((x) => UUID.test(x)).slice(0, 30);
   const put: { contact_id: string; field_id: string; workspace_id: string; value: string }[] = [], drop: string[] = [];
@@ -80,5 +80,5 @@ export async function saveFieldValues(f: FormData) {
   }
   const a = put.length ? await db.from("contact_field_values").upsert(put, { onConflict: "contact_id,field_id" }) : null;
   const b = drop.length ? await db.from("contact_field_values").delete().eq("contact_id", contact).in("field_id", drop) : null;
-  redirect(`/dashboard/contacts/${contact}?m=${a?.error || b?.error ? "failed" : "saved"}`);
+  redirect(`/dashboard/customers/${contact}?m=${a?.error || b?.error ? "failed" : "saved"}`);
 }

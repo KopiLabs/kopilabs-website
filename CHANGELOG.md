@@ -2,6 +2,14 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: customers, reports and settings (Rif)
+
+- **Customers** (was Contacts, now `/dashboard/customers`): tabs, search, filters and sorting; call, WhatsApp and copy buttons; a full add-customer page; import from a spreadsheet with a duplicate check; CSV download.
+- **Reports** (new, owner and admin): totals against the period before, weekly trend, peak booking times, tutor scorecard, popular services, no-shows and cancellations.
+- **Settings:** business details and wording, booking rules, FAQs, privacy contact.
+- **Team and access:** clearer cards for what each role can do. **Menu** is grouped.
+- `supabase/demo_data.sql`: made-up data for demos on a local database only.
+
 ## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
 
 - **New Settings layout:** a menu on the left (Business, Services, Team, Working hours, Telegram bot) and one section on screen at a time. Add and edit forms open only when asked for. A progress bar and ticks show until all five are done.
