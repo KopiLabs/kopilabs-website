@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 19 Dec 2026: delete a customer (Rif)
+
+- Owner and admin can delete a customer from their page by typing the name. Students, notes, messages and documents go too; past bookings stay for reports. Blocked while there are upcoming bookings.
+
 ## 19 Dec 2026: customers, reports and settings (Rif)
 
 - **Customers** (was Contacts, now `/dashboard/customers`): tabs, search, filters and sorting; call, WhatsApp and copy buttons; a full add-customer page; import from a spreadsheet with a duplicate check; CSV download.
