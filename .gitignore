@@ -15,3 +15,17 @@ desktop.ini
 # Local tooling
 .claude/
 node_modules/
+
+# App, bot and database
+.next
+next-env.d.ts
+*.tsbuildinfo
+.venv/
+__pycache__/
+*.pyc
+bot/data/
+*.db
+docs/*.pdf
+supabase/.branches/
+supabase/.temp/
+!.env.example

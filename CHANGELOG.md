@@ -2,6 +2,22 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 18 Dec 2026: business setup in Settings (Jun Hong, MAIN-5)
+
+- **New Settings layout:** a menu on the left (Business, Services, Team, Working hours, Telegram bot) and one section on screen at a time. Add and edit forms open only when asked for. A progress bar and ticks show until all five are done.
+- **Business name** shows large at the top left of every dashboard page, and the owner can change it. The Kopi Labs logo moved to the bottom of the menu.
+- **"Who does what" is gone:** choose a person's services when editing that person. New businesses go straight to the setup steps after signing up.
+- **Working hours** show as a short summary. To change them, tap the days, pick a start and end, and add a break if there is one. Days with other hours go in a second group.
+- **Telegram bot:** the owner can connect, update or disconnect the business's own bot. The token is checked with Telegram and stored in the database's vault; it is never shown again. The bot's server still has to be switched on for it by Kopi Labs.
+- **Working hours:** breaks in the day (for example 10am to 7pm with a break from 1pm to 3pm). Before, saving a split day lost the second block.
+- **Services and tutors:** edit a service's name, length, price and trial setting; rename a tutor; add a price to a new service.
+- **Calendar look:** the week and day views have bigger text, the time first on each lesson, today's column shaded, and fewer empty evening hours. Times read "9:00 am" everywhere.
+- **Two week layouts** in the calendar: "By time" (the hour grid) or by person (one row each, with days off marked). A switch above the week picks one, and this device remembers it. It shows when a business has more than one person (not on phones).
+- **Calendar filter:** pick more than one person at once (for example Adam and Jason). Click a name again to take it off; "All" shows everyone.
+- **Calendar fixes from the final check:** all free times show when booking or moving (the list stopped at 60); moving a booking to another week takes you there; a wrong phone or email no longer wipes the form; bookings of someone hidden in Settings still show in Day view, in grey; and if bookings don't load, the page says so instead of looking empty.
+- **Plan name** beside Owner or Admin at the bottom left. It reads the plan stored for the business: `starter` shows as Kopi-O, `growth` as Kopi, `pro` as Kopi Gao. Rif to confirm that matching.
+- No database changes.
+
 ## 18 Dec 2026: backend and dashboard copied in (Jun Hong)
 
 - Added `backend/`: a copy of `KopiLabs/KopiLabs-Backend` `main` at commit `59be24d` (database, bot docs and the dashboard in `backend/web`). The website in `public/` is unchanged.
