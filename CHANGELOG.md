@@ -8,7 +8,7 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Calendar:** softer grid lines, so the lessons stand out.
 - **Fix:** tutor names in the Today schedule were out of line, because two styles shared the name `.person`.
 - **Closed days** is now a dark "+ Closed days" button beside "+ New booking", with a count of the days coming up. It opens a panel on the right, like a new booking does. Closing or reopening a day keeps you in the view you were in.
-- **Close part of a day:** Closed days now offers "All day" or "Part of the day" with a start and end time, for an early closing or a morning off. The closed hours show as a striped block. Needs the `closed_hours` migration first; until then, "Part of the day" shows an error and nothing is saved. "All day" works either way.
+- **Close part of a day:** Closed days now offers "All day" or "Part of the day" with a start and end time, for an early closing or a morning off. The closed hours show as a striped block. Needs a database change first (see `docs/FOR-RIF-closed-hours.md`); until then, "Part of the day" says it isn't switched on yet and nothing is saved. "All day" works either way.
 - **Messages** on the calendar and in Settings ("Day closed", "Saved") have an x to dismiss them, and refreshing the page no longer brings them back.
 - No database changes.
 
