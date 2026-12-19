@@ -4,12 +4,14 @@ What changed on the website, newest first. Add a line here with every pull reque
 
 ## 19 Dec 2026: full Today dashboard (Jun Hong)
 
-- **Numbers first:** lessons and people today, waiting for a reply, follow-ups due, lessons this week against last week, new customers, how many turned up, and the value of lessons attended (owner and admin only; front desk sees cancellations instead).
-- **Charts:** lessons each week for 8 weeks, and this week by day. Click a day to open it in the calendar. A group class counts as one lesson here; Reports counts each booking.
-- **Needs you:** people waiting for a reply, lessons booked on closed days, follow-ups due today or late, and lessons in the last 7 days not marked as attended or no-show. Follow-ups and attendance can be ticked off from the list. It shows at most 4 of each kind, with a link to the rest.
-- **Today's lessons**, and today by tutor across the hours.
-- **Also:** attendance, most booked services, bookings per tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own numbers, lessons and follow-ups.
-- The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. The Reports bar style no longer changes the Today timeline. No database change.
+- **Four main numbers** (lessons, turned up, new customers, value attended) for today, 7 days or 30 days, each against the period before. Today is compared with the same weekday last week. Front desk sees cancellations instead of money. If lessons aren't marked yet, the value says so instead of showing a false drop.
+- **How full you are:** how much of the bookable time is taken, for each of the next 7 days. It uses working hours, extra hours, time off and closed days, like the bot does.
+- **Worth knowing:** up to three plain sentences worked out from the bookings, such as the emptiest day coming up or a customer who keeps missing lessons. Each links to what to do. They only show when there is enough to go on.
+- **Lessons each week** for the last 8 weeks. A group class counts as one lesson here; Reports counts each booking.
+- **Needs you:** people waiting for a reply, lessons booked on closed days, follow-ups due today or late, and one group of lessons to mark from the last 7 days.
+- **Also:** today's lessons, today by tutor, new enquiries, and customers who came in the last 60 days with nothing booked next. Staff see only their own.
+- **A business with no bookings yet** sees the setup steps instead of a page of zeros.
+- The closed-day checks moved from the calendar page to `src/lib/hub.ts`, so both pages use the same ones. No database change.
 
 ## 19 Dec 2026: calmer calendar (Jun Hong)
 

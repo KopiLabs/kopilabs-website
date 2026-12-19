@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, dayRange, followUpsDue, getHub, midnight, minutesIn, newEnquiries, providersOf, vocab,
+  addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, dayRange, followUpsDue, fullness, getHub, midnight, minutesIn, newEnquiries, providersOf, setupSteps, vocab,
   waitingFor, weekDays, ymdIn, type BookingRow, type ContactBooking, type Enquiry, type Waiting,
 } from "@/lib/hub";
 import { groupLessons, hourLabel, tintFor, type Lesson } from "@/lib/calendar";
@@ -12,7 +12,7 @@ import { setFollowUpDone } from "./contact-actions";
 import { INDUSTRIES } from "@/lib/industries";
 import { Logo } from "../Logo";
 import { Flash } from "./Flash";
-import { Bars, Trend } from "./reports/charts";
+import { Trend } from "./reports/charts";
 import { Shell } from "./Shell";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +58,7 @@ function SetupForm({ error }: { error?: string }) {
 /* ───── small helpers ───── */
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const ago = (min: number) => (min < 60 ? `${min} min` : min < 1440 ? pl(Math.floor(min / 60), "hour", "hours") : pl(Math.floor(min / 1440), "day", "days"));
+const PERIODS = [[1, "Today"], [7, "7 days"], [30, "30 days"]] as const;
 const SHOWN = 4; // of each kind of to-do, so one long list never hides the others
 const ROWS = 7; // lessons listed on a busy day
 
@@ -77,8 +78,8 @@ function Need({ dot, title, sub, late, children }: { dot: "red" | "amber"; title
 }
 
 // Today: the numbers first, then charts, what needs doing, the day's lessons and the rest. Owners, admins and front desk see the business; staff see their own.
-export default async function Today({ searchParams }: { searchParams: Promise<{ e?: string; m?: string }> }) {
-  const { e, m } = await searchParams;
+export default async function Today({ searchParams }: { searchParams: Promise<{ e?: string; m?: string; p?: string; mark?: string }> }) {
+  const { e, m, p: picked, mark } = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return <SetupForm error={e} />;
 
@@ -94,11 +95,11 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const day = dayRange(tz, now);
   const todayYmd = ymdIn(tz, now), tomorrowYmd = addDays(todayYmd, 1);
   const week = weekDays(tz, now);
-  // a week back for attendance not marked yet, to the end of tomorrow
+  // a week back for attendance not marked yet, to a week ahead for how full the days are
   const tomorrowEnd = midnight(addDays(todayYmd, 2), tz);
   const [providers, allRows, closed, followUps, waiting, enquiries, { contacts, bookings }, priced] = await Promise.all([
     providersOf(w),
-    bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), tomorrowEnd),
+    bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), midnight(addDays(todayYmd, 8), tz)),
     closedDaysOf(w),
     followUpsDue(w, day.end, tutor ? hub.userId : undefined),
     lead ? waitingFor(w) : Promise.resolve([] as Waiting[]),
@@ -155,30 +156,63 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     const back = 7 - i, start = mondayOf(back), name = date(new Date(start)).replace(/^\w+,? /, "");
     return { label: name, tip: back ? `Week from ${name}` : "This week", value: count(start, mondayOf(back - 1)) };
   });
-  const perDay = week.map((d) => ({ ymd: d.ymd, today: d.today, name: date(d.start).slice(0, 3), value: count(d.start.getTime(), d.end.getTime()) }));
-  const tallest = Math.max(1, ...perDay.map((d) => d.value));
-  const thisWeek = perWeek[7].value, diff = thisWeek - perWeek[6].value;
-
-  const month = now.getTime() - 30 * DAY;
-  const last30 = between(month, now.getTime());
-  const attended = last30.filter((b) => b.status === "attended"), missed = last30.filter((b) => b.status === "no_show"), cancelled = last30.filter((b) => !kept(b));
-  const marked = attended.length + missed.length, outcomes = marked + cancelled.length;
+  /* one period for every number, against the one before (a day is compared with the same weekday last week) */
+  const days = PERIODS.find(([d]) => String(d) === picked)?.[0] ?? 7;
+  const shift = days === 1 ? 7 : days;
+  const from = midnight(addDays(todayYmd, 1 - days), tz).getTime(), dayEnd = day.end.getTime();
+  const earlier = (ms: number) => ms - shift * DAY;
   const price = new Map((priced.data ?? []).map((x) => [x.name as string, Number(x.price_cents) || 0]));
-  const value = Math.round(attended.reduce((sum, b) => sum + (price.get(b.service?.name ?? "") ?? 0), 0) / 100);
-  const joined = (from: number, until: number) => contacts.filter((c) => c.kind === "parent" && new Date(c.created_at).getTime() >= from && new Date(c.created_at).getTime() < until).length;
-  const tally = (list: ContactBooking[], name: (b: ContactBooking) => string) => {
-    const m2 = new Map<string, number>();
-    for (const b of list) m2.set(name(b), (m2.get(name(b)) ?? 0) + 1);
-    return [...m2].map(([label, n]) => ({ label, value: n })).sort((a, b) => b.value - a.value).slice(0, 5);
+  const figures = (start: number, until: number, whole: number) => {
+    const list = between(start, until), came = list.filter((b) => b.status === "attended"), missed = list.filter((b) => b.status === "no_show").length;
+    return {
+      lessons: count(start, whole), missed, marked: came.length + missed,
+      turnUp: came.length + missed ? Math.round((came.length / (came.length + missed)) * 100) : null,
+      cancelled: between(start, whole).filter((b) => !kept(b)).length,
+      value: Math.round(came.reduce((sum, b) => sum + (price.get(b.service?.name ?? "") ?? 0), 0) / 100),
+      joined: contacts.filter((c) => c.kind === "parent" && new Date(c.created_at).getTime() >= start && new Date(c.created_at).getTime() <= until).length,
+      seen: new Set(list.filter((b) => b.status === "attended").map((b) => b.student_contact_id ?? b.student_name)).size,
+    };
   };
-  const popular = tally(last30.filter(kept), (b) => b.service?.name ?? "Other");
-  const team = tally(between(mondayOf(0), mondayOf(-1)).filter(kept), (b) => b.provider?.name ?? "Unassigned");
+  const cur = figures(from, now.getTime(), dayEnd), prev = figures(earlier(from), earlier(now.getTime()), earlier(dayEnd));
+  const first = bookings.reduce((least, b) => Math.min(least, at(b)), Infinity);
+  const comparable = first < earlier(from) + DAY; // only when records go back over the whole earlier period
+  const before = days === 1 ? `last ${new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long" }).format(now)}` : `the ${days} days before`;
+  type Change = { text: string; tone?: "good" | "bad" } | null;
+  const change = (a: number | null, b: number | null, unit: "%" | "pts" | "n", lessIsBetter = false): Change => {
+    if (!comparable || a === null || b === null || (unit === "%" && !b)) return null;
+    const d = unit === "%" ? Math.round(((a - b) / b) * 100) : a - b;
+    if (!d) return { text: "Same as" };
+    return { text: `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}${unit === "%" ? "%" : unit === "pts" ? (Math.abs(d) === 1 ? " point" : " points") : ""} vs`, tone: d > 0 !== lessIsBetter ? "good" : "bad" };
+  };
+  const running = new Set(rows.filter((b) => new Date(b.end_at) > now).map((b) => b.id)); // still going on, so nothing to mark yet
+  const pending = between(from, now.getTime()).filter((b) => b.status === "confirmed" && !running.has(b.id)).length; // these count for nothing until someone marks them
+  const report = manager ? `/dashboard/reports?days=${days === 30 ? 90 : 30}` : undefined;
+  const kpis: { label: string; value: string | number; change: Change; none: string; href?: string }[] = [
+    { label: v.sessions, value: cur.lessons, change: change(cur.lessons, prev.lessons, "%"), none: "booked in this period", href: "/dashboard/calendar" },
+    { label: "Turned up", value: cur.turnUp === null ? "–" : `${cur.turnUp}%`, change: change(cur.turnUp, prev.turnUp, "pts"), none: cur.marked ? pl(cur.missed, "no-show", "no-shows") : "nothing marked yet", href: report },
+    lead
+      ? { label: `New ${v.contacts.toLowerCase()}`, value: cur.joined, change: change(cur.joined, prev.joined, "n"), none: "joined in this period", href: "/dashboard/customers" }
+      : { label: `${v.clients} seen`, value: cur.seen, change: change(cur.seen, prev.seen, "n"), none: "marked as attended" },
+    manager && [...price.values()].some((x) => x > 0)
+      ? { label: "Value attended", value: `$${cur.value.toLocaleString("en-SG")}`, change: pending ? null : change(cur.value, prev.value, "%"), none: pending ? `${pending} not marked yet` : "at your list prices", href: report }
+      : { label: "Cancelled", value: cur.cancelled, change: change(cur.cancelled, prev.cancelled, "n", true), none: "in this period", href: report },
+  ];
+
+  /* how full: this week by day, and the week ahead for finding gaps to fill */
+  const mine = tutor ? providers.find((x) => x.user_id === hub.userId)?.id ?? "none" : undefined;
+  const ahead7 = Array.from({ length: 7 }, (_, i) => addDays(todayYmd, i + 1));
+  const load = await fullness(w, todayYmd, ahead7[6], rows, mine);
+  const rooms = [todayYmd, ...ahead7.slice(0, 6)].map((ymd) => ({ ymd, ...load(ymd), name: ymd === todayYmd ? "Today" : date(midnight(ymd, tz)).slice(0, 3) }));
+  const openMin = rooms.reduce((n, d) => n + d.open, 0), bookedMin = rooms.reduce((n, d) => n + d.booked, 0);
+  const share = (d: { open: number; booked: number }) => (d.open ? Math.round((d.booked / d.open) * 100) : 0);
+  const hoursFree = Math.round((openMin - bookedMin) / 60);
 
   // came in the last 60 days, with nothing booked next: the ones to ring
   const byId = new Map(contacts.map((c) => [c.id, c]));
+  const family = (b: ContactBooking) => b.parent_contact_id ?? byId.get(b.student_contact_id ?? "")?.parent_id ?? b.student_contact_id;
   const recent = new Map<string, { last: number; next: boolean }>();
   for (const b of bookings.filter(kept)) {
-    const id = b.parent_contact_id ?? byId.get(b.student_contact_id ?? "")?.parent_id ?? b.student_contact_id;
+    const id = family(b);
     if (!id || at(b) < now.getTime() - 60 * DAY) continue;
     const r = recent.get(id) ?? { last: 0, next: false };
     if (at(b) > now.getTime()) r.next = true; else r.last = Math.max(r.last, at(b));
@@ -186,20 +220,30 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   }
   const quiet = [...recent].filter(([id, r]) => r.last && !r.next && byId.get(id)?.status === "active").map(([id, r]) => ({ c: byId.get(id)!, last: r.last })).sort((a, b) => a.last - b.last);
 
-  const people = (list: Lesson[]) => new Set(list.flatMap((l) => l.students.map((x) => x.toLowerCase()))).size;
-  const done = lessons.filter(ended).length, lateOnes = followUps.filter((x) => new Date(x.due_at) < day.start).length, trials = people(lessons.filter((l) => l.trial));
-  const kpis: { label: string; value: string | number; sub: string; red?: boolean; href?: string }[] = [
-    { label: `${v.sessions} today`, value: lessons.length, sub: lessons.length ? `${done} done · ${lessons.length - done} to go` : "nothing booked", href: "/dashboard/calendar?v=day" },
-    { label: `${v.clients} today`, value: people(lessons), sub: trials ? `${trials} on a trial` : "no trials" },
-    ...(lead ? [{ label: "Waiting for a reply", value: queue.length, sub: queue.length ? `longest ${ago(queue[0].waitMin)}` : "all clear", red: queue.length > 0, href: "#needs" }] : []),
-    ...(lead ? [{ label: "Follow-ups due", value: followUps.length, sub: lateOnes ? `${lateOnes} late` : followUps.length ? "due today" : "all clear", red: lateOnes > 0, href: "#needs" }] : []),
-    { label: `${v.sessions} this week`, value: thisWeek, sub: perWeek[6].value === 0 ? "Monday to Sunday" : diff === 0 ? "same as last week" : `${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than last week`, href: "/dashboard/calendar" },
-    ...(lead ? [{ label: `New ${v.contacts.toLowerCase()}`, value: joined(month, now.getTime() + 1), sub: `last 30 days · ${joined(month - 30 * DAY, month)} in the 30 before`, href: "/dashboard/customers" }] : []),
-    { label: "Turned up", value: marked ? `${Math.round((attended.length / marked) * 100)}%` : "–", sub: marked ? `last 30 days · ${pl(missed.length, "no-show", "no-shows")}` : "nothing marked yet" },
-    ...(lead ? [manager && value > 0
-      ? { label: "Value attended", value: `$${value.toLocaleString("en-SG")}`, sub: "last 30 days, list prices" }
-      : { label: "Cancelled", value: cancelled.length, sub: "last 30 days" }] : []),
-  ];
+  /* worth knowing: plain sentences worked out from the numbers, each with something to do. Only when there's enough to go on. */
+  const tips: { title: string; text: string; go: string; href: string }[] = [];
+  if (lead) {
+    const month = between(now.getTime() - 30 * DAY, now.getTime()), monthBefore = between(now.getTime() - 60 * DAY, now.getTime() - 30 * DAY);
+    const misses = (list: ContactBooking[]) => list.filter((b) => b.status === "no_show");
+    const byFamily = new Map<string, number>();
+    for (const b of [...misses(month), ...misses(monthBefore)]) { const id = family(b); if (id) byFamily.set(id, (byFamily.get(id) ?? 0) + 1); }
+    const worst = [...byFamily].filter(([id]) => byId.has(id)).sort((a, b) => b[1] - a[1])[0];
+    if (worst && worst[1] > 1) tips.push({ title: `${byId.get(worst[0])!.name} keeps missing ${sessions}`, text: `${worst[1]} no-shows in the last 60 days. A quick call may help.`, go: "Open customer", href: person(worst[0]) });
+
+    const gap = ahead7.map((ymd) => ({ ymd, ...load(ymd) })).filter((d) => d.open >= 120).sort((a, b) => a.booked / a.open - b.booked / b.open)[0];
+    if (gap && share(gap) < 50) tips.push({ title: `${date(midnight(gap.ymd, tz))} is your emptiest day`, text: `${share(gap)}% full, with about ${Math.round((gap.open - gap.booked) / 60)} hours free to fill.`, go: "See the day", href: `/dashboard/calendar?v=day&d=${gap.ymd}` });
+
+    const m1 = misses(month).length, m0 = misses(monthBefore).length;
+    if (m1 >= 3 && m1 > m0 && first < now.getTime() - 60 * DAY) tips.push({ title: "No-shows went up", text: `${m1} in the last 30 days, from ${m0} in the 30 before.`, go: manager ? "See reports" : "Open calendar", href: manager ? "/dashboard/reports?days=30" : "/dashboard/calendar" });
+
+    const held = month.filter(kept), slots = new Map<string, number>();
+    const slotName = new Intl.DateTimeFormat("en-SG", { timeZone: tz, weekday: "long", hour: "numeric", hour12: true });
+    for (const b of held) { const k = slotName.format(new Date(b.start_at)); slots.set(k, (slots.get(k) ?? 0) + 1); }
+    const top = [...slots].sort((a, b) => b[1] - a[1])[0];
+    if (held.length >= 20 && top) tips.push({ title: `${top[0].replace(",", "")} is your busiest time`, text: `${top[1]} bookings in the last 30 days. Worth adding a slot if people ask for it.`, go: manager ? "See reports" : "Open calendar", href: manager ? "/dashboard/reports?days=30" : "/dashboard/calendar" });
+  }
+  const steps = manager && bookings.length === 0 ? await setupSteps(w) : null; // brand new: show what to do, not a page of zeros
+  const stepsDone = steps?.filter((x) => x.done).length ?? 0, nextStep = steps?.find((x) => !x.done);
 
   /* ───── one row per person, across the hours that matter today ───── */
   const mins = (iso: string) => minutesIn(tz, new Date(iso));
@@ -224,30 +268,61 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       <div className="content">
         {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
         <div className="hello">
-          <h2>Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}</h2>
-          <p>{lessons.length ? `${pl(lessons.length, session, sessions)} today` : `No ${sessions} today`} · {total ? `${pl(total, "thing needs", "things need")} you` : "nothing needs you"}</p>
+          <div>
+            <h2>Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}</h2>
+            <p>{lessons.length ? `${pl(lessons.length, session, sessions)} today` : `No ${sessions} today`}
+              {queue.length > 0 && <> · <a className="hot" href="#needs">{queue.length} waiting for a reply</a></>}
+              {" · "}{total ? <a href="#needs">{pl(total, "thing needs", "things need")} you</a> : "nothing needs you"}</p>
+          </div>
+          {!steps && <nav className="pills" aria-label="Period for the numbers">{PERIODS.map(([d, label]) => <a key={d} href={`/dashboard?p=${d}`} aria-pressed={d === days}>{label}</a>)}</nav>}
         </div>
 
-        <section className="kpis" aria-label="The numbers">
-          {kpis.map((k) => {
-            const inside = <><small>{k.label}</small><strong className={k.red ? "red" : undefined}>{k.value}</strong><span>{k.sub}</span></>;
-            return k.href ? <a className="kpi" key={k.label} href={k.href}>{inside}</a> : <div className="kpi" key={k.label}>{inside}</div>;
-          })}
-        </section>
-
-        <div className="grid today-grid">
-          <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
-          <section className="panel" aria-label="This week by day">
-            <header><span>This week</span><span className="note">{pl(thisWeek, session, sessions)}</span></header>
-            <div className="wbars">
-              {perDay.map((d) => (
-                <a key={d.ymd} className={d.today ? "on" : undefined} href={`/dashboard/calendar?v=day&d=${d.ymd}`} aria-label={`${d.name}: ${pl(d.value, session, sessions)}`}>
-                  <b>{d.value}</b><i style={{ height: `${(d.value / tallest) * 150}px` }} /><span>{d.name}</span>
-                </a>
+        {steps ? (
+          <section className="panel" aria-label="Get ready for your first booking">
+            <header><span>Get ready for your first booking</span><span className="note">{stepsDone} of {steps.length} done</span></header>
+            <ul className="setup-list">
+              {steps.map((x) => (
+                <li key={x.id}><a className={x.done ? "ok" : undefined} href={`/dashboard/settings?s=${x.id}`}><i aria-hidden>{x.done ? "✓" : ""}</i><span>{x.label}</span><span>{x.done ? "Done" : x === nextStep ? <span className="btn sm primary">Start</span> : "To do"}</span></a></li>
               ))}
-            </div>
+              <li><a href="/dashboard/calendar"><i aria-hidden /><span>Add your first booking</span><span>{nextStep ? "To do" : <span className="btn sm primary">Start</span>}</span></a></li>
+            </ul>
           </section>
-        </div>
+        ) : (
+          <>
+            <section className="kpis" aria-label="The numbers">
+              {kpis.map((k) => {
+                const inside = <><small>{k.label}</small><strong>{k.value}</strong>{k.change ? <span className="vs"><b className={k.change.tone}>{k.change.text}</b> {before}</span> : <span>{k.none}</span>}</>;
+                return k.href ? <a className="kpi" key={k.label} href={k.href}>{inside}</a> : <div className="kpi" key={k.label}>{inside}</div>;
+              })}
+            </section>
+
+            <div className="grid today-grid">
+              <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
+              <section className="panel" aria-label="How full the next 7 days are">
+                <header><span>How full you are</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
+                {openMin === 0 ? <div className="empty small"><p>{closed.length ? "No open hours in the next 7 days." : "Set working hours, and this shows how full each day is."}</p>{manager && <a className="btn sm" href="/dashboard/settings?s=hours">Working hours</a>}</div> : (
+                  <div className="full">
+                    {rooms.map((d) => (
+                      <a key={d.ymd} className={d.ymd === todayYmd ? "on" : undefined} href={`/dashboard/calendar?v=day&d=${d.ymd}`} aria-label={d.open ? `${d.name}: ${share(d)}% full` : `${d.name}: closed`}>
+                        <span>{d.name === "Today" ? date(now).slice(0, 3) : d.name}</span><span className="room"><i style={{ width: `${share(d)}%` }} /></span><b>{d.open ? `${share(d)}%` : "Off"}</b>
+                      </a>
+                    ))}
+                    <p>About {pl(hoursFree, "hour", "hours")} still free to book.</p>
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {tips.length > 0 && (
+              <>
+                <h3 className="block-title">Worth knowing</h3>
+                <div className="tiles">
+                  {tips.slice(0, 3).map((t) => <a className="tip-card" key={t.title} href={t.href}><b>{t.title}</b><p>{t.text}</p><span>{t.go} →</span></a>)}
+                </div>
+              </>
+            )}
+          </>
+        )}
 
         <div className="grid today-grid">
           <div className="col">
@@ -286,25 +361,47 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                     );
                   })}
                   {more(followUps.length, "follow-ups due", "/dashboard/customers")}
-                  {unmarked.slice(0, SHOWN).map((l) => {
-                    const one = l.bookings.length === 1 ? l.bookings[0] : null;
-                    return (
-                      <Need key={l.key} dot="amber" title={one ? `Did ${one.name} come?` : `Who came to ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
-                        {one ? (
-                          ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
-                            <form action={markBooking} key={status}>
-                              <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value="/dashboard" />
-                              <button className="btn sm" type="submit" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</button>
-                            </form>
-                          ))
-                        ) : <a className="btn sm" href={open(l)}>Mark</a>}
-                      </Need>
-                    );
-                  })}
-                  {more(unmarked.length, `${sessions} to mark`, "/dashboard/calendar")}
+                  {unmarked.length > 0 && (
+                    <li>
+                      <details className="need-group" open={mark === "1" || total === unmarked.length}>
+                        <summary><span className="dot" style={{ background: "var(--amber)" }} aria-hidden /><span><b>{pl(unmarked.length, session, sessions)} to mark</b><small>Say who came, so your numbers stay right</small></span><span className="btn sm when-shut">Mark</span><span className="btn sm when-open">Hide</span></summary>
+                        <ul>
+                          {unmarked.slice(0, 10).map((l) => {
+                            const one = l.bookings.length === 1 ? l.bookings[0] : null;
+                            return (
+                              <Need key={l.key} dot="amber" title={one ? `Did ${one.name} come?` : `Who came to ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
+                                {one ? (
+                                  ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
+                                    <form action={markBooking} key={status}>
+                                      <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value={`/dashboard?p=${days}&mark=1`} />
+                                      <button className="btn sm" type="submit" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</button>
+                                    </form>
+                                  ))
+                                ) : <a className="btn sm" href={open(l)}>Mark</a>}
+                              </Need>
+                            );
+                          })}
+                          {unmarked.length > 10 && <li><a className="need-more" href="/dashboard/calendar">{unmarked.length - 10} more</a></li>}
+                        </ul>
+                      </details>
+                    </li>
+                  )}
                 </ul>
               )}
             </section>
+            {lead && !steps && (
+              <section className="panel" aria-label="New enquiries">
+                <header><span>New enquiries</span><span className="note">last 24 hours</span></header>
+                {enquiries.length === 0 ? <div className="empty small"><p>None yet. New trial bookings and enquiries show here.</p></div> : enquiries.slice(0, 5).map((x, i) => (
+                  <a className="slot" key={i} href={person(x.contactId)}>
+                    <time dateTime={x.at}>{time(x.at)}</time>
+                    <div><b>{x.name}</b><p>{x.text}</p></div>
+                    <span className={`tag ${x.kind === "Trial" ? "amber" : "teal"}`}>{x.kind}</span>
+                  </a>
+                ))}
+                {enquiries.length > 5 && <a className="need-more" href="/dashboard/customers">{enquiries.length - 5} more</a>}
+              </section>
+            )}
           </div>
 
           <div className="col">
@@ -359,39 +456,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           </section>
         )}
 
-        <div className="tiles">
-          <section className="panel" aria-label="Attendance">
-            <header><span>Attendance</span><span className="note">last 30 days</span></header>
-            {outcomes === 0 ? <div className="empty small"><p>Mark who came, and it shows here.</p></div> : (
-              <div className="came">
-                <div className="split" aria-hidden>
-                  {([["var(--teal)", attended.length], ["var(--red)", missed.length], ["#c9c0b6", cancelled.length]] as const).map(([c, n]) => n > 0 && <i key={c} style={{ background: c, flexGrow: n }} />)}
-                </div>
-                <ul>
-                  <li><i className="dot" style={{ background: "var(--teal)" }} />Attended<b>{attended.length}</b></li>
-                  <li><i className="dot" style={{ background: "var(--red)" }} />No-show<b>{missed.length}</b></li>
-                  <li><i className="dot" style={{ background: "#c9c0b6" }} />Cancelled<b>{cancelled.length}</b></li>
-                </ul>
-              </div>
-            )}
-          </section>
-          {popular.length > 0 && <Bars title="Most booked" what="last 30 days" data={popular} />}
-          {lead && !solo && team.length > 0 && <Bars title={v.providers} what="bookings this week" data={team} />}
-        </div>
-
-        {lead && (
-          <div className="tiles">
-            <section className="panel" aria-label="New enquiries">
-              <header><span>New enquiries</span><span className="note">last 24 hours</span></header>
-              {enquiries.length === 0 ? <div className="empty small"><p>None yet. New trial bookings and enquiries show here.</p></div> : enquiries.slice(0, 5).map((x, i) => (
-                <a className="slot" key={i} href={person(x.contactId)}>
-                  <time dateTime={x.at}>{time(x.at)}</time>
-                  <div><b>{x.name}</b><p>{x.text}</p></div>
-                  <span className={`tag ${x.kind === "Trial" ? "amber" : "teal"}`}>{x.kind}</span>
-                </a>
-              ))}
-              {enquiries.length > 5 && <a className="need-more" href="/dashboard/customers">{enquiries.length - 5} more</a>}
-            </section>
+        {lead && !steps && (
             <section className="panel" aria-label="Nothing booked next">
               <header><span>Nothing booked next</span><span className="note">{quiet.length ? `${quiet.length} came in the last 60 days` : ""}</span></header>
               {quiet.length === 0 ? <div className="empty small"><p>No one to chase. People who came lately but have no next {session} show here.</p></div> : quiet.slice(0, 5).map((x) => (
@@ -399,7 +464,6 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               ))}
               {quiet.length > 5 && <a className="need-more" href="/dashboard/customers">{quiet.length - 5} more</a>}
             </section>
-          </div>
         )}
       </div>
     </Shell>

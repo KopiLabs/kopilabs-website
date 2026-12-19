@@ -181,6 +181,59 @@ export async function daysOff(w: Workspace, first: string, last: string): Promis
   };
 }
 
+// How much of the bookable time is taken: for a person (or everyone) on a day, minutes open and minutes booked inside them.
+// Open time is worked out the way the bot does it: weekly hours plus extra hours, minus time off (closed days are time off too).
+export async function fullness(w: Workspace, first: string, last: string, rows: BookingRow[], only?: string): Promise<(ymd: string) => { open: number; booked: number }> {
+  const supabase = await supabaseServer();
+  const [{ data: staff, error: e0 }, { data: rules, error: e1 }, { data: changes, error: e2 }] = await Promise.all([
+    supabase.from("providers").select("id").eq("workspace_id", w.id).eq("active", true),
+    supabase.from("availability_rules").select("provider_id,weekday,start_time,end_time").eq("workspace_id", w.id),
+    supabase.from("availability_exceptions").select("provider_id,day,kind,start_time,end_time").eq("workspace_id", w.id).gte("day", first).lte("day", last),
+  ]);
+  if (e0 || e1 || e2) throw new Error("Working hours didn't load");
+  const STEP = 5, CELLS = 1440 / STEP; // the day in 5-minute squares
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const people = staff.filter((p) => !only || p.id === only);
+  return (ymd) => {
+    const start = midnight(ymd, w.timezone).getTime(), weekday = new Date(`${ymd}T00:00:00Z`).getUTCDay();
+    let open = 0, booked = 0;
+    for (const p of people) {
+      const cells = new Uint8Array(CELLS); // 0 shut, 1 free, 2 booked
+      const paint = (from: number, to: number, value: number, openOnly = false) => {
+        for (let i = Math.max(0, Math.floor(from / STEP)); i < Math.min(CELLS, Math.ceil(to / STEP)); i++) if (!openOnly || cells[i]) cells[i] = value;
+      };
+      for (const r of rules) if (r.provider_id === p.id && r.weekday === weekday) paint(min(r.start_time), min(r.end_time), 1);
+      const that = changes.filter((x) => x.provider_id === p.id && x.day === ymd);
+      for (const x of that) if (x.kind === "extra") paint(min(x.start_time), min(x.end_time), 1);
+      for (const x of that) if (x.kind === "off") paint(x.start_time ? min(x.start_time) : 0, x.end_time ? min(x.end_time) : 1440, 0);
+      for (const b of rows) if (b.provider_id === p.id) paint((new Date(b.start_at).getTime() - start) / 60000, (new Date(b.end_at).getTime() - start) / 60000, 2, true);
+      for (const c of cells) { if (c) open += STEP; if (c === 2) booked += STEP; }
+    }
+    return { open, booked };
+  };
+}
+
+// The five things a new business sets up first, in order, for the Today page (Settings shows the same steps).
+export async function setupSteps(w: Workspace): Promise<{ id: string; label: string; done: boolean }[]> {
+  const supabase = await supabaseServer();
+  const [services, staff, links, rules, bots] = await Promise.all([
+    supabase.from("services").select("id").eq("workspace_id", w.id).eq("active", true),
+    supabase.from("providers").select("id").eq("workspace_id", w.id).eq("active", true),
+    supabase.from("provider_services").select("provider_id,service_id"),
+    supabase.from("availability_rules").select("provider_id").eq("workspace_id", w.id),
+    supabase.from("channels").select("id").eq("workspace_id", w.id).eq("type", "telegram").eq("status", "active"),
+  ]);
+  const people = staff.data ?? [], offered = new Set((services.data ?? []).map((x) => x.id));
+  const every = (has: (id: string) => boolean) => people.length > 0 && people.every((p) => has(p.id));
+  return [
+    { id: "business", label: "Name your business", done: w.name.trim().length > 1 },
+    { id: "services", label: "Add what people can book", done: offered.size > 0 },
+    { id: "team", label: "Say who does what", done: every((id) => (links.data ?? []).some((l) => l.provider_id === id && offered.has(l.service_id))) },
+    { id: "hours", label: "Set working hours", done: every((id) => (rules.data ?? []).some((r) => r.provider_id === id)) },
+    { id: "bot", label: "Connect your Telegram bot", done: (bots.data ?? []).length > 0 },
+  ];
+}
+
 export type Waiting = { contactId: string | null; name: string; text: string; waitMin: number };
 // People who asked for a person. Only owners and admins can read these (row level security), so a tutor gets an empty list.
 export async function waitingFor(w: Workspace): Promise<Waiting[]> {
