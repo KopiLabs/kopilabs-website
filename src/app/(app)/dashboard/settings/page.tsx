@@ -230,7 +230,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {here.id === "hours" && !hoursFor && (
               <>
                 <Head sign="hours" title="Working hours" line="People can only book inside these hours." />
-                {activeProviders.length === 0 && <p className="none">Add someone under {solo ? "You" : "Team"} first, then set their hours here.</p>}
+                {activeProviders.length === 0 && <p className="none">Add someone under <a href="/dashboard/settings?s=team">{solo ? "You" : "Team"}</a> first, then set their hours here.</p>}
                 {activeProviders.map((p) => {
                   const lines = hoursSummary(hoursOf(p.id));
                   return (

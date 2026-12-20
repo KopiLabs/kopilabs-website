@@ -117,6 +117,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             <div className="empty">
               <h3>{all.length ? "No one matches" : `No ${v.contacts.toLowerCase()} yet`}</h3>
               <p>{all.length ? "Try another tab, or clear the search and filters." : "They show up here when someone books through the bot or your page, or when you add them."}</p>
+              {!all.length && hub.role !== "provider" && (
+                <p><a className="btn primary" href="/dashboard/customers/new">Add customer</a>{(hub.role === "owner" || hub.role === "admin") && <> <a className="btn" href="/dashboard/customers/import">Import list</a></>}</p>
+              )}
             </div>
           ) : (
             <div className="custtable">
