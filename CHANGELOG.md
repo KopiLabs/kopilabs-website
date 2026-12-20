@@ -2,6 +2,11 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: front desk can book (Rif)
+
+- Front desk can now book, move and cancel lessons. Before, the database let only the owner, admin and the lesson's own staff member.
+- Migration `20261220090000_front_desk_bookings` and test `front_desk_bookings`. Needs `db push` after merge.
+
 ## 20 Dec 2026: phone layout and theme matching (Rif)
 
 - **Phones:** the side menu folds into a Menu button; the activity log reads as a list; report periods fit one row.
