@@ -11,7 +11,7 @@ const CAN: Record<string, string[]> = {
   owner: ["Everything in the business, including billing", "Add and remove admins", "Change settings, services, prices and the team"],
   admin: ["Everything except billing", "Manage the team, services and prices", "See and edit every customer and booking"],
   front_desk: ["See and edit every customer", "Make, move and cancel any booking", "Add notes, follow-ups and documents", "Reply to customers who need a person", "Not allowed: settings, team, prices, money or deleting customers"],
-  provider: ["See your own schedule and your own customers", "Mark lessons attended or no-show", "Add notes and follow-ups, and edit your customers' details", "Not allowed: other people's customers, settings or documents"],
+  provider: ["See your own schedule and your own customers", "Mark bookings as attended or no-show", "Add notes and follow-ups, and edit your customers' details", "Not allowed: other people's customers, settings or documents"],
 };
 const FLASH: Record<string, [string, boolean]> = {
   pw_saved: ["Password changed.", true], pw_empty: ["Fill in your current and new password.", false], pw_short: ["The new password needs at least 8 characters.", false],

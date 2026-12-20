@@ -123,14 +123,14 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             </div>
           ) : (
             <div className="custtable">
-              <div className="crowline chead" aria-hidden="true"><span>Name</span><span>Phone</span><span>Next {v.session.toLowerCase()}</span><span>Last {v.session.toLowerCase()}</span><span>Status</span></div>
+              <div className="crowline chead" aria-hidden="true"><span>Name</span><span>Phone</span><span>Next booking</span><span>Last booking</span><span>Status</span></div>
               {rows.map(({ c, kids: own, next, last, count }) => {
                 const names = own.map((k) => k.name).filter((n) => n.toLowerCase() !== c.name.toLowerCase());
                 return (
                   <div className="crowline" key={c.id}>
                     <a className="cname" href={`/dashboard/customers/${c.id}`}>
                       <span className="av">{initials(c.name)}</span>
-                      <span><b>{c.name}</b><em>{names.length ? `${v.guardian ? `${v.guardian} of` : `${v.clients}:`} ${names.join(", ")}` : `${v.guardian && own.length ? `Adult ${v.client.toLowerCase()} · ` : ""}${count} ${(count === 1 ? v.session : v.sessions).toLowerCase()}`}</em></span>
+                      <span><b>{c.name}</b><em>{names.length ? `${v.guardian ? "Books for" : `${v.clients}:`} ${names.join(", ")}` : `${v.guardian && own.length ? `Adult ${v.client.toLowerCase()} · ` : ""}${count} ${count === 1 ? "booking" : "bookings"}`}</em></span>
                     </a>
                     <span className="cphone">
                       {c.phone ? (

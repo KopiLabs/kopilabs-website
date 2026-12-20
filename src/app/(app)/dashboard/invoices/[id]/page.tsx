@@ -8,6 +8,7 @@ import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
 import { setInvoiceStatus } from "../../invoice-actions";
 import { PrintButton } from "./PrintButton";
+import { PayQr } from "./PayQr";
 
 export const dynamic = "force-dynamic";
 
@@ -128,7 +129,16 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             </tfoot>
           </table>
           {d.notes && <div><span className="note">Note</span><p className="invnote">{d.notes}</p></div>}
-          {!isReceipt && d.status !== "paid" && d.payHow && <div><span className="note">How to pay</span><p className="invnote">{d.payHow}</p></div>}
+          {!isReceipt && d.status === "unpaid" && (d.payQr || d.payHow) && (
+            <div className="paybox">
+              {d.payQr && <PayQr rows={d.payQr} label={`PayNow QR code for ${money(d.total)}`} />}
+              <div>
+                <span className="note">How to pay</span>
+                {d.payQr && <p><b>Scan with any banking app to pay {money(d.total)} by PayNow.</b><br />The amount and invoice number are filled in for you.</p>}
+                {d.payHow && <p className="invnote">{d.payHow}</p>}
+              </div>
+            </div>
+          )}
           {d.terms && <div><span className="note">Terms</span><p className="invnote">{d.terms}</p></div>}
           {d.closing && <footer><p>{d.closing}</p></footer>}
         </article>

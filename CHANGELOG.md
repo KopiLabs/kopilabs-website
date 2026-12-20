@@ -2,6 +2,14 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 21 Dec 2026: packages, PayNow QR, bot hooks and one simple word list (Rif)
+
+- Packages: sell a bundle ("10 sessions, $600") on an invoice; once paid the customer holds the credits ("7 of 10 left") and the team ticks one off. Packages and the invoice details now live on tabs of the Invoices page, which also shows a money summary, overdue invoices, search and status tabs.
+- Unpaid invoices carry a PayNow QR (PDF and page) when a PayNow number or UEN is saved. New dependencies `qrcode` and `pdf-lib`.
+- For the bot (Darell): four new add-only functions `bot_list_packages`, `bot_my_packages`, `bot_my_invoices`, `bot_request_package`, and two new alert kinds, `package_requested` and `invoice_paid`. Documented in `docs/BOT_CONTRACT.md` section 8b. Migrations `20261221140000_packages` and `20261221150000_bot_packages`, tests `packages` and `bot_packages`.
+- One fixed word list on every screen: booking, customer, staff member (and attendee / account holder where people book for others). The "Your words" box in Settings is gone; saved labels are untouched because the bot reads them.
+- Wording fixes in permissions text, staff profiles and customer pages.
+
 ## 21 Dec 2026: invoices and receipts (Rif)
 
 - Owner and admin can create an invoice from a customer page (or Invoices > New invoice) with the customer's billing address, a reference, a due date and a discount. Numbered INV-0001, INV-0002 per business. No GST.

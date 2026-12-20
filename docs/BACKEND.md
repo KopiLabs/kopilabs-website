@@ -59,6 +59,9 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261219140000 | bot_service_description (`services.description`, one line of 150 characters at most, default ''; `bot_list_services` returns it as its last column) | no | no |
 | 20261219150000 | bot_tutor_profile (`providers.bot_line`, 100 characters at most, and `show_in_bot`, default off; `bot_list_providers` and `bot_list_all_providers` also return subjects, levels and bot_line; no photos yet) | no | no |
 | 20261219160000 | closed_hours (close part of a day: nullable `start_time`/`end_time` on `closed_days`, both empty = all day; `close_day` gains optional `p_start`, `p_end` and writes the `off` rows with those times, which the booking engine already honours. Returns how many confirmed bookings overlap. Still one closure per day. **Applied to live on 19 Dec 2026 through the SQL Editor, before 20261219130000 to 20261219150000**, so `supabase db push` may need `--include-all` for those) |
+| 20261221130000 | invoices (tables `invoices` and `invoice_items`, owner/admin read only, written through `create_invoice` and `set_invoice_status`; numbered INV-0001 and REC-0001 per business; `source` = `staff` or `bot`; PDF and PayNow QR are built by the dashboard) | no | yes |
+| 20261221140000 | packages (tables `packages` and `customer_packages`; `invoice_items.package_id`/`sessions`; paying an invoice gives the customer credits, undoing the payment takes them back unless used; `use_package_session`; `create_invoice` now calls the shared `_create_invoice_core`; the first payment raises an `invoice_paid` alert) | no | yes |
+| 20261221150000 | bot_packages (add-only, service role only: `bot_list_packages`, `bot_my_packages`, `bot_my_invoices`, `bot_request_package`; the last makes an unpaid invoice and raises a `package_requested` alert) | no | yes |
 
 ## Tables
 
@@ -95,7 +98,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | reminder_claims | which recipient's reminder a bot request has taken (booking, hours, channel, chat) | service role only | n/a |
 | bot_updates | Telegram updates being handled or done (business, bot, update id, hold time) | service role only | n/a |
 
-Not built yet: packages, invoices, payments, conversations, messages, tasks, automations, audit_log,
+Invoices, receipts and packages are built (see migrations 20261221130000 to 150000). Not built yet: payments (online), conversations, messages, tasks, automations, audit_log,
 match_requests, match_offers, fees, subscriptions, reviews, reports.
 
 ## Functions
@@ -213,6 +216,9 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_contact_name.sql | own name saved (spaces tidied, time written, other custom kept), confirm again, another business / a student / unknown id = not_found and unchanged and not read, empty / null / long name and no consent refused, hint name_required, audited, browser roles blocked |
 | bot_service_description.sql | default '', 150 characters at most, owner sets it (a tutor and another business can't), bot_list_services returns it trimmed with every earlier column unchanged, active services of that business only, browser roles still blocked |
 | bot_tutor_profile.sql | defaults, 100 characters at most, owner sets the line and the flag (a tutor and another business can't), both lists return subjects / levels / the trimmed line only when shown, active tutors of that business only, browser roles still blocked |
+| invoices.sql | create/number/discount/validation, paid and void rules, receipt numbers kept on undo, front desk and other businesses cannot read |
+| packages.sql | packages set up by owner/admin, credits from a paid invoice (lessons x quantity), undo refused once used, front desk can tick lessons but not see invoices, other businesses isolated |
+| bot_packages.sql | the bot and dashboard agree: request makes one unpaid invoice (twice = same one) and an admin alert, refusals (consent, unknown or hidden package, other business), paid alerts to admin and customer, credits visible, service role only |
 | bot_set_student_level.sql | own child saved (trimmed, time written, other custom kept), confirm again, another parent / business / unknown id = not_found and unchanged, empty or long level and no consent refused, audited, browser roles blocked |
 | main_bot_routing.sql | slugs + constraints, deep link / remembered / ask routing, listed vs unlisted search, switching, role never downgraded, unlock + lockout, business-bot ignores start param, no plan self-upgrade, codes hidden, rotation |
 | channels.sql | owner-only connect, reconnect in place, secrets hidden from browser roles, no hijack across workspaces, service-role resolve/token, disabled channel inert, remove deletes the Vault secret |

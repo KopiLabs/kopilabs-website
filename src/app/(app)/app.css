@@ -967,3 +967,36 @@ a.blk { text-decoration: none; }
 .invtabs a { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink2); text-decoration: none; font-size: 13px; }
 .invtabs a.on { background: var(--espresso); border-color: var(--espresso); color: #fff; }
 @media print { .invtabs { display: none; } }
+.paybox { display: flex; gap: 20px; align-items: flex-start; }
+.paybox .payqr { width: 132px; height: 132px; flex: none; border: 1px solid var(--line); border-radius: 8px; }
+.paybox p { margin: 6px 0 0; }
+@media print { .paybox .payqr { border: 0; } }
+.pkgrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pkgrow p { margin: 2px 0 0; }
+.pkgnums { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.kidchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.credit { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.credit p { margin: 2px 0 0; }
+.credit .left { font-size: 18px; font-weight: 600; }
+.credit form { display: inline; }
+
+/* invoices list */
+.count { color: var(--ink3); font-size: 14px; font-weight: 500; margin-left: 6px; }
+.invtabs2 { margin-top: 20px; }
+.invtabs2 a.gap { margin-left: auto; }
+.invtabs2 a.gap ~ a.gap { margin-left: 0; }
+.invfind { display: flex; gap: 8px; margin-bottom: 14px; }
+.invfind .grow { flex: 1; min-width: 0; }
+.invlist td { vertical-align: middle; }
+.invlist tbody tr:hover { background: #fcfaf7; }
+.invlist .invno { font-weight: 600; text-decoration: none; color: var(--ink); }
+.invlist .invno:hover { text-decoration: underline; }
+.invlist .sub { color: var(--ink3); font-size: 13px; margin-top: 2px; }
+.invlist .sub.late { color: var(--red); font-weight: 500; }
+.invlist .who { display: flex; align-items: center; gap: 10px; }
+.invlist .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.invlist .amt.struck { color: var(--ink3); text-decoration: line-through; font-weight: 400; }
+.pkglist .pkgrow:first-child { padding-top: 0; }
+.pkglist .pkgrow:last-child { border-bottom: 0; padding-bottom: 0; }
+.pkgrow.off b { color: var(--ink3); }
+.invlist .asked { margin-left: 8px; }

@@ -23,3 +23,5 @@ and possibly the bot match on those exact strings.
 1. Does the bot match on these exact strings?
 2. Neutral text, or codes?
 3. Is the bot's own message wording ("Your lesson is booked") label-aware yet?
+
+> Update 21 Dec: the dashboard no longer takes its words from each business's labels. It uses one fixed list (booking, customer, staff member). Saved labels are untouched; this note about refusal messages still applies to the bot.

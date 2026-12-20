@@ -34,6 +34,7 @@ export async function saveBusiness(f: FormData) {
   const { data: cur } = await supabase.from("workspaces").select("short_name,labels").eq("id", w.id).maybeSingle();
   const labels: Record<string, string> = { ...((cur?.labels as Record<string, string>) ?? {}) };
   for (const [field, key] of WORDS) {
+    if (!f.has(field)) continue; // the words are no longer edited here; leave what is saved untouched
     const word = str(f, field);
     if (word.length > 30) done("business", "toolong");
     if (word) labels[key] = word;

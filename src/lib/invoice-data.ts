@@ -1,9 +1,10 @@
 // What an invoice or receipt shows, read once so the page and the PDF always agree. Owner and admin only (row level security
 // also enforces this: other roles read no invoice rows).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { paynowPayload, paynowProxy, qrRows } from "./paynow";
 
 export const METHODS: Record<string, string> = { paynow: "PayNow", cash: "Cash", bank_transfer: "Bank transfer", card: "Card", cheque: "Cheque", other: "Other" };
-export type InvoiceSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string };
+export type InvoiceSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string };
 export type Item = { description: string; quantity: number; unit_price_cents: number };
 export type DocData = {
   kind: "invoice" | "receipt"; id: string; status: string;
@@ -13,6 +14,7 @@ export type DocData = {
   issuedOn: string; dueOn: string | null; paidOn: string | null; method: string | null; reference: string;
   items: Item[]; subtotal: number; discount: number; total: number;
   notes: string; payHow: string; terms: string; closing: string;
+  payQr: string[] | null; // rows of 0 and 1: the PayNow QR, only on an unpaid invoice when a PayNow number or UEN is saved
 };
 
 export const longDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-SG", { day: "numeric", month: "long", year: "numeric" });
@@ -27,12 +29,15 @@ export async function loadDoc(db: SupabaseClient, workspaceId: string, id: strin
   const i = inv.data;
   if (!i || (kind === "receipt" && (i.status !== "paid" || !i.receipt_number))) return null;
   const set = ((biz.data?.settings as { invoice?: InvoiceSettings } | null)?.invoice) ?? {};
+  const proxy = paynowProxy(set.paynow_id ?? "");
+  const payQr = kind === "invoice" && i.status === "unpaid" && proxy && Number(i.total_cents) > 0
+    ? qrRows(paynowPayload({ proxy, amountCents: Number(i.total_cents), name: biz.data?.name ?? "", reference: i.number })) : null;
   return {
     kind, id: i.id, status: i.status, number: kind === "receipt" ? i.receipt_number : i.number, invoiceNumber: i.number, receiptNumber: i.receipt_number,
     business: { name: biz.data?.name ?? "", address: biz.data?.address ?? "", phone: biz.data?.phone ?? "", email: set.email ?? "", uen: set.uen ?? "" },
     customer: { name: i.customer_name, phone: i.customer_phone, email: i.customer_email, address: i.customer_address },
     issuedOn: i.issued_on, dueOn: i.due_on, paidOn: i.paid_on, method: i.payment_method, reference: i.reference,
     items: (items.data ?? []) as Item[], subtotal: Number(i.subtotal_cents), discount: Number(i.discount_cents), total: Number(i.total_cents),
-    notes: i.notes, payHow: set.paynow ?? "", terms: set.terms ?? "", closing: set.note ?? "",
+    notes: i.notes, payHow: set.paynow ?? "", terms: set.terms ?? "", closing: set.note ?? "", payQr,
   };
 }

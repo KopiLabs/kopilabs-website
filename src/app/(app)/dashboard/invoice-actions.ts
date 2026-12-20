@@ -4,6 +4,7 @@
 import { redirect } from "next/navigation";
 import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
+import { paynowProxy } from "@/lib/paynow";
 
 export type InvoiceState = { error?: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +26,7 @@ export async function createInvoice(_: InvoiceState, f: FormData): Promise<Invoi
   const customer = str(f, "customer"), due = str(f, "due");
   if (!UUID.test(customer)) return { error: WHY.customer };
   if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { error: "That due date looks wrong." };
-  const desc = f.getAll("description").map((x) => String(x).trim()), qty = f.getAll("quantity").map(String), price = f.getAll("price").map(String);
+  const desc = f.getAll("description").map((x) => String(x).trim()), qty = f.getAll("quantity").map(String), price = f.getAll("price").map(String), pkg = f.getAll("package_id").map(String);
   const items = [];
   for (let i = 0; i < desc.length; i++) {
     if (!desc[i] && !String(price[i] ?? "").trim()) continue; // an empty row is ignored
@@ -33,7 +34,7 @@ export async function createInvoice(_: InvoiceState, f: FormData): Promise<Invoi
     if (!desc[i] || desc[i].length > 200) return { error: "Each item needs a description (up to 200 letters)." };
     if (!Number.isInteger(q) || q < 1 || q > 9999) return { error: "Each quantity must be a whole number from 1 to 9999." };
     if (!Number.isFinite(p) || p < 0 || p > 100000) return { error: "Each price must be between $0 and $100,000." };
-    items.push({ description: desc[i], quantity: q, unit_price_cents: Math.round(p * 100) });
+    items.push({ description: desc[i], quantity: q, unit_price_cents: Math.round(p * 100), package_id: UUID.test(pkg[i] ?? "") ? pkg[i] : null });
   }
   if (items.length === 0) return { error: "Add at least one item." };
   const discount = Number(str(f, "discount").replace(/[$,\s]/g, "") || "0");
@@ -60,10 +61,28 @@ export async function setInvoiceStatus(f: FormData) {
 export async function saveInvoiceDetails(f: FormData) {
   const { w, db } = await manager();
   const paynow = str(f, "paynow").slice(0, 400), note = str(f, "note").slice(0, 300), terms = str(f, "terms").slice(0, 600);
-  const uen = str(f, "uen").slice(0, 30), email = str(f, "email").slice(0, 120);
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect("/dashboard/invoices?m=email");
+  const uen = str(f, "uen").slice(0, 30), email = str(f, "email").slice(0, 120), payId = str(f, "paynow_id").slice(0, 30);
+  if (payId && !paynowProxy(payId)) redirect("/dashboard/invoices?tab=details&m=payid");
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect("/dashboard/invoices?tab=details&m=email");
   const { data: cur } = await db.from("workspaces").select("settings").eq("id", w.id).single();
-  const settings = { ...((cur?.settings as object) ?? {}), invoice: { paynow, note, terms, uen, email } };
+  const settings = { ...((cur?.settings as object) ?? {}), invoice: { paynow, note, terms, uen, email, paynow_id: payId ? paynowProxy(payId)!.value : "" } };
   const { data, error } = await db.from("workspaces").update({ settings }).eq("id", w.id).select("id");
-  redirect(`/dashboard/invoices?m=${error || !data?.length ? "failed" : "saved"}`);
+  redirect(`/dashboard/invoices?tab=details&m=${error || !data?.length ? "failed" : "saved"}`);
+}
+
+// Packages: what the business sells as a bundle of lessons, appointments or sessions. Hidden instead of deleted, so old invoices keep making sense.
+export async function addPackage(f: FormData) {
+  const { w, db } = await manager();
+  const name = str(f, "name").slice(0, 80), sessions = Number(str(f, "sessions")), price = Number(str(f, "price").replace(/[$,\s]/g, ""));
+  if (!name || !Number.isInteger(sessions) || sessions < 1 || sessions > 200 || !Number.isFinite(price) || price < 0 || price > 100000) redirect("/dashboard/invoices?tab=packages&m=pkgbad");
+  const { error } = await db.from("packages").insert({ workspace_id: w.id, name, sessions, price_cents: Math.round(price * 100) });
+  redirect(`/dashboard/invoices?tab=packages&m=${error ? (error.code === "23505" ? "pkgdup" : "failed") : "pkgadded"}`);
+}
+
+export async function setPackageActive(f: FormData) {
+  const { w, db } = await manager();
+  const id = str(f, "id");
+  if (!UUID.test(id)) redirect("/dashboard/invoices?tab=packages");
+  const { error } = await db.from("packages").update({ active: str(f, "active") === "1" }).eq("id", id).eq("workspace_id", w.id);
+  redirect(`/dashboard/invoices?tab=packages&m=${error ? "failed" : "pkgsaved"}`);
 }

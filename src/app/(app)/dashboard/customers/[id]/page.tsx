@@ -5,6 +5,7 @@ import { Shell } from "../../Shell";
 import { Icon } from "./icons";
 import { deleteCustomer } from "./delete";
 import { FilePick, FollowUpForm, Timeline, type TimelineItem } from "./ui";
+import { useCredit } from "../../package-actions";
 import { addFollowUp, addNote, deleteFile, saveContact, saveMarketing, setFollowUpDone, uploadFile } from "../../contact-actions";
 import Confirm from "../../Confirm";
 
@@ -16,7 +17,7 @@ const SOURCES: Record<string, string> = { bot: "Chat bot", web: "Booking page", 
 const FLASH: Record<string, [string, boolean]> = {
   partial: ["The customer was added, but some details didn't save. Check the page and add what's missing.", false],
   saved: ["Saved.", true], noted: ["Note added.", true], fu_added: ["Follow-up added.", true], fu_done: ["Follow-up completed.", true],
-  fu_reopened: ["Follow-up reopened.", true], file_added: ["Document uploaded.", true], file_removed: ["Document removed.", true],
+  fu_reopened: ["Follow-up reopened.", true], pkgused: ["Marked as used.", true], pkgback: ["Put back.", true], pkgfail: ["That change was not allowed.", false], file_added: ["Document uploaded.", true], file_removed: ["Document removed.", true],
   name: ["Please enter a name.", false], phone: ["That phone number doesn't look right.", false], email: ["That email doesn't look right.", false],
   note_len: ["A note needs 1 to 2000 characters.", false], fu_title: ["Describe the follow-up in 1 to 200 characters.", false],
   fu_date: ["Pick a due date.", false], file_none: ["Choose a file first.", false], file_type: ["Only PDF, PNG or JPG files are allowed.", false],
@@ -95,6 +96,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     supabase.from("custom_fields").select("id,label,type,options").eq("workspace_id", w.id).eq("entity", "contact").eq("hidden", false).order("sort").order("label"),
     supabase.from("contact_field_values").select("field_id,value").eq("contact_id", cust.id),
   ]);
+  const { data: creditRows } = hub.role === "provider" ? { data: [] } : await supabase.from("customer_packages").select("id,name,sessions_total,sessions_used,created_at").eq("contact_id", cust.id).order("created_at", { ascending: false });
+  const credits = (creditRows ?? []) as { id: string; name: string; sessions_total: number; sessions_used: number }[];
   const boxes = (fieldRes.data ?? []) as { id: string; label: string; type: string; options: string[] }[];
   const answers = new Map((valueRes.data ?? []).map((r) => [r.field_id as string, r.value as string]));
   const flash = m ? FLASH[m] : undefined;
@@ -154,7 +157,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             {cust.phone && <a className="btn" href={`tel:${cust.phone.replace(/[^\d+]/g, "")}`}>Call</a>}
             {cust.phone && <a className="btn" href={`https://wa.me/${waNumber(cust.phone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
             {(hub.role === "owner" || hub.role === "admin") && <a className="btn" href={`/dashboard/invoices/new?for=${cust.id}`}>Create invoice</a>}
-            <a className="btn primary" href={`/dashboard/calendar?new=1&for=${cust.id}`}>Book a {v.session.toLowerCase()}</a>
+            <a className="btn primary" href={`/dashboard/calendar?new=1&for=${cust.id}`}>New booking</a>
           </div>
           {kids.length > 0 && (
             <div className="cust-learn">
@@ -162,7 +165,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               <ul className="cust-kids">
                 {kids.map((k) => (
                   <li key={k.id}><span className="av">{initials(k.name)}</span><span><b>{k.name}</b>
-                    <em>{[k === self ? "Themselves" : v.guardian ? v.client : "", k.level, k.school].filter(Boolean).join(" · ") || "No level set"}</em></span></li>
+                    <em>{[k === self ? "Themselves" : v.guardian ? v.client : "", k.level, k.school].filter(Boolean).join(" · ") || "No details added"}</em></span></li>
                 ))}
               </ul>
             </div>
@@ -285,6 +288,23 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           </div>
 
           <div className="cust-col">
+            {credits.length > 0 && (
+              <section className="panel">
+                <header><span>Packages</span><span className="note">{credits.reduce((s, c) => s + c.sessions_total - c.sessions_used, 0)} {v.sessions.toLowerCase()} left</span></header>
+                <div className="pbody">
+                  {credits.map((c) => (
+                    <div className="credit" key={c.id}>
+                      <div><b>{c.name}</b><p className="note">{c.sessions_used} of {c.sessions_total} used</p></div>
+                      <div className="left" aria-label={`${c.sessions_total - c.sessions_used} ${v.sessions.toLowerCase()} left`}>{c.sessions_total - c.sessions_used} left</div>
+                      <div>
+                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="1" /><button className="btn sm" type="submit" disabled={c.sessions_used >= c.sessions_total}>Use one</button></form>{" "}
+                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="-1" /><button className="btn sm ghost" type="submit" disabled={c.sessions_used === 0}>Undo</button></form>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
             <section className="panel">
               <header><span>Follow-ups</span><span className="note">{openFollowUps.length} open</span></header>
               <div className="pbody">

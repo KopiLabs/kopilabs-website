@@ -139,7 +139,19 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
     top = block(lines, M, top + 14, 9, { gap: 4 }) + 10;
   };
   section("Note", d.notes);
-  if (!isReceipt && d.status !== "paid") section("How to pay", d.payHow);
+  if (!isReceipt && d.status === "unpaid") {
+    if (d.payQr) {
+      // PayNow QR on the left, the words on the right
+      const size = 96, n = d.payQr.length, cell = size / (n + 8);
+      if (top + size + 20 > H - BOTTOM) { page = pdf.addPage([W, H]); top = M; }
+      page.drawRectangle({ x: M, y: Y(top + size), width: size, height: size, color: rgb(1, 1, 1), borderColor: LINE, borderWidth: 0.7 });
+      d.payQr.forEach((row, yy) => { for (const m of row.matchAll(/1+/g)) page.drawRectangle({ x: M + (m.index! + 4) * cell, y: Y(top + (yy + 5) * cell), width: m[0].length * cell, height: cell, color: rgb(0, 0, 0) }); });
+      text("HOW TO PAY", M + size + 16, top + 4, 8, { font: bold, color: SOFT });
+      let t = block(wrap(`Scan with any banking app to pay ${money(d.total)} by PayNow. The amount and invoice number are filled in for you.`, bold, 10, RIGHT - M - size - 16), M + size + 16, top + 18, 10, { font: bold, gap: 4 }) + 6;
+      if (d.payHow.trim()) t = block(wrap(d.payHow, reg, 9, RIGHT - M - size - 16), M + size + 16, t, 9, { color: SOFT, gap: 4 });
+      top = Math.max(top + size, t) + 14;
+    } else section("How to pay", d.payHow);
+  }
   section("Terms", d.terms);
   if (d.closing.trim()) { top += 4; section("", d.closing); }
 

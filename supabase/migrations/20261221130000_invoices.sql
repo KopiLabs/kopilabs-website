@@ -27,6 +27,7 @@ create table public.invoices (
   receipt_seq   int check (receipt_seq > 0),
   receipt_number text,
   notes         text not null default '' check (length(notes) <= 500),
+  source        text not null default 'staff' check (source in ('staff', 'bot')), -- who made it: the team in the dashboard, or the customer asking in the chat
   subtotal_cents bigint not null default 0 check (subtotal_cents >= 0),
   discount_cents bigint not null default 0 check (discount_cents >= 0),
   total_cents   bigint not null default 0 check (total_cents >= 0),
