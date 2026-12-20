@@ -1000,3 +1000,13 @@ a.blk { text-decoration: none; }
 .pkglist .pkgrow:last-child { border-bottom: 0; padding-bottom: 0; }
 .pkgrow.off b { color: var(--ink3); }
 .invlist .asked { margin-left: 8px; }
+
+/* payments */
+.payfilter { margin-top: 20px; }
+.payfilter .input { max-width: 220px; }
+.paysplit { display: grid; grid-template-columns: 130px minmax(0, 1fr) 110px 110px; align-items: center; gap: 14px; }
+.paysplit .bar { height: 8px; border-radius: 999px; background: #f3efea; overflow: hidden; }
+.paysplit .bar i { display: block; height: 100%; background: var(--espresso); border-radius: 999px; }
+.paysplit b { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl tfoot td { border-top: 1px solid var(--line); padding: 14px var(--pad); background: #fcfaf7; }
+.panel + .panel, .payfilter + .panel { margin-top: 14px; }

@@ -9,6 +9,7 @@ What changed on the website, newest first. Add a line here with every pull reque
 - For the bot (Darell): four new add-only functions `bot_list_packages`, `bot_my_packages`, `bot_my_invoices`, `bot_request_package`, and two new alert kinds, `package_requested` and `invoice_paid`. Documented in `docs/BOT_CONTRACT.md` section 8b. Migrations `20261221140000_packages` and `20261221150000_bot_packages`, tests `packages` and `bot_packages`.
 - One fixed word list on every screen: booking, customer, staff member (and attendee / account holder where people book for others). The "Your words" box in Settings is gone; saved labels are untouched because the bot reads them.
 - Wording fixes in permissions text, staff profiles and customer pages.
+- Payments page (owner and admin): money received today, this week and this month, a split by method (PayNow, cash, bank transfer, card), every payment with its invoice and receipt, filter by month and method, and a CSV download for the accountant. It reads the paid invoices, so there is no database change and no bot impact.
 
 ## 21 Dec 2026: invoices and receipts (Rif)
 

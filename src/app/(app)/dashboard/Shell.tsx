@@ -19,6 +19,7 @@ const ICONS: Record<string, string> = {
   Leads: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
   Matches: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
   Inbox: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
+  payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
   Payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
 };
 const Icon = ({ of }: { of: string }) => (
@@ -27,7 +28,7 @@ const Icon = ({ of }: { of: string }) => (
 
 // Rendered by each dashboard page (not a layout), because layouts are reused after a redirect and would show a stale menu.
 // The menu follows the design: a tutor sees less than an owner, a solo practice has Matches, all words come from the vocab.
-export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub: Ready; v: Vocab; waiting?: number; active?: "today" | "calendar" | "contacts" | "settings" | "account" | "team" | "reports" | "invoices"; children: ReactNode }) {
+export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub: Ready; v: Vocab; waiting?: number; active?: "today" | "calendar" | "contacts" | "settings" | "account" | "team" | "reports" | "invoices" | "payments"; children: ReactNode }) {
   const solo = hub.workspace.type === "solo";
   const tutor = hub.role === "provider";
   const deskOnly = hub.role === "front_desk"; // sees every customer and booking, but not settings, team or money
@@ -35,7 +36,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
 
   const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
-  const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox", "Payments"] : ["Leads", "Inbox", "Payments"];
+  const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox"] : ["Leads", "Inbox"]; // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
     <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
   );
@@ -67,6 +68,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         )}
         <h4>Business</h4>
         {manager && link("invoices", "/dashboard/invoices", "Invoices")}
+        {manager && link("payments", "/dashboard/payments", "Payments")}
         {manager ? link("settings", "/dashboard/settings", "Settings") : link("account", "/dashboard/account", "My settings")}
         <h4>Coming soon</h4>
         {later.map((l) => (
