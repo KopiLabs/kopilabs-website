@@ -111,7 +111,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                               : <><div>{day(r.due_on)}</div><div className={`sub${lateBy ? " late" : ""}`}>{lateBy ? `${plural(lateBy, "day", "days")} late` : left === 0 ? "due today" : `in ${plural(left as number, "day", "days")}`}</div></>}
                           </td>
                           <td className={`r amt${r.status === "void" ? " struck" : ""}`}>{money(Number(r.total_cents))}</td>
-                          <td>{lateBy ? <span className="tag red">Overdue</span> : <span className={`tag ${STATUS[r.status]?.[1] ?? ""}`}>{STATUS[r.status]?.[0] ?? r.status}</span>}</td>
+                          <td className="statuscell">{lateBy ? <span className="tag red">Overdue</span> : <span className={`tag ${STATUS[r.status]?.[1] ?? ""}`}>{STATUS[r.status]?.[0] ?? r.status}</span>}{r.status === "unpaid" && <a className="btn sm primary" href={`/dashboard/invoices/${r.id}#record`}>Record payment</a>}</td>
                         </tr>
                       );
                     })}

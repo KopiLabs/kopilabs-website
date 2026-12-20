@@ -1018,3 +1018,23 @@ tr.reversed td { color: var(--ink3); }
 .payhist { margin-top: 16px; }
 .payhist .payfoot { padding: 12px var(--pad); margin: 0; border-top: 1px solid var(--line); }
 @media print { .payhist { display: none; } }
+
+/* record payment: impossible to miss */
+.recordpay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 24px; margin-bottom: 18px; border: 2px solid var(--espresso); background: #fffdf9; scroll-margin-top: 80px; }
+.recordpay h2 { margin: 0 0 6px; font-size: 20px; }
+.recordpay p { margin: 0 0 8px; color: var(--ink2); }
+.recordpay .rp-due { color: var(--ink); font-size: 15px; }
+.recordpay .rp-form { display: grid; gap: 14px; align-content: start; }
+.methodpick { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.methodpick legend { font-weight: 600; font-size: 13px; margin-bottom: 8px; padding: 0; }
+.methodpick label { cursor: pointer; }
+.methodpick input { position: absolute; opacity: 0; pointer-events: none; }
+.methodpick span { display: inline-block; padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-weight: 500; }
+.methodpick input:checked + span { background: var(--espresso); color: #fff; border-color: var(--espresso); }
+.methodpick input:focus-visible + span { outline: 2px solid var(--espresso); outline-offset: 2px; }
+.rp-date { display: grid; gap: 6px; font-weight: 600; font-size: 13px; max-width: 220px; }
+.btn.big { padding: 14px 22px; font-size: 16px; justify-self: start; }
+.statuscell { white-space: nowrap; }
+.statuscell .btn { margin-left: 10px; }
+@media (max-width: 800px) { .recordpay { grid-template-columns: 1fr; } }
+@media print { .recordpay { display: none; } }

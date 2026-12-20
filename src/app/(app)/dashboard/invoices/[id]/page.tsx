@@ -42,19 +42,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
     <Shell hub={hub} v={v} active="invoices">
       <div className="top"><a className="crumb" href="/dashboard/invoices">Invoices</a><span className="crumb-sep" aria-hidden>›</span><h1>{d.number}</h1>
         <div className="add">
-          {invoice.status === "unpaid" && (
-            <Confirm trigger="Record payment" triggerClass="btn" title={`Record payment for ${invoice.number}?`}>
-              <p className="note">This marks the invoice as paid and creates its receipt.</p>
-              <form action={setInvoiceStatus} className="stack">
-                {hidden("paid")}
-                <label className="note">How was it paid?
-                  <select className="input" name="method" defaultValue="paynow">{Object.entries(METHODS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-                </label>
-                <label className="note">Date paid<input className="input" type="date" name="paid_on" defaultValue={today} min={invoice.issuedOn} max={today} /></label>
-                <button className="btn primary" type="submit">Record payment</button>
-              </form>
-            </Confirm>
-          )}
+          {invoice.status === "unpaid" && <a className="btn primary" href="#record">Record payment</a>}
           {invoice.status === "paid" && (
             <Confirm trigger="Undo payment" triggerClass="btn" title={`Undo the payment on ${invoice.number}?`}>
               <p className="note">Use this only if it was recorded by mistake. The invoice goes back to unpaid. Its receipt number is kept for when it is paid again.</p>
@@ -73,6 +61,26 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       </div>
       <div className="content">
         {flash && <Flash key={m} text={flash[0]} ok={flash[1]} />}
+        {invoice.status === "unpaid" && (
+          <section className="panel recordpay" id="record" aria-label="Record payment">
+            <div className="rp-text">
+              <h2>Has {invoice.customer.name} paid?</h2>
+              <p>Record the payment here. The invoice is marked paid, the receipt is created and the payment appears on the Payments page.</p>
+              <p className="rp-due">Amount due <b>{money(invoice.total)}</b></p>
+            </div>
+            <form action={setInvoiceStatus} className="rp-form">
+              {hidden("paid")}
+              <fieldset className="methodpick">
+                <legend>How was it paid?</legend>
+                {Object.entries(METHODS).map(([k, n], idx) => (
+                  <label key={k}><input type="radio" name="method" value={k} defaultChecked={idx === 0} /><span>{n}</span></label>
+                ))}
+              </fieldset>
+              <label className="rp-date">Date paid<input className="input" type="date" name="paid_on" defaultValue={today} min={invoice.issuedOn} max={today} /></label>
+              <button className="btn primary big" type="submit">Record payment of {money(invoice.total)}</button>
+            </form>
+          </section>
+        )}
         {invoice.status === "paid" && (
           <nav className="invtabs" aria-label="Document">
             <a className={!isReceipt ? "on" : ""} href={base}>Invoice {invoice.invoiceNumber}</a>
