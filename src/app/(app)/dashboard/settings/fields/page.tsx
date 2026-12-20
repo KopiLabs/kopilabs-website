@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase";
 import { Shell } from "../../Shell";
 import { editField, moveField, setFieldHidden } from "../../field-actions";
 import { AddBox } from "./ui";
+import { Head } from "../head";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,7 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
       <div className="top"><a className="crumb" href="/dashboard/settings">Settings</a><span className="crumb-sep" aria-hidden>›</span><h1>Customer fields</h1></div>
       <div className="content">
         {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
+        <Head sign="fields" title="Customer fields" line="Extra things you want to remember about each customer." />
         <div className="grid">
           <div className="cust-col">
             <section className="panel">

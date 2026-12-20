@@ -1,3 +1,4 @@
+import { Head } from "./head";
 import { TINTS } from "@/lib/calendar";
 import { THEMES, lookVars, readLook } from "@/lib/calendar-look";
 import { saveLook } from "../look-actions";
@@ -7,8 +8,7 @@ export function Theme({ raw, owner, session }: { raw: unknown; owner: boolean; s
   const block = (t: (typeof TINTS)[number]) => (look.blocks === "solid" ? { background: t.so, borderColor: t.so } : { background: t.bg, borderColor: t.bd });
   return (
     <>
-      <h2>Theme</h2>
-      <p className="lead">One look for the whole dashboard. Everyone in your business sees it.</p>
+      <Head sign="theme" title="Theme" line="One look for the whole dashboard. Everyone in your business sees it." />
       {!owner ? <p className="note">Your business uses {look.theme === "own" ? "its own colour" : THEMES[look.theme].name}. Only the owner can change this.</p> : (
         <div className="look-set">
           <form action={saveLook} className="looks" role="group" aria-label="Theme">

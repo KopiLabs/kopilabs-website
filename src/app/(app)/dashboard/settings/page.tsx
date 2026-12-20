@@ -2,12 +2,14 @@ import { redirect } from "next/navigation";
 import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
-import { connectBot, disconnectBot, saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
+import { saveProvider, saveService, setProviderActive, setServiceActive } from "../settings-actions";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { HoursForm } from "./HoursForm";
 import { Theme } from "./Theme";
-import { Business, Faqs, Privacy, Rules, type Biz, type Faq } from "./more";
+import { BotAndFaq } from "./bot";
+import { Head } from "./head";
+import { Business, Privacy, Rules, type Biz, type Faq } from "./more";
 
 export const dynamic = "force-dynamic";
 
@@ -63,8 +65,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const [bizR, faqR, svcR, provR, linkR, ruleR, botR] = await Promise.all([
     supabase.from("workspaces").select("name,address,phone,hours,slug,labels,settings,pdpa_contact_name,pdpa_contact_email").eq("id", w.id).single(),
     supabase.from("faq").select("id,title,keywords,answer").eq("workspace_id", w.id).order("sort").order("title"),
-    supabase.from("services").select("id,name,duration_min,price_cents,capacity,is_trial,active").eq("workspace_id", w.id).order("name"),
-    supabase.from("providers").select("id,name,active,user_id").eq("workspace_id", w.id).order("name"),
+    supabase.from("services").select("id,name,duration_min,price_cents,capacity,is_trial,active,description").eq("workspace_id", w.id).order("name"),
+    supabase.from("providers").select("id,name,active,user_id,subjects,levels,bot_line,show_in_bot").eq("workspace_id", w.id).order("name"),
     supabase.from("provider_services").select("provider_id,service_id"),
     supabase.from("availability_rules").select("provider_id,weekday,start_time,end_time").eq("workspace_id", w.id).order("start_time"),
     supabase.from("channels").select("id,external_id,status").eq("workspace_id", w.id).eq("type", "telegram").order("created_at"),
@@ -137,8 +139,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
             {here.id === "services" && !editing && (
               <>
-                <div className="sethead"><h2>Services</h2><a className="btn primary" href={href("services", "new")}>Add service</a></div>
-                <p className="lead">What people can book with you.</p>
+                <Head sign="services" title="Services" line="What people can book with you." action={<a className="btn primary" href={href("services", "new")}>Add service</a>} />
                 {services.length === 0 && <p className="none">No services yet. Add your first one.</p>}
                 {[...activeServices, ...services.filter((x) => !x.active)].map((x) => (
                   <div className="sitem" key={x.id}>
@@ -156,10 +157,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             )}
             {here.id === "services" && editing && (
               <>
-                <h2>{service ? "Edit service" : "Add a service"}</h2>
-                <form action={saveService} className="sform" key={edit}>
+                <Head sign="services" title={service ? "Edit service" : "Add a service"} line="The bot and booking page show these details." />
+                <form action={saveService} className="sform setbox" key={edit}>
                   {service && <input type="hidden" name="id" value={service.id} />}
                   <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={service?.name} /></label>
+                  <label className="fl">Short description (optional)<input className="input" name="description" maxLength={150} defaultValue={service?.description} placeholder="e.g. One-to-one, for pupils who need to catch up" /><span className="note">The bot shows this under the service, to help people choose.</span></label>
                   <div className="two">
                     <label className="fl">Length (minutes)<input className="input" name="duration" type="number" min={5} max={480} required defaultValue={service?.duration_min ?? 60} /></label>
                     <label className="fl">Price in $ (optional)<input className="input" name="price" inputMode="decimal" maxLength={8} pattern="\d{1,5}(\.\d{1,2})?" title="A number like 45 or 45.50" defaultValue={service?.price_cents ? dollars(service.price_cents) : ""} /></label>
@@ -178,8 +180,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
             {here.id === "team" && !editing && (
               <>
-                <div className="sethead"><h2>{solo ? "You" : v.providers}</h2>{!solo && <a className="btn primary" href={href("team", "new")}>Add {one}</a>}</div>
-                <p className="lead">{solo ? "Your name, and which services you do." : "Who people can book, and which services they do."}</p>
+                <Head sign="team" title={solo ? "You" : v.providers} line={solo ? "Your name, and which services you do." : "Who people can book, and which services they do."} action={!solo && <a className="btn primary" href={href("team", "new")}>Add {one}</a>} />
                 {providers.length === 0 && <p className="none">Nobody here yet. Add your first {one}.</p>}
                 {[...activeProviders, ...providers.filter((x) => !x.active)].map((p) => (
                   <div className="sitem" key={p.id}>
@@ -199,10 +200,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             )}
             {here.id === "team" && editing && (
               <>
-                <h2>{provider ? `Edit ${provider.name}` : `Add ${one}`}</h2>
-                <form action={saveProvider} className="sform" key={edit}>
+                <Head sign="team" title={provider ? `Edit ${provider.name}` : `Add ${one}`} line="Name, what they teach or do, and which services they take." />
+                <form action={saveProvider} className="sform setbox" key={edit}>
                   {provider && <input type="hidden" name="id" value={provider.id} />}
                   <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={provider?.name} /></label>
+                  <div className="two">
+                    <label className="fl">Subjects (optional)<input className="input" name="subjects" maxLength={300} defaultValue={(provider?.subjects ?? []).join(", ")} placeholder="Maths, Science" /></label>
+                    <label className="fl">Levels (optional)<input className="input" name="levels" maxLength={300} defaultValue={(provider?.levels ?? []).join(", ")} placeholder="P5, P6, Sec 1" /></label>
+                  </div>
+                  <p className="note">Separate with commas. Write levels the same way as on your {v.clients.toLowerCase()}&apos; records. Leave empty if it doesn&apos;t apply.</p>
+                  <label className="fl">One line about them (optional)<input className="input" name="bot_line" maxLength={100} defaultValue={provider?.bot_line} placeholder="e.g. 8 years of PSLE Maths" /></label>
+                  <label className="chk"><input type="checkbox" name="show_in_bot" defaultChecked={provider?.show_in_bot} /> Show this line to people booking. Check they are happy with it first.</label>
                   <fieldset>
                     <legend>{solo ? "Which services do you do?" : "Which services do they do?"}</legend>
                     {activeServices.length === 0 && <p className="note">Add a service first, then come back to choose.</p>}
@@ -221,8 +229,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
             {here.id === "hours" && !hoursFor && (
               <>
-                <h2>Working hours</h2>
-                <p className="lead">People can only book inside these hours.</p>
+                <Head sign="hours" title="Working hours" line="People can only book inside these hours." />
                 {activeProviders.length === 0 && <p className="none">Add someone under {solo ? "You" : "Team"} first, then set their hours here.</p>}
                 {activeProviders.map((p) => {
                   const lines = hoursSummary(hoursOf(p.id));
@@ -237,59 +244,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             )}
             {here.id === "hours" && hoursFor && (
               <>
-                <h2>Hours for {hoursFor.name}</h2>
-                <p className="lead">Tap the days they work, then set the time.</p>
+                <Head sign="hours" title={`Hours for ${hoursFor.name}`} line="Tap the days they work, then set the time." />
                 <HoursForm key={edit} provider={hoursFor.id} back={href("hours")} week={WEEK.map(([d, label]) => ({
                   d, label, blocks: hoursOf(hoursFor.id).filter((x) => x.weekday === d).map((x): [string, string] => [hhmm(x.start_time), hhmm(x.end_time)]),
                 }))} />
               </>
             )}
 
-            {here.id === "bot" && (
-              <>
-                <h2>Bot and FAQ</h2>
-                <p className="lead">{v.clients} book and get reminders through your own bot.</p>
-                {bots.map((b) => (
-                  <div className="sitem" key={b.id}>
-                    <div><b>Bot {b.external_id}</b> <span className={`tag ${b.status === "active" ? "teal" : ""}`}>{b.status === "active" ? "Connected" : "Switched off"}</span></div>
-                  </div>
-                ))}
-                {!owner ? <p className="note">Only the owner can connect or disconnect the bot.</p> : bots.length === 0 ? (
-                  <>
-                    <ol className="steps">
-                      <li>Open <b>@BotFather</b> in Telegram.</li>
-                      <li>Send <b>/newbot</b> and follow its questions.</li>
-                      <li>Copy the token it gives you and paste it below. Treat it like a password.</li>
-                    </ol>
-                    <form action={connectBot} className="sform">
-                      <label className="fl">Bot token<input className="input" name="token" type="password" autoComplete="off" spellCheck={false} maxLength={100} required /></label>
-                      <div className="acts"><button className="btn primary" type="submit">Connect bot</button></div>
-                    </form>
-                  </>
-                ) : (
-                  <>
-                    <details className="sdet">
-                      <summary>Update the token</summary>
-                      <form action={connectBot} className="sform">
-                        <label className="fl">New token for the same bot<input className="input" name="token" type="password" autoComplete="off" spellCheck={false} maxLength={100} required /></label>
-                        <div className="acts"><button className="btn primary" type="submit">Update token</button></div>
-                      </form>
-                    </details>
-                    {bots.map((b) => (
-                      <details className="sdet" key={b.id}>
-                        <summary>Disconnect{bots.length > 1 ? ` bot ${b.external_id}` : ""}</summary>
-                        <form action={disconnectBot} className="sform"><input type="hidden" name="id" value={b.id} />
-                          <p>Everyone linked to this bot stops getting messages, and has to open the new bot&apos;s link to come back. {v.sessions} stay as they are.</p>
-                          <div className="acts"><button className="btn danger" type="submit">Yes, disconnect it</button></div>
-                        </form>
-                      </details>
-                    ))}
-                  </>
-                )}
-              </>
-            )}
-
-            {here.id === "bot" && <Faqs faqs={faqs} edit={edit} />}
+            {here.id === "bot" && <BotAndFaq bots={bots} faqs={faqs} edit={edit} owner={owner} clients={v.clients} sessions={v.sessions} />}
 
             {!ready && !editing && here.done && next && <div className="snext"><a className="btn" href={href(next.id)}>Next: {next.label} →</a></div>}
           </section>
