@@ -9,6 +9,7 @@ import { CloseForm } from "./CloseForm";
 import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
 import WhoFields from "./WhoFields";
+import Confirm from "../Confirm";
 
 export const dynamic = "force-dynamic";
 
@@ -321,11 +322,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     </form>
                     <p className="note">Your team will be told about the new time.</p>
                   </details>
-                  <details>
-                    <summary className="danger">Cancel this {v.session.toLowerCase()}</summary>
+                  <Confirm trigger={`Cancel this ${v.session.toLowerCase()}`} title={`Cancel this ${v.session.toLowerCase()}?`}>
                     <p className="note">This tells your team, and the {v.client.toLowerCase()} if they&apos;re on the bot. It can&apos;t be undone from here.</p>
                     <form action={cancelBooking}>{hidden}<button className="btn sm danger" type="submit">Yes, cancel it</button></form>
-                  </details>
+                  </Confirm>
                 </>
               ) : (
                 <div className="acts">

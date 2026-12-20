@@ -2,6 +2,7 @@
 import { connectBot, deleteFaq, disconnectBot, saveFaq } from "../settings-actions";
 import type { Faq } from "./more";
 import { Head } from "./head";
+import Confirm from "../Confirm";
 
 export type BotRow = { id: string; external_id: string; status: string };
 
@@ -83,13 +84,10 @@ export function BotAndFaq({ bots, faqs, edit, owner, clients, sessions }: { bots
         <div className="botmanage">
           <details className="sdet"><summary>Update the token</summary><Token label="New token for the same bot" button="Update token" /></details>
           {bots.map((b) => (
-            <details className="sdet" key={b.id}>
-              <summary>Disconnect{bots.length > 1 ? ` bot ${b.external_id}` : " the bot"}</summary>
-              <form action={disconnectBot} className="sform"><input type="hidden" name="id" value={b.id} />
-                <p>Everyone linked to this bot stops getting messages, and has to open the new bot&apos;s link to come back. {sessions} stay as they are.</p>
-                <div className="acts"><button className="btn danger" type="submit">Yes, disconnect it</button></div>
-              </form>
-            </details>
+            <Confirm key={b.id} trigger={`Disconnect${bots.length > 1 ? ` bot ${b.external_id}` : " the bot"}`} title="Disconnect the bot?">
+              <p className="note">Everyone linked to this bot stops getting messages, and has to open the new bot&apos;s link to come back. {sessions} stay as they are.</p>
+              <form action={disconnectBot}><input type="hidden" name="id" value={b.id} /><button className="btn danger" type="submit">Yes, disconnect it</button></form>
+            </Confirm>
           ))}
         </div>
       )}
@@ -115,9 +113,10 @@ export function BotAndFaq({ bots, faqs, edit, owner, clients, sessions }: { bots
               <span className="words">{unfinished(f.answer) && <span className="tag amber">Needs your answer</span>}{(f.keywords ?? []).map((k) => <span className="tag" key={k}>{k}</span>)}</span>
               <span className="acts">
                 <a className="btn sm" href={`${BASE}&edit=${f.id}`} aria-label={`Edit ${plain(f.title)}`}>Edit</a>
-                <details className="confirm"><summary className="btn sm danger">Delete</summary>
-                  <div className="confirm-box"><p><b>Delete this question?</b></p><form action={deleteFaq}><input type="hidden" name="id" value={f.id} /><button className="btn sm danger" type="submit">Yes, delete</button></form></div>
-                </details>
+                <Confirm trigger="Delete" title="Delete this question?">
+                  <p className="note">{plain(f.title)}</p>
+                  <form action={deleteFaq}><input type="hidden" name="id" value={f.id} /><button className="btn sm danger" type="submit">Yes, delete</button></form>
+                </Confirm>
               </span>
             </footer>
           </article>
