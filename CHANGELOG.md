@@ -7,6 +7,8 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Phones:** the side menu folds into a Menu button; the activity log reads as a list; report periods fit one row.
 - The customer list, add-customer page, import steps, tabs, service bars and selected cards now follow the business's theme.
 - **Settings:** a short description per service, and subjects, levels and one line per staff member (shown in the bot only when ticked).
+- **Bot and FAQ:** a bot status card with setup steps, answers shown as chat bubbles with topic signs instead of emojis, and quick-add questions.
+- **All Settings screens:** one shared header and card layout.
 
 ## 20 Dec 2026: landing page with the 3D kopitiam (Jun Hong)
 

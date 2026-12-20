@@ -587,9 +587,6 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 .prefix { display: flex; align-items: center; gap: 6px; }
 .prefix > span { color: var(--ink3); }
 .sform textarea.input { height: auto; padding: 8px 12px; font-weight: 400; }
-.faqs { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 12px; }
-.faqs > p.note { margin: 2px 0 10px; }
-.faqs .faqform { margin: 12px 0; }
 
 /* Reports */
 .top .period { margin-left: auto; }
@@ -857,3 +854,58 @@ a.blk { text-decoration: none; }
 .themed.plain .addsec { box-shadow: none; }
 .themed .rolecard.on, .themed .picks label.on { border-color: var(--c-mark); background: var(--c-tint); }
 .themed .rolecard input, .themed .picks input { accent-color: var(--c-mark); }
+
+/* Settings: Bot and FAQ */
+.botcard { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 16px; }
+.botcard p { margin: 2px 0 0; color: var(--ink2); font-size: 14px; }
+.botcard .botico { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--c-band, var(--espresso)); color: var(--c-on, #fff); }
+.themed.plain .botcard .botico { background: var(--espresso); color: #fff; }
+.botdot { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink3); }
+.botdot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.botcard.on .botdot { color: #1f6b67; }
+.botcard.wait .botdot { color: #7a5f06; }
+.botsteps { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; padding: 0; }
+.botsteps li { counter-increment: step; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--c-tint, #faf7f3); }
+.botsteps li::before { content: counter(step); display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 8px; border-radius: 50%; background: var(--panel); border: 1px solid var(--c-line, var(--line)); font-size: 13px; font-weight: 600; }
+.botsteps p { margin: 4px 0 8px; font-size: 13px; color: var(--ink2); }
+.tokenform { display: flex; align-items: flex-end; gap: 10px; max-width: 560px; }
+.tokenform .fl { flex: 1; }
+.tokenform .btn { height: 40px; }
+.botmanage .tokenform { margin-top: 10px; }
+.faqs { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 12px; }
+.faqhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.faqhead p { margin: 2px 0 0; }
+.faqwarn { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--amber-bg); color: #6b5305; font-size: 14px; }
+.faqs .faqform { margin: 0; padding: 14px; border: 1px solid var(--c-line, var(--line)); border-radius: 12px; }
+.ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ideas a { padding: 5px 10px; border: 1px dashed var(--c-line, var(--line)); border-radius: 999px; font-size: 13px; color: var(--ink2); text-decoration: none; }
+.ideas a:hover { border-style: solid; background: var(--c-tint, #faf7f3); }
+.faqcard { border: 1px solid var(--line); border-radius: 14px; }
+.faqcard .chat { display: flex; flex-direction: column; gap: 6px; padding: 14px; background: var(--c-tint, #faf7f3); border-radius: 13px 13px 0 0; }
+.faqcard .chat p { margin: 0; max-width: 80%; padding: 8px 12px; border-radius: 14px; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.faqcard .ask { align-self: flex-end; background: var(--c-band, var(--espresso)); color: var(--c-on, #fff); border-bottom-right-radius: 4px; }
+.themed.plain .faqcard .ask { background: var(--espresso); color: #fff; }
+.faqcard .reply { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.faqcard footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); }
+.faqcard .words { display: flex; flex-wrap: wrap; gap: 4px; }
+.faqcard .acts { display: flex; gap: 6px; flex: none; margin: 0; }
+@media (max-width: 760px) { .botsteps { grid-template-columns: 1fr; } .tokenform { flex-direction: column; align-items: stretch; } .faqcard .chat p { max-width: 92%; } }
+.faqcard .chat .ask { display: flex; align-items: center; gap: 7px; }
+.faqcard .ask svg { flex: none; }
+
+/* Settings: every screen uses the same header and cards as Bot and FAQ */
+.sechead { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.sechead h2 { margin: 0; font-size: 20px; }
+.sechead p { margin: 2px 0 0; color: var(--ink2); font-size: 14px; }
+.sechead > .btn { margin-left: auto; flex: none; }
+.sechead .botico { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--c-band, var(--espresso)); color: var(--c-on, #fff); }
+.themed.plain .sechead .botico { background: var(--espresso); color: #fff; }
+.setbody .sitem { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+.setbody .sitem:hover { border-color: var(--c-line, #cfc5ba); background: var(--c-tint, #faf7f3); }
+.setbody .setbox { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.setbody .setbox h3 { margin: -16px -16px 0; padding: 10px 16px; font-size: 15px; background: var(--c-tint, #faf7f3); border-bottom: 1px solid var(--line); border-radius: 13px 13px 0 0; }
+.setbody .sform.setbox { max-width: 560px; }
+.setbody .sfoot { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; }
+.setbody.panel > header.sechead, .themed .setbody.panel > header.sechead { justify-content: flex-start; padding: 0; background: none; border: 0; font-weight: 400; }
+.setbody .sform, .setbody .sform.wide, .setbody .sform.setbox { max-width: none; }
+@media (max-width: 760px) { .setbody .sform .two { grid-template-columns: 1fr; } }

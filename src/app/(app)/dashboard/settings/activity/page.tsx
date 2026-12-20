@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getHub, teamOf, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { Shell } from "../../Shell";
+import { Head } from "../head";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     <Shell hub={hub} v={v} active="settings">
       <div className="top"><a className="crumb" href="/dashboard/settings">Settings</a><span className="crumb-sep" aria-hidden>›</span><h1>Activity log</h1></div>
       <div className="content">
+        <Head sign="activity" title="Activity log" line="Who changed what, and when." />
         <nav className="pills" aria-label="Show">
           {Object.entries(GROUPS).map(([k, [label]]) => <a key={k} href={href(1, k)} aria-pressed={k === show}>{label}</a>)}
         </nav>
