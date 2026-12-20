@@ -61,16 +61,19 @@ const FILTERS: { id: "all" | TimelineItem["type"]; label: string }[] = [
   { id: "all", label: "All" }, { id: "booking", label: "Bookings" }, { id: "note", label: "Notes" }, { id: "message", label: "Messages" },
 ];
 
+const FIRST = 5;
+
 export function Timeline({ items, children }: { items: TimelineItem[]; children?: ReactNode }) {
   const [f, setF] = useState<"all" | TimelineItem["type"]>("all");
-  const shown = items.filter((i) => f === "all" || i.type === f);
+  const [limit, setLimit] = useState(FIRST);
+  const matching = items.filter((i) => f === "all" || i.type === f), shown = matching.slice(0, limit);
   const count = (id: string) => (id === "all" ? items.length : items.filter((i) => i.type === id).length);
   return (
     <>
       {children}
       <div className="tl-filters" role="tablist" aria-label="Filter the timeline">
         {FILTERS.filter((x) => x.id === "all" || count(x.id) > 0).map((x) => (
-          <button type="button" role="tab" aria-selected={f === x.id} key={x.id} className={`chip${f === x.id ? " on" : ""}`} onClick={() => setF(x.id)}>
+          <button type="button" role="tab" aria-selected={f === x.id} key={x.id} className={`chip${f === x.id ? " on" : ""}`} onClick={() => { setF(x.id); setLimit(FIRST); }}>
             {x.label} <span className="n">{count(x.id)}</span>
           </button>
         ))}
@@ -91,6 +94,12 @@ export function Timeline({ items, children }: { items: TimelineItem[]; children?
           </li>
         ))}
       </ol>
+      {matching.length > FIRST && (
+        <div className="tl-more">
+          {matching.length > limit && <button type="button" className="btn" onClick={() => setLimit(limit + 20)}>Show more ({matching.length - limit} older)</button>}
+          {limit > FIRST && <button type="button" className="btn ghost" onClick={() => setLimit(FIRST)}>Show less</button>}
+        </div>
+      )}
     </>
   );
 }

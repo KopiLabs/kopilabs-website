@@ -37,7 +37,7 @@ button, input, select { font: inherit; }
    (--side) and cards sit --gap apart, so every page breathes the same way. */
 
 :root { --side: clamp(24px, 4vw, 64px); --gap: 28px; --pad: 24px; }
-.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100dvh; overflow-y: auto; }
+.shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100dvh; }
 .side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
 .biz { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; text-decoration: none; min-width: 0; }
 .biz-mark { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--espresso); color: #fff; font-size: 14px; font-weight: 600; }
@@ -909,3 +909,24 @@ a.blk { text-decoration: none; }
 .setbody.panel > header.sechead, .themed .setbody.panel > header.sechead { justify-content: flex-start; padding: 0; background: none; border: 0; font-weight: 400; }
 .setbody .sform, .setbody .sform.wide, .setbody .sform.setbox { max-width: none; }
 @media (max-width: 760px) { .setbody .sform .two { grid-template-columns: 1fr; } }
+
+/* Shorter laptop screens: a tighter side menu, so Log out stays in view */
+@media (min-width: 761px) and (max-height: 900px) {
+  .side { padding-top: 12px; padding-bottom: 10px; }
+  .side .biz { padding-bottom: 10px; }
+  .side .nav { height: 32px; }
+  .side h4 { margin-top: 6px; padding-top: 9px; }
+}
+
+/* Customer page: quick actions and students at the top, a shorter timeline, delete folded away */
+.cust-acts, .cust-kids { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.cust-acts .btn { text-decoration: none; }
+.cust-kids { list-style: none; padding: 0; }
+.cust-kids li { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--c-line, var(--line)); border-radius: 12px; background: var(--c-tint, #faf7f3); }
+.cust-kids b { display: block; font-size: 14px; }
+.cust-kids em { display: block; font-style: normal; font-size: 12px; color: var(--ink2); }
+.tl-more { display: flex; gap: 8px; justify-content: center; padding: 4px 16px 16px; }
+.delbox > summary { cursor: pointer; padding: 14px var(--pad); font-weight: 600; color: var(--ink2); }
+.cust-learn { grid-column: 1 / -1; margin-top: 12px; }
+.cust-learn h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink3); }
+.cust-learn .cust-kids { margin-top: 6px; }

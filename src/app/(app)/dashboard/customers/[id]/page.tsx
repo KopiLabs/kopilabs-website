@@ -1,4 +1,4 @@
-import { addDays, contactsAndBookings, getHub, ROLE_NAMES, teamOf, vocab, ymdIn, type Contact, type ContactBooking } from "@/lib/hub";
+import { addDays, contactsAndBookings, getHub, ROLE_NAMES, teamOf, vocab, waNumber, ymdIn, type Contact, type ContactBooking } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { saveFieldValues } from "../../field-actions";
 import { Shell } from "../../Shell";
@@ -52,6 +52,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const cust: Contact = found.kind === "student" && found.parent_id && byId.has(found.parent_id) ? byId.get(found.parent_id)! : found;
   const kids = contacts.filter((c) => c.kind === "student" && c.parent_id === cust.id);
   const ids = new Set([cust.id, ...kids.map((k) => k.id)]);
+  // booking for yourself makes a student record with your own name, so tell the two apart
+  const same = (k: Contact) => k.name.trim().toLowerCase() === cust.name.trim().toLowerCase();
+  const self = v.guardian ? kids.find(same) : undefined;
+  const others = kids.filter((k) => k !== self);
+  const role = !v.guardian ? "" : others.length ? v.guardian : self ? `Adult ${v.client.toLowerCase()}` : "";
   const mine: ContactBooking[] = bookings.filter((b) => (b.parent_contact_id && ids.has(b.parent_contact_id)) || (b.student_contact_id && ids.has(b.student_contact_id)));
 
   const supabase = await supabaseServer();
@@ -138,11 +143,28 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <div className="cust-id">
             <h2>{cust.name}</h2>
             <p>
+              {role && <span className="tag teal">{role}</span>}
               {cust.chat_id ? <span className="tag teal">On Telegram</span> : <span className="tag">Not on the bot</span>}
               {cust.status !== "active" && <span className="tag amber">{cust.status}</span>}
               {tags.map((t) => <span className="tag" key={t}>{t}</span>)}
             </p>
           </div>
+          <div className="cust-acts">
+            {cust.phone && <a className="btn" href={`tel:${cust.phone.replace(/[^\d+]/g, "")}`}>Call</a>}
+            {cust.phone && <a className="btn" href={`https://wa.me/${waNumber(cust.phone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+            <a className="btn primary" href={`/dashboard/calendar?new=1&for=${cust.id}`}>Book a {v.session.toLowerCase()}</a>
+          </div>
+          {kids.length > 0 && (
+            <div className="cust-learn">
+              <h3>{others.length ? `${v.clients}${v.guardian ? ` under ${cust.name}` : ""}` : self ? "Learning for themselves" : v.clients}</h3>
+              <ul className="cust-kids">
+                {kids.map((k) => (
+                  <li key={k.id}><span className="av">{initials(k.name)}</span><span><b>{k.name}</b>
+                    <em>{[k === self ? "Themselves" : v.guardian ? v.client : "", k.level, k.school].filter(Boolean).join(" · ") || "No level set"}</em></span></li>
+                ))}
+              </ul>
+            </div>
+          )}
           <dl className="facts">
             <div><dt>Phone</dt><dd>{cust.phone || "Not on file"}</dd></div>
             <div><dt>Email</dt><dd>{cust.email || "Not on file"}</dd></div>
@@ -313,39 +335,22 @@ export default async function CustomerPage({ params, searchParams }: { params: P
               </div>
             </section>
 
-            {kids.length > 0 && (
-              <section className="panel">
-                <header><span>{v.clients}</span><span className="note">{kids.length}</span></header>
-                <div className="rows">
-                  {kids.map((k) => (
-                    <div className="row crow" key={k.id}>
-                      <span className="av">{initials(k.name)}</span>
-                      <div><b>{k.name}</b><p className="note">{[k.level, k.school].filter(Boolean).join(" · ") || "No level set"}</p></div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
             {(hub.role === "owner" || hub.role === "admin") && (
-              <section className="panel">
-                <header><span>Delete customer</span></header>
+              <details className="panel delbox" open={m?.startsWith("del_")}>
+                <summary>Delete customer</summary>
                 <div className="pbody">
                   <p className="note">Removes {cust.name}{kids.length > 0 ? ` and ${kids.map((k) => k.name).join(", ")}` : ""}, with their notes, messages, documents and consent record. This cannot be undone. Past bookings stay in reports, with the name on them.</p>
                   {upcomingCount > 0 ? (
                     <p className="note"><b>{upcomingCount} upcoming booking{upcomingCount === 1 ? "" : "s"}.</b> Cancel {upcomingCount === 1 ? "it" : "them"} before deleting.</p>
                   ) : (
-                    <details>
-                      <summary className="btn danger">Delete this customer</summary>
                       <form action={deleteCustomer} className="stack delform">
                         <input type="hidden" name="id" value={cust.id} />
                         <label className="note"><span>Type <b>{cust.name}</b> to confirm</span><input className="input" name="confirm" autoComplete="off" required /></label>
                         <div><button className="btn danger" type="submit">Delete permanently</button></div>
                       </form>
-                    </details>
                   )}
                 </div>
-              </section>
+              </details>
             )}
           </div>
         </div>
