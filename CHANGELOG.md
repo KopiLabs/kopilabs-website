@@ -2,6 +2,19 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: landing page with the 3D kopitiam (Jun Hong)
+
+- The top of the page has the headline on the left and a moving 3D kopitiam on the right (below the buttons on phones). The chat demo is still right under it.
+- The 23-second story: customers flood the boss with messages, the bot replies and books, the shelf fills up, a taken slot is refused and moved to a free one, then reminders go out.
+- A teal line along the front edges of the shop floor fills up in four parts, one for each step of the story.
+- A still picture shows first. It stays for visitors who prefer reduced motion, are saving data, or whose browser can't do 3D. The animation rests while off screen and has a pause button.
+- **New headline:** "Less consulting, more kopi." It is also in the footer, where the cup in the logo has its handle back. "Bookings that sort themselves out" moved to the line under it.
+- **How it works** now shows today's calendar: the week, the Kopi theme and the current menu. Free slots light up as the bot offers them, and the booking lands in the week.
+- **Visitors can try the sample dashboard** once the demo has played: open Today and Calendar, open a lesson, and move the new booking to another free time. Nothing is saved or sent. Other buttons say they are in the full dashboard. The new booking, Today and the move buttons pulse until they are used. The demo now plays once instead of looping, with a Replay demo button. A bar on top of the dashboard says visitors can play with it from the start, and turns teal with "Your turn!" when the demo ends.
+- **"Bookings don't stop when you close"** is now three cards, each with a problem and its fix. This replaces the Friday night timeline.
+- The dashboard calendar's Month view opens much faster (it was rebuilding the date format thousands of times).
+- Files are in `public/kopitiam/`, including a copy of three.js (MIT licence). Nothing new to install.
+
 ## 19 Dec 2026: dashboard themes (Jun Hong)
 
 - One theme for every page: the header on Today and Calendar, panel titles, charts and the menu. Lists stay white, and red and amber keep their meaning.

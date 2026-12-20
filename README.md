@@ -10,7 +10,8 @@ This repo is the **front end only**. The database, dashboard and booking page li
 public/                 the website itself (this folder is what gets hosted)
   index.html            page content, top to bottom
   styles.css            look and layout; colours are set once at the top
-  app.js                everything that moves: hero demo, Friday night, calculator, pricing switch
+  app.js                everything that moves: hero demo, calculator, pricing switch
+  kopitiam/             the 3D shop at the top: start.js plays it, scene.js is the scene and its story
   favicon.svg           browser-tab icon (Kopi bubble logo)
   assets/logo/          logo files: PNG (light and dark backgrounds), app icon, SVG master
   assets/og-image.png   picture shown when the link is shared in Telegram or WhatsApp
