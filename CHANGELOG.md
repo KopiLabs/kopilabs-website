@@ -2,6 +2,12 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: confirm pop-ups (Rif)
+
+- Fixed: Remove on Team and access did nothing, because the confirm box was hidden under the card.
+- Removing a member or document, cancelling a lesson or invite, deleting a FAQ question and disconnecting the bot now ask in a pop-up. Removing a document had no confirmation before.
+- No database change.
+
 ## 20 Dec 2026: customer picker and empty screens (Rif)
 
 - New booking: typing a saved customer's name fills in their student, phone and email.

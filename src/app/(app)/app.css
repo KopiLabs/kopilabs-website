@@ -409,7 +409,7 @@ fieldset.rolecards legend { padding: 0; margin-bottom: 6px; }
 .rolecard.on { border-color: var(--teal); background: var(--teal-bg); }
 .linkbox { display: flex; gap: 8px; }
 .invite-done { gap: 10px; }
-@media (max-width: 760px) { .person { grid-template-columns: 32px minmax(0, 1fr); } .rolepick, .confirm { grid-column: 2; } }
+@media (max-width: 760px) { .person { grid-template-columns: 32px minmax(0, 1fr); } .rolepick, .confirm, .person > .btn { grid-column: 2; justify-self: start; } }
 
 /* Closed days */
 .tool-add { display: inline-flex; gap: 8px; margin-left: auto; } /* the two dark buttons move to a new line together */
@@ -930,3 +930,10 @@ a.blk { text-decoration: none; }
 .cust-learn { grid-column: 1 / -1; margin-top: 12px; }
 .cust-learn h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink3); }
 .cust-learn .cust-kids { margin-top: 6px; }
+
+/* "Are you sure?" pop-up (Confirm.tsx) */
+.ask { width: min(380px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: inherit; box-shadow: 0 20px 60px rgba(42,26,18,.25); white-space: normal; text-align: left; }
+.ask::backdrop { background: rgba(42,26,18,.45); }
+.ask-in { display: grid; gap: 10px; padding: 20px; }
+.ask-in h3, .ask-in p { margin: 0; overflow-wrap: anywhere; }
+.ask-in form, .ask-in .btn { display: grid; justify-content: stretch; text-align: center; width: 100%; }

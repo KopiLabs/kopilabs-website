@@ -5,6 +5,7 @@ import { changeRole, removeMember, revokeInvite } from "../team-actions";
 import { Shell } from "../Shell";
 import { RoleCards } from "./roles";
 import { InviteForm } from "./ui";
+import Confirm from "../Confirm";
 
 export const dynamic = "force-dynamic";
 
@@ -66,14 +67,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                         </form>
                       ) : <span className={`tag${t.role === "owner" ? " teal" : ""}`}>{ROLE_NAMES[t.role]}</span>}
                       {editable && (
-                        <details className="confirm">
-                          <summary className="btn sm danger">Remove</summary>
-                          <div className="confirm-box">
-                            <p><b>Remove {t.email}?</b></p>
-                            <p className="note">They lose access straight away. Their notes and bookings stay. They can be invited again later.</p>
+                        <Confirm trigger="Remove" title={`Remove ${t.email}?`}>
+                          <p className="note">They lose access straight away. Their notes and bookings stay. They can be invited again later.</p>
                             <form action={removeMember}><input type="hidden" name="user" value={t.user_id} /><button className="btn sm danger" type="submit">Yes, remove access</button></form>
-                          </div>
-                        </details>
+                        </Confirm>
                       )}
                     </div>
                   );
@@ -90,7 +87,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                       <span className="av">{initials(i.email)}</span>
                       <div className="who"><b>{i.email}</b><p className="note">{ROLE_NAMES[i.role as keyof typeof ROLE_NAMES]} · link expires {when(i.expires_at, w.timezone)}</p></div>
                       {(isOwner || i.role !== "admin") && (
-                        <form action={revokeInvite}><input type="hidden" name="invite" value={i.id} /><button className="btn sm" type="submit">Cancel invite</button></form>
+                        <Confirm trigger="Cancel invite" triggerClass="btn sm" title={`Cancel the invite for ${i.email}?`}>
+                          <p className="note">The link stops working straight away.</p>
+                          <form action={revokeInvite}><input type="hidden" name="invite" value={i.id} /><button className="btn sm danger" type="submit">Yes, cancel invite</button></form>
+                        </Confirm>
                       )}
                     </div>
                   ))}

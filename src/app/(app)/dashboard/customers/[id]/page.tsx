@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { deleteCustomer } from "./delete";
 import { FilePick, FollowUpForm, Timeline, type TimelineItem } from "./ui";
 import { addFollowUp, addNote, deleteFile, saveContact, saveMarketing, setFollowUpDone, uploadFile } from "../../contact-actions";
+import Confirm from "../../Confirm";
 
 export const dynamic = "force-dynamic";
 
@@ -266,10 +267,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                         {urls.get(f.path) ? <a href={urls.get(f.path)} target="_blank" rel="noreferrer"><b>{f.name}</b></a> : <b>{f.name}</b>}
                         <p className="note">{size(f.size_bytes)} · {dateOnly(f.created_at)}</p>
                       </div>
-                      <form action={deleteFile}>
-                        <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="file" value={f.id} />
-                        <button className="btn sm danger" type="submit">Remove</button>
-                      </form>
+                      <Confirm trigger="Remove" title="Remove this document?">
+                        <p className="note">{f.name} is deleted for good. This cannot be undone.</p>
+                        <form action={deleteFile}>
+                          <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="file" value={f.id} />
+                          <button className="btn sm danger" type="submit">Yes, remove it</button>
+                        </form>
+                      </Confirm>
                     </div>
                   ))}
                   <FilePick action={uploadFile} id={cust.id} />
