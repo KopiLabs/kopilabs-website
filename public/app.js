@@ -1,5 +1,5 @@
 /* Kopi Labs landing page behaviour.
-   Sections, in order: sample data, hero demo, Friday night, calculator, pricing, nav menu, smooth scroll.
+   Sections, in order: sample data, hero demo, calculator, pricing, nav menu, smooth scroll.
    Anything that moves respects the visitor's "reduce motion" setting (the `reduce` flag below):
    those visitors see the finished state with no animation. */
 (() => {
@@ -9,69 +9,58 @@
 
   /* ---------- sample data per industry (all names made up) ----------
      One entry per tab in the hero demo (Tuition, Music, Dance: the January pilot types).
-     Each has the chat lines, the slot buttons, and the timetable rows shown in Kopi Hub.
+     Each has the chat lines, the slot buttons, and the week shown in Kopi Hub:
+     week is [day (0 = Monday), start hour, length in hours, title, colour]; free is where the slot buttons sit.
+     The colour is also the person teaching: 0, 1 or 2 in staff. who and by are the student and the parent who booked.
      Do not put real customer or business names here. */
   const DATA = {
     tuition: {
-      biz: 'Owlet Learning Centre', day: 'Sat, 19 Dec',
+      biz: 'Learning Centre', staff: ['Ms Tan', 'Mr Lee', 'Ms Devi'], role: 'Tutor', who: 'Ethan Lim', by: 'Mrs Lim',
       ask: 'Hi, got trial class for P5 Maths this week?',
       offer: 'Yes! Free P5 Maths trial slots:',
-      options: ['Thu 4pm', 'Sat 10am', 'Sat 2pm'], pick: 1,
+      options: ['Fri 6pm', 'Sat 10am', 'Sat 2pm'], pick: 1,
       booked: 'Booked: <b>P5 Maths trial, Sat 10am</b> with Ms Tan. I\'ll remind you the day before.',
       remindDay: 'Friday', remind: 'Reminder: P5 Maths trial tomorrow at 10am. Still coming?',
       toast: 'Reminder sent for the Sat 10am trial',
-      rows: [
-        ['9:00am', 'Sec 3 Chemistry', 'Mr Lim · 6 students', 'booked'],
-        ['10:00am', 'P5 Maths trial', 'Ms Tan · new parent', 'target'],
-        ['11:30am', 'P6 Science', 'Ms Tan · 4 students', 'booked'],
-        ['2:00pm', 'Open', 'Ms Tan', 'open']
-      ]
+      title: 'P5 Maths', free: [[4, 18], [5, 10], [5, 14]],
+      week: [[0, 16, 1.5, 'P6 Maths', 0], [1, 15, 1.5, 'Science', 1], [1, 17, 1.5, 'P4 Maths', 0], [2, 16, 1.5, 'Chem', 1], [3, 17.5, 1.5, 'Science', 2], [4, 14, 1.5, 'P4 Maths', 0], [4, 16, 1.5, 'English', 2], [5, 11.5, 1.5, 'P6 Maths', 0], [5, 16, 1.5, 'A Maths', 1], [6, 11, 1.5, 'Science', 2], [6, 14, 2, 'Chem', 1]]
     },
     music: {
-      biz: 'Mellow Keys Music', day: 'Sat, 19 Dec',
+      biz: 'Mellow Keys Music', staff: ['Mr Wong', 'Ms Koh', 'Mr Aziz'], role: 'Teacher', who: 'Ryan Goh', by: 'Mr Goh', solo: true,
       ask: 'Hi, any piano trial lesson for my son this week?',
       offer: 'Yes! Free piano trial slots with Mr Wong:',
-      options: ['Wed 5pm', 'Sat 11am', 'Sun 3pm'], pick: 1,
+      options: ['Fri 6pm', 'Sat 11am', 'Sun 3pm'], pick: 1,
       booked: 'Booked: <b>Piano trial, Sat 11am</b> with Mr Wong. I\'ll remind you the day before.',
       remindDay: 'Friday', remind: 'Reminder: piano trial tomorrow at 11am. Still coming?',
       toast: 'Reminder sent for the Sat 11am trial',
-      rows: [
-        ['10:00am', 'Grade 3 piano', 'Mr Wong · regular', 'booked'],
-        ['11:00am', 'Piano trial', 'Mr Wong · new student', 'target'],
-        ['1:00pm', 'Grade 5 violin', 'Ms Lee · regular', 'booked'],
-        ['3:00pm', 'Open', 'Mr Wong', 'open']
-      ]
+      title: 'Piano', free: [[4, 18], [5, 11], [6, 15]],
+      week: [[0, 17, 1, 'Violin', 1], [1, 16, 1, 'Piano', 0], [1, 18, 1, 'Violin', 1], [2, 15, 1, 'Piano', 0], [3, 16, 1.5, 'Guitar', 2], [4, 15, 1, 'Violin', 1], [4, 17, 1, 'Piano', 0], [5, 13, 1.5, 'Violin', 1], [5, 16, 1.5, 'Guitar', 2], [6, 11, 1, 'Piano', 0], [6, 13, 1, 'Violin', 1]]
     },
     dance: {
-      biz: 'Stepwise Dance Studio', day: 'Sat, 19 Dec',
+      biz: 'Stepwise Dance Studio', staff: ['Coach Aisha', 'Ms Chen', 'Coach Dan'], role: 'Teacher', who: 'Chloe Ng', by: 'Mdm Ng',
       ask: 'Hi, got trial for the kids hip hop class?',
       offer: 'Yes! Kids Hip Hop (7 to 10 yrs) trial slots:',
       options: ['Fri 6pm', 'Sat 10am', 'Sat 2pm'], pick: 2,
       booked: 'Booked: <b>Kids Hip Hop trial, Sat 2pm</b> with Coach Aisha. I\'ll remind you the day before.',
       remindDay: 'Friday', remind: 'Reminder: Kids Hip Hop trial tomorrow at 2pm. Still coming?',
       toast: 'Reminder sent for the Sat 2pm trial',
-      rows: [
-        ['10:00am', 'Ballet, ages 5 to 7', 'Coach Mei · 8 students', 'booked'],
-        ['12:00pm', 'Contemporary', 'Coach Aisha · 10 students', 'booked'],
-        ['2:00pm', 'Kids Hip Hop trial', 'Coach Aisha · new parent', 'target'],
-        ['4:00pm', 'Open', 'Coach Aisha', 'open']
-      ]
+      title: 'Hip Hop', free: [[4, 18], [5, 10], [5, 14]],
+      week: [[0, 17, 1.5, 'Ballet', 1], [1, 16, 1.5, 'Jazz', 2], [2, 17, 1.5, 'Hip Hop', 0], [3, 16, 1.5, 'Ballet', 1], [4, 13, 1.5, 'Ballet', 1], [4, 15, 1.5, 'K-pop', 2], [5, 11.5, 1.5, 'Jazz', 2], [5, 16, 1.5, 'Hip Hop', 0], [6, 10.5, 1.5, 'Ballet', 1], [6, 14, 1.5, 'K-pop', 2]]
     }
   };
 
   /* ---------- hero demo ----------
-     Plays the four steps on a loop: customer asks, bot offers free slots, booked and locked,
-     reminder goes out. It pauses while the demo is off screen. Clicking a tab restarts it
-     with that industry's data. */
-  const chat = $('#chat'), slots = $('#slots'), toast = $('#toast');
+     Plays the four steps once: customer asks, bot offers free slots, booked and locked,
+     reminder goes out. Then the dashboard is the visitor's to click (see "try it" below).
+     It waits until the demo is on screen. Clicking a tab restarts it with that industry's data. */
+  const chat = $('#chat'), week = $('#hub-week'), count = $('#hub-count'), toast = $('#toast');
   const field = $('#tg-field'), sub = $('#biz-sub'), stepNow = $('#step-now');
   const steps = $$('#steps li');
   const segBtns = $$('.seg button');
   let current = 'tuition';
   let runId = 0;
-  // The demo pauses when it is scrolled off screen or the browser tab is hidden,
-  // and carries on when both are true again.
-  let inView = true;
+  // The demo plays once, so it waits until the chat and dashboard are on screen and the browser tab is open.
+  let inView = !('IntersectionObserver' in window);
   const isVisible = () => inView && !document.hidden;
 
   const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -114,29 +103,34 @@
     sub.classList.remove('is-typing');
   }
 
-  function tagFor(state) {
-    if (state === 'booked') return '<span class="tag booked">Booked</span>';
-    if (state === 'new') return '<span class="tag new">New booking</span>';
-    if (state === 'held') return '<span class="tag held">Holding</span>';
-    return '<span class="tag open">Free</span>';
+  // The calendar: Monday to Sunday, 10am to 7pm, drawn like the real one in Kopi Hub.
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FROM = 10, HOURS = 9, MON = 14;
+  // The customer writes on Thursday night; the reminder, and what visitors click around in, is Friday morning.
+  const THU = 3, FRI = 4;
+  const clock = (h) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
+  const full = (h) => `${Math.floor(h) % 12 || 12}:${h % 1 ? '30' : '00'}${h < 12 ? 'am' : 'pm'}`;
+  const block = (start, len, title, sub, cls, key) => {
+    const tag = key === undefined ? 'div' : 'button';   // lessons can be clicked; "Free" and "Holding" can't
+    return `<${tag} class="ev ${cls}"${key === undefined ? '' : ` type="button" data-open="${key}"`} style="top:${(start - FROM) / HOURS * 100}%;height:calc(${len / HOURS * 100}% - 2px)"><b>${esc(title)}</b><span>${sub}</span></${tag}>`;
+  };
+  function renderWeek(d) {
+    const wk = (i) => (i < 4 ? ' wkday' : '');
+    week.innerHTML = '<div class="hd"></div>' + DAYS.map((n, i) => `<div class="hd${wk(i)}">${n}<b>${MON + i}</b></div>`).join('') +
+      `<div class="hr">${Array.from({ length: HOURS }, (_, i) => `<span>${clock(FROM + i)}</span>`).join('')}</div>` +
+      DAYS.map((_, i) => `<div class="day${wk(i)}">${d.week.map(([day, s, len, t, c], k) => (day === i ? block(s, len, t, full(s), 't' + c, k) : '')).join('')}</div>`).join('');
   }
-  function renderSlots(d, final) {
-    slots.innerHTML = d.rows.map(([t, title, sub, st], i) => {
-      const s = st === 'target' ? (final ? 'new' : 'open') : st;
-      const shown = st === 'target' && !final ? 'Open' : title;
-      const shownSub = st === 'target' && !final ? sub.split(' · ')[0] : sub;
-      return `<li class="slot${s === 'open' ? ' is-open' : ''}" data-i="${i}"><time>${t}</time><span class="sw"><b>${esc(shown)}</b><span>${esc(shownSub)}</span></span>${tagFor(s)}</li>`;
-    }).join('');
+  function setToday(n) {
+    ['.hd:not(:first-child)', '.day'].forEach((s) => $$(s, week).forEach((e, i) => e.classList.toggle('today', i === n)));
   }
-  function setTarget(d, state) {
-    const i = d.rows.findIndex((r) => r[3] === 'target');
-    const li = slots.children[i];
-    if (!li) return;
-    const [, title, sub] = d.rows[i];
-    li.classList.remove('is-open');
-    li.querySelector('.sw').innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
-    li.querySelector('.tag').outerHTML = tagFor(state);
-    if (state === 'new') li.classList.add('flash');
+  // the slots the bot offers, then the one that is tapped: 'free', 'held' or 'new'
+  let spot = 1;   // which of the free slots the new booking is in
+  function showSlots(d, state) {
+    $$('.free, .held, .new', week).forEach((e) => e.remove());
+    const days = $$('.day', week);
+    d.free.forEach(([day, s], i) => {
+      if (state !== 'free' && i !== spot) return;
+      days[day].insertAdjacentHTML('beforeend', state === 'new' ? block(s, 1, d.title, full(s), 't0 new', 'new') : block(s, 1, state === 'held' ? 'Holding' : 'Free', full(s), state));
+    });
   }
   // How it works stepper: steps before n are done (filled), step n is current, the rest wait.
   // n = -1 clears it; n = 4 marks all four done.
@@ -150,26 +144,120 @@
     // phones hide the step descriptions, so show the current one in a line under the stepper
     stepNow.textContent = n >= 0 && n < steps.length ? steps[n].querySelector('.d').textContent : '';
   }
-  function showToast(text) {
-    toast.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>${esc(text)}`;
+  const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
+  let toastTimer;
+  function showToast(text, icon = TICK) {
+    toast.innerHTML = icon + esc(text);
     toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3600);
   }
 
-  // Dashboard numbers: appointments, trials booked, new enquiries, waiting for staff.
-  function stat(id, val) {
-    const el = $('#st-' + id);
-    if (el.textContent === String(val)) return;
-    el.textContent = val;
-    el.classList.add('bump');
-    setTimeout(() => el.classList.remove('bump'), 1200);
+  // the line in the calendar's header: how many lessons this week, and the busiest day (Saturday wins a tie)
+  function setCount(d, booked) {
+    const all = lessons(d, booked), on = (i) => all.filter((l) => l.day === i).length;
+    const top = [5, 6, 4, 3, 2, 1, 0].reduce((a, i) => (on(i) > on(a) ? i : a));
+    count.classList.toggle('bump', booked);
+    count.textContent = all.length;
+    $('#hub-busy').textContent = `${DAYS[top]}, ${MON + top} Dec (${on(top)})`;
   }
-  function setStats(d, asked, booked) {
-    const base = d.rows.filter((r) => r[3] === 'booked').length;
-    stat('appts', base + (booked ? 1 : 0));
-    stat('trials', booked ? 1 : 0);
-    stat('enq', asked ? 1 : 0);
-    stat('wait', 0);
+
+  /* ---------- try it: the sample dashboard ----------
+     What works: Today, Calendar, opening a lesson, and moving the new booking to another free slot.
+     Clicking while the demo is still playing skips to its end first. Nothing is saved or sent. */
+  const hub = $('#hub'), panel = $('#hub-panel'), tryLine = $('#hub-try');
+  let yours = false;       // true once the demo has finished and the visitor is in charge
+  // the bar on top of the dashboard: from the start it says you can try it, then "Your turn!" once the demo is over
+  const REPLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg>Replay<i>&nbsp;demo</i>';
+  const say = (title, text) => { tryLine.innerHTML = `<p><b>${title}</b> <span>${text}</span></p><button type="button" ${yours ? 'data-replay' : 'data-try'}>${yours ? REPLAY : 'Try it now'}</button>`; };
+  const yourTurn = (v) => say('Your turn!', v === 'today' ? 'Tap any lesson to open it.' : 'Tap the new booking, or open Today.');
+  let opener = null;       // the lesson whose details are open, to give the focus back
+  const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  function lessons(d, booked = true) {
+    const list = d.week.map(([day, s, len, title, c], key) => ({ key, day, s, len, title, c, who: d.solo ? '1 student' : `${4 + (key * 3) % 5} students` }));
+    if (booked) list.push({ key: 'new', day: d.free[spot][0], s: d.free[spot][1], len: 1, title: d.title, c: 0, who: d.who });
+    return list.sort((a, b) => a.day - b.day || a.s - b.s);
   }
+  function renderToday(d) {
+    const all = lessons(d), today = all.filter((l) => l.day === FRI), next = all.filter((l) => l.day === FRI + 1);
+    const row = (l, time, title, text, tag = '') => `<button type="button" class="hub-row" data-open="${l.key}"><time>${time}</time><span><b>${esc(title)}</b><small>${text}</small></span>${tag}</button>`;
+    const trial = '<i class="tag">Trial</i>';
+    const fullness = [['Fri', 70], ['Sat', 85], ['Sun', 60], ['Mon', 45], ['Tue', 55]];
+    $('#hub-today').innerHTML = `
+      <div class="hub-band"><div><b>Good morning</b><p>Fri, ${MON + FRI} Dec · ${today.length} lessons today · nothing needs you</p></div></div>
+      <div class="hub-kpis">${[['Lessons', all.length, 'booked this week'], ['Turned up', '96%', '1 no-show'], ['New customers', 5, 'joined this week'], ['Value attended', '$1,240', 'at your list prices']].map(([a, b, c]) => `<div><small>${a}</small><strong>${b}</strong><span>${c}</span></div>`).join('')}</div>
+      <div class="hub-cols">
+        <div><section><h3>Today's lessons</h3>${today.map((l) => row(l, full(l.s), l.title, `<i class="pt t${l.c}"></i>${esc(d.staff[l.c])} · ${esc(l.who)}`, l.key === 'new' ? trial : '')).join('')}<p>Tomorrow: ${next.length} lessons, first at ${full(next[0].s)}</p></section>
+        <section><h3>To do</h3><p>All caught up.</p></section></div>
+        <div><section><h3>New enquiries<small>last 24 hours</small></h3>${row({ key: 'new' }, '10:41pm', d.by, `${esc(d.title)}, ${esc(d.options[spot])}`, trial)}</section>
+        <section><h3>How full you are</h3><ul>${fullness.map(([n, p]) => `<li>${n}<span><i style="width:${p}%"></i></span><b>${p}%</b></li>`).join('')}</ul></section></div>
+      </div>`;
+  }
+  function showView(v) {
+    $('#hub-calendar').hidden = v !== 'calendar';
+    $('#hub-today').hidden = v !== 'today';
+    if (yours) yourTurn(v);
+    $$('.hub-side [data-go], .hub-tabs [data-go]').forEach((b) => {
+      const on = b.dataset.go === v;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  }
+  function closePanel() {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    const back = opener && $$(`[data-open="${opener}"]`, hub).find((e) => e.offsetParent);
+    back?.focus({ preventScroll: true });
+    opener = null;
+  }
+  function openPanel(d, key) {
+    const l = lessons(d).find((x) => String(x.key) === key), isNew = key === 'new';
+    const past = l.day < FRI;
+    panel.innerHTML = `
+      <button type="button" class="hub-close" data-close>Close</button>
+      <h3>${esc(l.title)}${isNew ? ' <i class="tag">Trial</i>' : ''}</h3>
+      <p>${LONG[l.day]}, ${MON + l.day} December<br>${full(l.s)} to ${full(l.s + l.len)}</p>
+      <p>${d.role}: <b>${esc(d.staff[l.c])}</b></p>
+      <div class="hub-who"><b>${esc(l.who)}</b>${isNew ? `<span>Booked by ${esc(d.by)}</span>` : ''}${past ? '<i class="tag ok">Attended</i>' : ''}</div>
+      ${isNew ? `<p>Move to another free time:</p><div class="hub-move">${d.options.map((o, i) => (i === spot ? '' : `<button type="button" data-move="${i}">${esc(o)}</button>`)).join('')}</div>` : ''}`;
+    panel.hidden = false;
+    opener = key;
+    $('[data-close]', panel).focus({ preventScroll: true });
+  }
+  // the demo is over: the dashboard is theirs
+  function handOver() {
+    yours = true;
+    hub.classList.add('yours');
+    yourTurn('calendar');
+  }
+  hub.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go], [data-open], [data-move], [data-close], [data-replay], [data-try]');
+    if (!b) return;
+    if ('replay' in b.dataset) {
+      const top = stage.getBoundingClientRect().top - 90;   // phones: the chat is above the dashboard, so go back up to it
+      if (top < -120) window.__lenis ? window.__lenis.scrollTo(stage, { offset: -90 }) : window.scrollBy({ top, behavior: reduce ? 'auto' : 'smooth' });
+      inView = true;
+      return start(current);
+    }
+    const d = DATA[current], { go, open, move } = b.dataset;
+    if (!yours) { runId++; finalState(d); toast.classList.remove('show'); }
+    // each pulsing hint stops once it has been used (styles.css: did-today, did-open, did-move)
+    if (go === 'today') hub.classList.add('did-today');
+    if (open === 'new') hub.classList.add('did-open');
+    if (move) hub.classList.add('did-move');
+    if (go === 'more') return showToast(`${b.closest('.hub-side') ? b.textContent.trim() + ' is' : "That's"} in the full dashboard. Book a demo to see it.`, '');
+    if (go) { closePanel(); if (go === 'today') renderToday(d); showView(go); return; }
+    if (open) return openPanel(d, open);
+    if (move) {
+      spot = +move;
+      showSlots(d, 'new'); setCount(d, true); renderToday(d);
+      closePanel();
+      return showToast(`Moved to ${d.options[spot]}`);
+    }
+    closePanel();
+  });
+  hub.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
 
   function reset(d) {
     chat.innerHTML = '';
@@ -179,38 +267,47 @@
     sub.textContent = 'bot';
     sub.classList.remove('is-typing');
     $('#biz-name').textContent = d.biz;
-    $('#hub-day').textContent = d.day;
-    renderSlots(d, false);
-    setStats(d, false, false);
+    $('#hub-biz').textContent = d.biz;
+    $('#hub-mark').textContent = d.biz.split(' ').slice(0, 2).map((w) => w[0]).join('');
+    yours = false;
+    hub.classList.remove('yours', 'did-today', 'did-open', 'did-move');
+    say('You can play with this.', 'Watch first, or jump in.');
+    opener = null;
+    closePanel();
+    showView('calendar');
+    spot = d.pick;
+    renderWeek(d);
+    setToday(THU);
+    setCount(d, false);
     add('Today', 'daymark');
   }
 
   // The four steps. Each has `run` (animated) and `snap` (jump straight to its end state),
-  // so a visitor can click any step to replay from there while the loop carries on.
+  // so a visitor can click any step to replay from there.
   const REMIND_BTNS = ["I'll be there", 'Change my slot'];
   const S = {};
   const STEPS = [
     { // 1. customer asks (late at night: the bot answers any hour)
-      run: async (d, id) => { await typeInput(d.ask, id); S.q = msg(esc(d.ask), 'out', '10:41 PM'); setStats(d, true, false); await wait(700, id); },
-      snap: (d) => { S.q = msg(esc(d.ask), 'out', '10:41 PM'); setStats(d, true, false); }
+      run: async (d, id) => { await typeInput(d.ask, id); S.q = msg(esc(d.ask), 'out', '10:41 PM'); await wait(700, id); },
+      snap: (d) => { S.q = msg(esc(d.ask), 'out', '10:41 PM'); }
     },
     { // 2. bot offers only the free slots, as buttons
-      run: async (d, id) => { await botTyping(900, id); S.q.classList.remove('sent'); msg(esc(d.offer), 'in', '10:41 PM'); S.kb = keyboard(d.options); await wait(1800, id); },
-      snap: (d) => { S.q.classList.remove('sent'); msg(esc(d.offer), 'in', '10:41 PM'); S.kb = keyboard(d.options); }
+      run: async (d, id) => { await botTyping(900, id); S.q.classList.remove('sent'); msg(esc(d.offer), 'in', '10:41 PM'); S.kb = keyboard(d.options); showSlots(d, 'free'); await wait(1800, id); },
+      snap: (d) => { S.q.classList.remove('sent'); msg(esc(d.offer), 'in', '10:41 PM'); S.kb = keyboard(d.options); showSlots(d, 'free'); }
     },
     { // 3. customer taps a slot: held, then booked into Kopi Hub
       run: async (d, id) => {
-        S.kb.children[d.pick].classList.add('hit'); setTarget(d, 'held'); await wait(700, id);
-        msg(d.booked, 'in', '10:42 PM'); setTarget(d, 'new'); setStats(d, true, true); await wait(2500, id);
+        S.kb.children[d.pick].classList.add('hit'); showSlots(d, 'held'); await wait(700, id);
+        msg(d.booked, 'in', '10:42 PM'); showSlots(d, 'new'); setCount(d, true); await wait(2500, id);
       },
-      snap: (d) => { S.kb.children[d.pick].classList.add('hit'); msg(d.booked, 'in', '10:42 PM'); setTarget(d, 'new'); setStats(d, true, true); }
+      snap: (d) => { S.kb.children[d.pick].classList.add('hit'); msg(d.booked, 'in', '10:42 PM'); showSlots(d, 'new'); setCount(d, true); }
     },
     { // 4. reminder the day before, with one-tap replies
       run: async (d, id) => {
-        add(esc(d.remindDay), 'daymark'); await wait(500, id);
+        add(esc(d.remindDay), 'daymark'); setToday(FRI); await wait(500, id);
         msg(esc(d.remind), 'in', '10:00 AM'); keyboard(REMIND_BTNS, true); showToast(d.toast); await wait(1800, id);
       },
-      snap: (d) => { add(esc(d.remindDay), 'daymark'); msg(esc(d.remind), 'in', '10:00 AM'); keyboard(REMIND_BTNS, true); showToast(d.toast); }
+      snap: (d) => { add(esc(d.remindDay), 'daymark'); setToday(FRI); msg(esc(d.remind), 'in', '10:00 AM'); keyboard(REMIND_BTNS, true); showToast(d.toast); }
     }
   ];
 
@@ -219,22 +316,20 @@
     reset(d);
     for (let k = 0; k <= upTo; k++) STEPS[k].snap(d);
     stepTo(upTo === 3 ? 4 : upTo);
+    if (upTo === 3) handOver();
   }
 
   async function play(id, from = 0) {
     const d = DATA[current];
     try {
-      for (;;) {
-        await waitVisible(id);
-        reset(d);
-        stepTo(-1);
-        for (let k = 0; k < from; k++) STEPS[k].snap(d);   // jump to the chosen step
-        if (!from) await wait(600, id);
-        for (let k = from; k < STEPS.length; k++) { stepTo(k); await STEPS[k].run(d, id); }
-        stepTo(4);
-        await wait(3600, id);
-        from = 0;                                          // after a replay, loop from the start as normal
-      }
+      reset(d);
+      await waitVisible(id);
+      stepTo(-1);
+      for (let k = 0; k < from; k++) STEPS[k].snap(d);   // jump to the chosen step
+      if (!from) await wait(600, id);
+      for (let k = from; k < STEPS.length; k++) { stepTo(k); await STEPS[k].run(d, id); }
+      stepTo(4);
+      handOver();
     } catch (e) { /* a newer run took over */ }
   }
 
@@ -251,50 +346,19 @@
   function start(ind) {
     current = ind;
     runId++;
-    inView = true;
     segBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ind === ind)));
     if (reduce) { finalState(DATA[ind]); return; }
     play(runId);
   }
 
-  segBtns.forEach((b) => b.addEventListener('click', () => start(b.dataset.ind)));
+  segBtns.forEach((b) => b.addEventListener('click', () => { inView = true; start(b.dataset.ind); }));
 
-  const stage = $('.stage');
+  const stage = $('.stage-body');
   if ('IntersectionObserver' in window && stage) {
-    new IntersectionObserver(([e]) => { inView = e.isIntersecting; }, { threshold: 0.15 }).observe(stage);
+    new IntersectionObserver(([e]) => { inView = e.isIntersecting; }, { threshold: 0.35 }).observe(stage);
   }
 
   start('tuition');
-
-  /* ---------- Friday night ----------
-     Lights up the three moments left to right as the line fills. Plays once when scrolled into view;
-     "Play the night again" replays it. Reduced motion: everything shown at once. */
-  const night = $('#night');
-  if (night) {
-    const mos = $$('.mo', night), fill = $('#night-fill');
-    let nightRun = 0;
-    const playNight = async () => {
-      const id = ++nightRun;
-      const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-      if (reduce) { mos.forEach((m) => m.classList.add('lit', 'won')); fill.style.width = '100%'; return; }
-      mos.forEach((m) => m.classList.remove('lit', 'won')); fill.style.width = '0%';
-      await nap(300);
-      for (let k = 0; k < mos.length; k++) {
-        if (id !== nightRun) return;
-        fill.style.width = (k / (mos.length - 1)) * 100 + '%';
-        mos[k].classList.add('lit');
-        await nap(900);
-        mos[k].classList.add('won');      // "With Kopi Hub" line and the visual's end state
-        await nap(1300);
-      }
-    };
-    $('#night-replay').addEventListener('click', playNight);
-    if (reduce || !('IntersectionObserver' in window)) playNight();
-    else {
-      const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { playNight(); io.disconnect(); } }, { threshold: 0.35 });
-      io.observe(night);
-    }
-  }
 
   /* ---------- calculator ----------
      Hours saved a month = chats a day x minutes per chat x 30 days / 60 x share the bot handles.
