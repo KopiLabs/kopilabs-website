@@ -66,7 +66,13 @@ function offsetMs(date: Date, tz: string) {
   const g = (t: string) => Number(parts.find((p) => p.type === t)!.value);
   return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - date.getTime();
 }
-export const ymdIn = (tz: string, d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d); // 2026-12-16
+// Making a formatter is slow and the month view asks for thousands of dates, so keep one per timezone.
+const ymdFormats = new Map<string, Intl.DateTimeFormat>();
+export const ymdIn = (tz: string, d: Date) => { // 2026-12-16
+  let f = ymdFormats.get(tz);
+  if (!f) ymdFormats.set(tz, (f = new Intl.DateTimeFormat("en-CA", { timeZone: tz })));
+  return f.format(d);
+};
 export const midnight = (ymd: string, tz: string) => {
   const guess = new Date(`${ymd}T00:00:00Z`);
   return new Date(guess.getTime() - offsetMs(guess, tz));
