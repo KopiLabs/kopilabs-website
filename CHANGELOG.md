@@ -2,6 +2,12 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: tighter database permissions (Rif)
+
+- Signed-in users and visitors keep only the table rights the dashboard uses. Staff can no longer edit or delete chat messages.
+- New tables and functions are no longer granted to `anon` or `authenticated` automatically; grant them in the migration.
+- Migration `20261220100000_tighten_grants` and test `tighten_grants`. Needs `db push` after merge.
+
 ## 20 Dec 2026: confirm pop-ups (Rif)
 
 - Fixed: Remove on Team and access did nothing, because the confirm box was hidden under the card.
