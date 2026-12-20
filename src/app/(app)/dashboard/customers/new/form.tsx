@@ -34,7 +34,7 @@ export function AddForm({ guardian, client, clients, team, boxes, back }: Props)
       </Section>
 
       {guardian && (
-        <Section title={clients} hint="Who attends. Add one row for each.">
+        <Section title={clients} hint={guardian ? "Who attends. Add one row for each. For an adult learning for themselves, add their own name." : "Who attends. Add one row for each."}>
           {kids.map((k) => (
             <div className="kidrow wide" key={k}>
               <label className="field">{client} name<input className="input" name="child_name" maxLength={80} autoComplete="off" /></label>

@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: customer page and side menu (Rif)
+
+- Customer page: Call, WhatsApp and book buttons; students listed in the top card, with parent or adult student labelled; older history folded behind "Show more"; delete folded away.
+- New booking from a customer page fills in their details.
+- Side menu stays in place when a long page scrolls.
+- No database change.
+
 ## 20 Dec 2026: front desk can book (Rif)
 
 - Front desk can now book, move and cancel lessons. Before, the database let only the owner, admin and the lesson's own staff member.

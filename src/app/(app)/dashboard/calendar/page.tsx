@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { addDays, bookingsBetween, closedClashes, closedDaysOf, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
@@ -22,7 +22,7 @@ const addMonths = (ymd: string, n: number) => {
 };
 const validYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; s?: string; pv?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; s?: string; pv?: string; for?: string }> }) {
   const q = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return null;
@@ -340,12 +340,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const chosenService = services.find((x) => x.id === q.s);
   const newProvider = allProviders.find((p) => p.id === (tutor ? own : q.pv));
   const newSlots = wantNew && chosenService && newProvider ? await freeTimes(chosenService.id, newProvider.id) : [];
-  const here = href({ new: true }) + (chosenService ? `&s=${chosenService.id}` : "") + (newProvider && !tutor ? `&pv=${newProvider.id}` : "");
+  // opened from a customer's page: fill in who it is for (row level security limits who can be looked up)
+  const people = wantNew && q.for ? (await contactsAndBookings(w)).contacts : [];
+  const forWho = people.find((c) => c.id === q.for), forKids = people.filter((c) => c.parent_id === forWho?.id && c.kind === "student");
+  const here = href({ new: true }) + (forWho ? `&for=${forWho.id}` : "") + (chosenService ? `&s=${chosenService.id}` : "") + (newProvider && !tutor ? `&pv=${newProvider.id}` : "");
   const newCard = wantNew && (
     <aside className="drawer" role="dialog" aria-label={`New ${v.session.toLowerCase()}`}>
       <div className="dh"><h2>New booking</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
       <form method="get" action="/dashboard/calendar" className="dc">
-        <input type="hidden" name="new" value="1" /><input type="hidden" name="v" value={view} /><input type="hidden" name="d" value={ymd} />{!tutor && picked.length > 0 && <input type="hidden" name="p" value={picked.join(",")} />}
+        <input type="hidden" name="new" value="1" />{forWho && <input type="hidden" name="for" value={forWho.id} />}<input type="hidden" name="v" value={view} /><input type="hidden" name="d" value={ymd} />{!tutor && picked.length > 0 && <input type="hidden" name="p" value={picked.join(",")} />}
         <label className="fl">What for?
           <select className="input" name="s" required defaultValue={chosenService?.id ?? ""}>
             <option value="" disabled>Pick one…</option>
@@ -373,11 +376,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </label>
           {!newSlots.length && <p className="note">Check that {newProvider.name} does {chosenService.name} and has working hours{tutor ? "" : <>, in <a href="/dashboard/settings?s=team">Settings</a></>}.</p>}
           <label className="fl">{v.guardian ? `${v.guardian}'s name` : `${v.client}'s name`}
-            <input className="input" name="name" maxLength={80} required />
+            <input className="input" name="name" maxLength={80} required defaultValue={forWho?.name} />
           </label>
-          {v.guardian && <label className="fl">{v.client}&apos;s name <span className="note">(leave blank if it&apos;s the same person)</span><input className="input" name="student" maxLength={80} /></label>}
-          <label className="fl">Phone <span className="note">(so we can find them again)</span><input className="input" name="phone" inputMode="tel" maxLength={20} pattern="(\D*\d){8,15}\D*" title="A phone number with 8 to 15 digits" /></label>
-          <label className="fl">Email <span className="note">(optional)</span><input className="input" name="email" type="email" maxLength={120} pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email like name@example.com" /></label>
+          {v.guardian && <label className="fl">{v.client}&apos;s name <span className="note">(leave blank if it&apos;s the same person)</span><input className="input" name="student" maxLength={80} defaultValue={forKids.length === 1 ? forKids[0].name : undefined} /></label>}
+          <label className="fl">Phone <span className="note">(so we can find them again)</span><input className="input" name="phone" inputMode="tel" defaultValue={forWho?.phone ?? undefined} maxLength={20} pattern="(\D*\d){8,15}\D*" title="A phone number with 8 to 15 digits" /></label>
+          <label className="fl">Email <span className="note">(optional)</span><input className="input" name="email" type="email" defaultValue={forWho?.email ?? undefined} maxLength={120} pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email like name@example.com" /></label>
           <p className="note">If this {v.client.toLowerCase()} is already on the bot, they get a message. If not, your team is told and nobody can message them.</p>
           <button className="btn primary" type="submit" disabled={!newSlots.length}>Book it</button>
         </form>

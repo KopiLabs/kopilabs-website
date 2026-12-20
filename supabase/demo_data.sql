@@ -21,9 +21,9 @@ declare
   p uuid; s uuid; i int; d date; prov record; h int; n int; svc record; st text; kname text;
 begin
   for i in 1..48 loop
-    insert into contacts(workspace_id, kind, name, phone, tags, channel, source, created_at)
+    insert into contacts(workspace_id, kind, name, phone, phone_key, tags, channel, source, created_at)
     values (w, 'parent', (array['Mrs ','Mr ','Mdm '])[1 + i % 3] || sur[1 + (i * 7) % 16] || case when i > 16 then ' ' || chr(64 + i % 26 + 1) else '' end,
-            '8000 ' || lpad((1000 + i)::text, 4, '0'), array['demo'], 'crm',
+            '8000 ' || lpad((1000 + i)::text, 4, '0'), public.phone_key('8000 ' || lpad((1000 + i)::text, 4, '0')), array['demo'], 'crm',
             (array['walk_in','phone','referral','web'])[1 + i % 4], now() - make_interval(days => (random() * 200)::int))
     returning id into p;
     kname := kid[1 + (i * 5) % 16];

@@ -127,7 +127,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                   <div className="crowline" key={c.id}>
                     <a className="cname" href={`/dashboard/customers/${c.id}`}>
                       <span className="av">{initials(c.name)}</span>
-                      <span><b>{c.name}</b><em>{names.length ? `${v.clients}: ${names.join(", ")}` : `${count} ${(count === 1 ? v.session : v.sessions).toLowerCase()}`}</em></span>
+                      <span><b>{c.name}</b><em>{names.length ? `${v.guardian ? `${v.guardian} of` : `${v.clients}:`} ${names.join(", ")}` : `${v.guardian && own.length ? `Adult ${v.client.toLowerCase()} · ` : ""}${count} ${(count === 1 ? v.session : v.sessions).toLowerCase()}`}</em></span>
                     </a>
                     <span className="cphone">
                       {c.phone ? (
