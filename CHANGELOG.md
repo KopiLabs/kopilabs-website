@@ -2,6 +2,12 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 21 Dec 2026: invoices (Rif)
+
+- Owner and admin can create an invoice from a customer page (or Invoices > New invoice), print or save it as a PDF, and mark it paid, unpaid or void. Numbered INV-0001, INV-0002 per business. No GST.
+- "How customers pay" and a closing line are set on the Invoices page and printed on every invoice.
+- New tables `invoices` and `invoice_items`, written only through `create_invoice` and `set_invoice_status`. Front desk and tutors cannot see them. Migration `20261221130000_invoices` and test `invoices`. Needs `db push` after merge.
+
 ## 20 Dec 2026: professional wording (Rif)
 
 - Setup steps, custom fields ("boxes" are now "fields"), Today page prompts and bot status read more professionally. Wording only.

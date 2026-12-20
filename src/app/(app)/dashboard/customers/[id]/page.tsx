@@ -153,6 +153,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
           <div className="cust-acts">
             {cust.phone && <a className="btn" href={`tel:${cust.phone.replace(/[^\d+]/g, "")}`}>Call</a>}
             {cust.phone && <a className="btn" href={`https://wa.me/${waNumber(cust.phone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+            {(hub.role === "owner" || hub.role === "admin") && <a className="btn" href={`/dashboard/invoices/new?for=${cust.id}`}>Create invoice</a>}
             <a className="btn primary" href={`/dashboard/calendar?new=1&for=${cust.id}`}>Book a {v.session.toLowerCase()}</a>
           </div>
           {kids.length > 0 && (

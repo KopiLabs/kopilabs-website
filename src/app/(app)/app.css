@@ -937,3 +937,25 @@ a.blk { text-decoration: none; }
 .ask-in { display: grid; gap: 10px; padding: 20px; }
 .ask-in h3, .ask-in p { margin: 0; overflow-wrap: anywhere; }
 .ask-in form, .ask-in .btn { display: grid; justify-content: stretch; text-align: center; width: 100%; }
+
+/* invoices: the form row, the printable sheet, and print rules (menu and buttons stay off the paper) */
+.invrow { display: grid; grid-template-columns: 1fr 90px 120px auto; gap: 0 10px; align-items: end; }
+.invrow > .btn { margin-bottom: 16px; }
+.invbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.invbar .input.sm { width: auto; height: 28px; font-size: 13px; }
+.invtotal { margin-left: auto; font-size: 16px; }
+.invoice { max-width: 780px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 40px; display: grid; gap: 28px; }
+.invoice > header { display: flex; justify-content: space-between; gap: 24px; }
+.invoice h2 { margin: 0 0 6px; font-size: 20px; }
+.invoice p { margin: 0 0 4px; }
+.invoice .r { text-align: right; }
+.invmeta { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 24px; }
+.invoice .tbl tfoot td { border-top: 2px solid var(--line); padding: 14px var(--pad); }
+.invoice > footer { border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink2); }
+.invnote { color: var(--ink2); white-space: pre-line; }
+@media (max-width: 700px) { .invoice { padding: 20px; } .invrow { grid-template-columns: 1fr 70px 100px; } .invrow > .btn { grid-column: 1 / -1; justify-self: start; margin-bottom: 8px; } .invmeta { grid-template-columns: 1fr 1fr; } }
+@media print {
+  .side, .top, .ok-bar, .alert-bar, .menu-btn { display: none !important; }
+  .shell { display: block; } .main { margin: 0; }
+  .content { padding: 0; } .invoice { border: 0; padding: 0; max-width: none; }
+}
