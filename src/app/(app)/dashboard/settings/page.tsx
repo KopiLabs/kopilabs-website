@@ -63,8 +63,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const [bizR, faqR, svcR, provR, linkR, ruleR, botR] = await Promise.all([
     supabase.from("workspaces").select("name,address,phone,hours,slug,labels,settings,pdpa_contact_name,pdpa_contact_email").eq("id", w.id).single(),
     supabase.from("faq").select("id,title,keywords,answer").eq("workspace_id", w.id).order("sort").order("title"),
-    supabase.from("services").select("id,name,duration_min,price_cents,capacity,is_trial,active").eq("workspace_id", w.id).order("name"),
-    supabase.from("providers").select("id,name,active,user_id").eq("workspace_id", w.id).order("name"),
+    supabase.from("services").select("id,name,duration_min,price_cents,capacity,is_trial,active,description").eq("workspace_id", w.id).order("name"),
+    supabase.from("providers").select("id,name,active,user_id,subjects,levels,bot_line,show_in_bot").eq("workspace_id", w.id).order("name"),
     supabase.from("provider_services").select("provider_id,service_id"),
     supabase.from("availability_rules").select("provider_id,weekday,start_time,end_time").eq("workspace_id", w.id).order("start_time"),
     supabase.from("channels").select("id,external_id,status").eq("workspace_id", w.id).eq("type", "telegram").order("created_at"),
@@ -160,6 +160,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <form action={saveService} className="sform" key={edit}>
                   {service && <input type="hidden" name="id" value={service.id} />}
                   <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={service?.name} /></label>
+                  <label className="fl">Short description (optional)<input className="input" name="description" maxLength={150} defaultValue={service?.description} placeholder="e.g. One-to-one, for pupils who need to catch up" /><span className="note">The bot shows this under the service, to help people choose.</span></label>
                   <div className="two">
                     <label className="fl">Length (minutes)<input className="input" name="duration" type="number" min={5} max={480} required defaultValue={service?.duration_min ?? 60} /></label>
                     <label className="fl">Price in $ (optional)<input className="input" name="price" inputMode="decimal" maxLength={8} pattern="\d{1,5}(\.\d{1,2})?" title="A number like 45 or 45.50" defaultValue={service?.price_cents ? dollars(service.price_cents) : ""} /></label>
@@ -203,6 +204,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <form action={saveProvider} className="sform" key={edit}>
                   {provider && <input type="hidden" name="id" value={provider.id} />}
                   <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={provider?.name} /></label>
+                  <div className="two">
+                    <label className="fl">Subjects (optional)<input className="input" name="subjects" maxLength={300} defaultValue={(provider?.subjects ?? []).join(", ")} placeholder="Maths, Science" /></label>
+                    <label className="fl">Levels (optional)<input className="input" name="levels" maxLength={300} defaultValue={(provider?.levels ?? []).join(", ")} placeholder="P5, P6, Sec 1" /></label>
+                  </div>
+                  <p className="note">Separate with commas. Write levels the same way as on your {v.clients.toLowerCase()}&apos; records. Leave empty if it doesn&apos;t apply.</p>
+                  <label className="fl">One line about them (optional)<input className="input" name="bot_line" maxLength={100} defaultValue={provider?.bot_line} placeholder="e.g. 8 years of PSLE Maths" /></label>
+                  <label className="chk"><input type="checkbox" name="show_in_bot" defaultChecked={provider?.show_in_bot} /> Show this line to people booking. Check they are happy with it first.</label>
                   <fieldset>
                     <legend>{solo ? "Which services do you do?" : "Which services do they do?"}</legend>
                     {activeServices.length === 0 && <p className="note">Add a service first, then come back to choose.</p>}

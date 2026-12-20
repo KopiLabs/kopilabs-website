@@ -108,7 +108,7 @@ export async function saveService(f: FormData) {
   if (name.length < 1 || name.length > 80) done("services", "name", back);
   if (!Number.isInteger(duration_min) || duration_min < 5 || duration_min > 480) done("services", "duration", back);
   if (price_cents === null) return done("services", "price", back);
-  const row = { name, duration_min, price_cents, is_trial: f.get("trial") === "on" };
+  const row = { name, duration_min, price_cents, is_trial: f.get("trial") === "on", description: str(f, "description").slice(0, 150) };
   if (id) {
     const { data, error } = await supabase.from("services").update(row).eq("id", id).eq("workspace_id", w.id).select("id");
     return done("services", error || !data?.length ? "failed" : "saved");
@@ -136,11 +136,13 @@ export async function saveProvider(f: FormData) {
   if (sent && !UUID.test(sent)) done("team", "failed");
   if (!sent && w.type === "solo") done("team", "failed");
   if (name.length < 1 || name.length > 80) done("team", "name", sent || "new");
+  const list = (k: string) => [...new Set(str(f, k).split(",").map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+  const profile = { name, subjects: list("subjects"), levels: list("levels"), bot_line: str(f, "bot_line").slice(0, 100), show_in_bot: f.get("show_in_bot") === "on" };
   if (sent) {
-    const { data, error } = await supabase.from("providers").update({ name }).eq("id", sent).eq("workspace_id", w.id).select("id");
+    const { data, error } = await supabase.from("providers").update(profile).eq("id", sent).eq("workspace_id", w.id).select("id");
     if (error || !data?.length) done("team", "failed");
   } else {
-    const { data, error } = await supabase.from("providers").insert({ workspace_id: w.id, name }).select("id").single();
+    const { data, error } = await supabase.from("providers").insert({ workspace_id: w.id, ...profile }).select("id").single();
     if (error || !data) return done("team", "failed");
     id = data.id;
   }
