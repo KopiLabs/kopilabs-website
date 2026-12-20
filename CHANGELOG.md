@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: professional wording (Rif)
+
+- Setup steps, custom fields ("boxes" are now "fields"), Today page prompts and bot status read more professionally. Wording only.
+
 ## 20 Dec 2026: tighter database permissions (Rif)
 
 - Signed-in users and visitors keep only the table rights the dashboard uses. Staff can no longer edit or delete chat messages.

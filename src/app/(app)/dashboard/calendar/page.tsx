@@ -454,7 +454,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <div className="empty">
               <h3>Your calendar is empty</h3>
               <p>{canClose
-                ? `Finish these before anyone can be booked. Bookings from the bot and your booking page will appear here.`
+                ? `Complete these steps to start accepting bookings. Bookings from the bot and your booking page will appear here.`
                 : `Nothing can be booked yet. Ask the owner or an admin to add ${v.providers.toLowerCase()} and their hours.`}</p>
             </div>
             {todo.length > 0 && (
@@ -480,7 +480,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 ))}
               </div>
               <span className="tool-add">
-                <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{unseen.length > 0 ? <span className="count bad" title={`${v.sessions} are still booked on a closed day`} aria-label={`Needs a look: ${v.sessions.toLowerCase()} are still booked on a closed day`}>!</span> : closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
+                <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{unseen.length > 0 ? <span className="count bad" title={`${v.sessions} are still booked on a closed day`} aria-label={`Attention needed: ${v.sessions.toLowerCase()} are still booked on a closed day`}>!</span> : closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
                 <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
               </span>
             </div>

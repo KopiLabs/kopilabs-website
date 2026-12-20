@@ -234,7 +234,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
 
             {boxes.length > 0 && (
               <section className="panel">
-                <header><span>More about them</span>{(hub.role === "owner" || hub.role === "admin") && <a className="note" href="/dashboard/settings/fields">Edit boxes</a>}</header>
+                <header><span>Additional details</span>{(hub.role === "owner" || hub.role === "admin") && <a className="note" href="/dashboard/settings/fields">Edit fields</a>}</header>
                 <form action={saveFieldValues} className="pbody">
                   <input type="hidden" name="contact" value={cust.id} />
                   <input type="hidden" name="fields" value={boxes.map((b) => b.id).join(",")} />

@@ -331,7 +331,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               {steps.map((x) => (
                 <li key={x.id}><a className={x.done ? "ok" : undefined} href={`/dashboard/settings?s=${x.id}`}><i aria-hidden>{x.done ? "✓" : ""}</i><span>{x.label}</span><span>{x.done ? "Done" : x === nextStep ? <span className="btn sm primary">Start</span> : "To do"}</span></a></li>
               ))}
-              <li><a href="/dashboard/calendar"><i aria-hidden /><span>Add your first booking</span><span>{nextStep ? "To do" : <span className="btn sm primary">Start</span>}</span></a></li>
+              <li><a href="/dashboard/calendar"><i aria-hidden /><span>Create your first booking</span><span>{nextStep ? "To do" : <span className="btn sm primary">Start</span>}</span></a></li>
             </ul>
           </section>
         ) : (
@@ -402,12 +402,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                   {unmarked.length > 0 && (
                     <li>
                       <details className="need-group" open={mark === "1" || total === unmarked.length}>
-                        <summary><span className="dot" style={{ background: "var(--amber)" }} aria-hidden /><span><b>{pl(unmarked.length, session, sessions)} to mark</b><small>Say who came, so your numbers stay right</small></span><span className="btn sm when-shut">Mark</span><span className="btn sm when-open">Hide</span></summary>
+                        <summary><span className="dot" style={{ background: "var(--amber)" }} aria-hidden /><span><b>{pl(unmarked.length, session, sessions)} to mark</b><small>Record attendance to keep reports accurate</small></span><span className="btn sm when-shut">Mark</span><span className="btn sm when-open">Hide</span></summary>
                         <ul>
                           {unmarked.slice(0, 10).map((l) => {
                             const one = l.bookings.length === 1 ? l.bookings[0] : null;
                             return (
-                              <Need key={l.key} dot="amber" title={one ? `Did ${one.name} come?` : `Who came to ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
+                              <Need key={l.key} dot="amber" title={one ? `Did ${one.name} attend?` : `Who attended ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
                                 {one ? (
                                   ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
                                     <form action={markBooking} key={status}>
@@ -430,7 +430,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             {lead && !steps && !pick && (
               <section className="panel" aria-label="Trials to follow up">
                 <header><span>Trials to follow up</span><span className="note">{trials.length ? `${trials.length} came, nothing booked since` : "last 30 days"}</span></header>
-                {trials.length === 0 ? <div className="empty small"><p>No one to chase. People who came for a trial but haven&apos;t booked again show here.</p></div> : (
+                {trials.length === 0 ? <div className="empty small"><p>No follow-ups needed. Customers who attended a trial but have not booked again appear here.</p></div> : (
                   <ul className="needs">
                     {trials.slice(0, 5).map(({ b, c }) => (
                       <Need key={b.id} dot="amber" title={c && c.name !== b.student_name ? `${b.student_name} (${c.name})` : b.student_name} sub={[b.service?.name, date(new Date(b.start_at)), !solo && b.provider?.name].filter(Boolean).join(" · ")}>
@@ -489,7 +489,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             <div className="grid today-grid">
               <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
               <section className="panel" aria-label="How full the next 7 days are">
-                <header><span>How full you are</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
+                <header><span>Schedule capacity</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
                 {openMin === 0 ? <div className="empty small"><p>{closed.length ? "No open hours in the next 7 days." : "Set working hours, and this shows how full each day is."}</p>{manager && <a className="btn sm" href="/dashboard/settings?s=hours">Working hours</a>}</div> : (
                   <div className="full">
                     {rooms.map((d) => (
@@ -506,7 +506,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
             {tips.length > 0 && (
               <>
-                <h3 className="block-title">Worth knowing</h3>
+                <h3 className="block-title">Highlights</h3>
                 <div className="tiles">
                   {tips.slice(0, 3).map((t) => <a className="tip-card" key={t.title} href={t.href}><b>{t.title}</b><p>{t.text}</p><span>{t.go} →</span></a>)}
                 </div>
@@ -541,7 +541,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         {lead && !steps && !pick && (
             <section className="panel" aria-label="Nothing booked next">
               <header><span>Nothing booked next</span><span className="note">{quiet.length ? `${quiet.length} came in the last 60 days` : ""}</span></header>
-              {quiet.length === 0 ? <div className="empty small"><p>No one to chase. People who came lately but have no next {session} show here.</p></div> : quiet.slice(0, 5).map((x) => (
+              {quiet.length === 0 ? <div className="empty small"><p>No follow-ups needed. Recent customers with no upcoming {session} appear here.</p></div> : quiet.slice(0, 5).map((x) => (
                 <a className="slot quiet" key={x.c.id} href={person(x.c.id)}><div><b>{x.c.name}</b></div><span className="note">last came {date(new Date(x.last))}</span></a>
               ))}
               {quiet.length > 5 && <a className="need-more" href="/dashboard/customers">{quiet.length - 5} more</a>}
