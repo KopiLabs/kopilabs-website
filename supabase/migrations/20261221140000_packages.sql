@@ -119,6 +119,10 @@ begin
     n := r.receipt_seq;
     if n is null then select coalesce(max(receipt_seq), 0) + 1 into n from public.invoices where workspace_id = r.workspace_id; end if;
     update public.invoices set status = 'paid', paid_on = coalesce(p_paid_on, today), payment_method = p_method, receipt_seq = n, receipt_number = 'REC-' || lpad(n::text, 4, '0') where id = p_invoice;
+    -- the permanent record of this payment (who recorded it and when); see invoice_payments
+    insert into public.invoice_payments(workspace_id, invoice_id, amount_cents, method, paid_on, recorded_by_email)
+    select i.workspace_id, i.id, i.total_cents, p_method, i.paid_on, coalesce((select u.email from auth.users u where u.id = auth.uid()), '')
+    from public.invoices i where i.id = p_invoice;
     -- the first payment on an invoice tells the team and, if they are in the chat, the customer (picked up by the bot from the alert inbox)
     if r.receipt_seq is null then
       insert into public.notifications(workspace_id, audience, kind, contact_id, payload)
@@ -140,6 +144,9 @@ begin
       raise exception 'Some lessons from this invoice are already used' using hint = 'used';
     end if;
     delete from public.customer_packages where invoice_id = p_invoice;
+    -- undoing a payment keeps its row, marked reversed with who and when, so the history is never lost
+    update public.invoice_payments set reversed_at = now(), reversed_by = auth.uid(), reversed_by_email = coalesce((select u.email from auth.users u where u.id = auth.uid()), '')
+    where invoice_id = p_invoice and reversed_at is null;
     update public.invoices set status = p_status, paid_on = null, payment_method = null where id = p_invoice;
   end if;
 end $$;

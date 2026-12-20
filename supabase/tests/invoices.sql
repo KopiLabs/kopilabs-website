@@ -108,5 +108,18 @@ begin
     raise exception 'FAIL: invoices should be kept with the customer name';
   end if;
 end $$;
+
+-- Payments reads paid invoices, so they must always be complete: a paid invoice has a date and a method, any other has neither (even if written to directly)
+reset role;
+do $$
+declare inv uuid;
+begin
+  select id into inv from public.invoices where workspace_id = '10000000-0000-0000-0000-00000000000a' and status = 'unpaid' limit 1;
+  begin update public.invoices set status = 'paid' where id = inv; raise exception 'FAIL: paid without a date and method';
+  exception when check_violation then null; end;
+  begin update public.invoices set paid_on = current_date, payment_method = 'cash' where id = inv; raise exception 'FAIL: unpaid with a payment';
+  exception when check_violation then null; end;
+  if exists (select 1 from public.invoices where (status = 'paid') <> (paid_on is not null and payment_method is not null)) then raise exception 'FAIL: inconsistent paid invoice'; end if;
+end $$;
 select 'PASS';
 rollback;

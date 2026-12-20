@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getHub, vocab } from "@/lib/hub";
+import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { Shell } from "../Shell";
@@ -32,13 +32,15 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     db.from("packages").select("id,name,sessions,price_cents,active").eq("workspace_id", w.id).order("active", { ascending: false }).order("name"),
   ]);
   const packages = (pk.data ?? []) as Pkg[];
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+  const today = ymdIn(w.timezone, new Date());
   const month = today.slice(0, 7);
   const all = (inv.data ?? []) as Row[];
   const isLate = (r: Row) => r.status === "unpaid" && !!r.due_on && r.due_on < today;
   const unpaid = all.filter((r) => r.status === "unpaid");
   const late = all.filter(isLate);
-  const paidNow = all.filter((r) => r.status === "paid" && (r.paid_on ?? "").startsWith(month));
+  const billedNow = all.filter((r) => r.status !== "void" && r.issued_on.startsWith(month));
+  const paidAll = all.filter((r) => r.status === "paid" && r.paid_on);
+  const avgDays = paidAll.length ? Math.round(paidAll.reduce((s, r) => s + daysBetween(r.paid_on as string, r.issued_on), 0) / paidAll.length) : null;
   const sum = (rs: Row[]) => rs.reduce((s, r) => s + Number(r.total_cents), 0);
   const set = ((ws.data?.settings as { invoice?: InvSettings } | null)?.invoice) ?? {};
   const flash = m ? FLASH[m] : undefined;
@@ -67,8 +69,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         {listing && <section className="kpis" aria-label="Money at a glance">
           <div className="kpi"><small>Unpaid</small><strong>{money(sum(unpaid))}</strong><span>{plural(unpaid.length, "invoice", "invoices")} waiting</span></div>
           <div className="kpi"><small>Overdue</small><strong className={late.length ? "red" : undefined}>{money(sum(late))}</strong><span>{late.length ? `${plural(late.length, "invoice", "invoices")} past the due date` : "nothing late"}</span></div>
-          <div className="kpi"><small>Received in {monthName}</small><strong>{money(sum(paidNow))}</strong><span>{plural(paidNow.length, "payment", "payments")}</span></div>
-          <div className="kpi"><small>Invoiced in total</small><strong>{money(sum(all.filter((r) => r.status !== "void")))}</strong><span>voided invoices not counted</span></div>
+          <div className="kpi"><small>Invoiced in {monthName}</small><strong>{money(sum(billedNow))}</strong><span>{plural(billedNow.length, "invoice", "invoices")} issued</span></div>
+          <div className="kpi"><small>Time to get paid</small><strong>{avgDays === null ? "–" : plural(avgDays, "day", "days")}</strong><span>on average, from issue to payment</span></div>
         </section>}
 
         <nav className={`tabs${listing ? " invtabs2" : ""}`} aria-label="Show">
@@ -79,6 +81,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
         {listing && (
           <>
+            {tab === "paid" && <p className="note crosslink">Money received, by month and method, is on the <a href="/dashboard/payments">Payments</a> page.</p>}
             <form className="invfind" action="/dashboard/invoices" method="get">
               {tab !== "all" && <input type="hidden" name="tab" value={tab} />}
               <input className="input grow" type="search" name="q" defaultValue={q ?? ""} placeholder="Search by invoice number or customer" aria-label="Search invoices" />

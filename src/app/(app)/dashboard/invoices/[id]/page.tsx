@@ -3,6 +3,7 @@ import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS, loadDoc, longDay } from "@/lib/invoice-data";
+import { live, loadInvoicePayments } from "@/lib/payments";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
@@ -28,6 +29,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const db = await supabaseServer();
   const invoice = await loadDoc(db, w.id, id, "invoice");
   if (!invoice) notFound();
+  const history = await loadInvoicePayments(db, w.id, id);
   const receipt = view === "receipt" && invoice.status === "paid" ? await loadDoc(db, w.id, id, "receipt") : null;
   const d = receipt ?? invoice, isReceipt = !!receipt;
   const [label, tone] = isReceipt ? STATUS.paid : STATUS[d.status] ?? [d.status, ""];
@@ -142,6 +144,30 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {d.terms && <div><span className="note">Terms</span><p className="invnote">{d.terms}</p></div>}
           {d.closing && <footer><p>{d.closing}</p></footer>}
         </article>
+        {!isReceipt && (
+          <section className="panel payhist" aria-label="Payment history">
+            <header><span>Payments on this invoice</span><span className="note">{history.some(live) ? "Paid in full" : invoice.status === "void" ? "Void" : "Nothing received yet"}</span></header>
+            {history.length === 0 ? (
+              <div className="empty small"><p>No payment has been recorded. When one is, it stays here for good, even if it is later undone.</p></div>
+            ) : (
+              <table className="tbl">
+                <thead><tr><th>Paid on</th><th>Method</th><th className="r">Amount</th><th>Recorded</th><th>Status</th></tr></thead>
+                <tbody>
+                  {history.map((p) => (
+                    <tr key={p.id} className={live(p) ? undefined : "reversed"}>
+                      <td>{longDay(p.paid_on)}</td>
+                      <td>{METHODS[p.payment_method] ?? p.payment_method}</td>
+                      <td className={`r amt${live(p) ? "" : " struck"}`}>{money(p.total_cents)}</td>
+                      <td className="soft">{new Date(p.recorded_at).toLocaleString("en-SG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.timezone })}{p.recorded_by ? ` by ${p.recorded_by}` : ""}</td>
+                      <td>{live(p) ? <span className="tag teal">Received</span> : <span className="tag red" title={p.reversed_by ? `Undone by ${p.reversed_by}` : undefined}>Reversed {p.reversed_at ? new Date(p.reversed_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone }) : ""}</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="note payfoot">See all money received on the <a href="/dashboard/payments">Payments</a> page.</p>
+          </section>
+        )}
       </div>
     </Shell>
   );

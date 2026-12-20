@@ -36,6 +36,9 @@ create table public.invoices (
   unique (workspace_id, seq),
   unique (workspace_id, receipt_seq),
   check (discount_cents <= subtotal_cents),
+  -- the Payments page is built from paid invoices, so a paid invoice always has its date and method, and an unpaid or void one has neither
+  check ((status = 'paid') = (paid_on is not null and payment_method is not null)),
+  check (status = 'paid' or (paid_on is null and payment_method is null)),
   check (due_on is null or due_on >= issued_on)
 );
 create index invoices_by_customer on public.invoices(workspace_id, contact_id);
@@ -58,6 +61,44 @@ grant select on public.invoices, public.invoice_items to authenticated;
 grant all on public.invoices, public.invoice_items to service_role;
 create policy invoices_read on public.invoices for select using (public.is_staff(workspace_id));
 create policy invoice_items_read on public.invoice_items for select using (public.is_staff(workspace_id));
+
+-- The payment ledger. Every payment is its own permanent row on its invoice, so tracking is never lost: undoing a payment marks the row
+-- reversed (who and when) instead of erasing it, and nothing here can be edited or deleted by anyone using the app. The invoice keeps its
+-- current paid date and method for quick reading; this table is the history behind it, and the Payments page reads it.
+create table public.invoice_payments (
+  id             uuid primary key default gen_random_uuid(),
+  workspace_id   uuid not null references public.workspaces(id) on delete cascade,
+  invoice_id     uuid not null references public.invoices(id) on delete cascade,
+  amount_cents   bigint not null check (amount_cents >= 0),
+  method         text not null check (method in ('paynow', 'cash', 'bank_transfer', 'card', 'cheque', 'other')),
+  paid_on        date not null,
+  recorded_at    timestamptz not null default now(),
+  recorded_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  recorded_by_email text not null default '',
+  reversed_at    timestamptz,
+  reversed_by    uuid references auth.users(id) on delete set null,
+  reversed_by_email text not null default '',
+  check (reversed_at is not null or (reversed_by is null and reversed_by_email = ''))
+);
+create unique index invoice_payments_one_active on public.invoice_payments(invoice_id) where reversed_at is null; -- a paid invoice has exactly one live payment
+create index invoice_payments_by_day on public.invoice_payments(workspace_id, paid_on desc);
+alter table public.invoice_payments enable row level security;
+revoke all on public.invoice_payments from public, anon, authenticated;
+grant select on public.invoice_payments to authenticated;
+grant all on public.invoice_payments to service_role;
+create policy invoice_payments_read on public.invoice_payments for select using (public.is_staff(workspace_id));
+
+-- the only change ever allowed on a payment row is reversing it, once
+create function public._invoice_payments_guard() returns trigger language plpgsql as $$
+begin
+  if old.reversed_at is not null
+     or (new.id, new.workspace_id, new.invoice_id, new.amount_cents, new.method, new.paid_on, new.recorded_at, new.recorded_by, new.recorded_by_email)
+        is distinct from (old.id, old.workspace_id, old.invoice_id, old.amount_cents, old.method, old.paid_on, old.recorded_at, old.recorded_by, old.recorded_by_email) then
+    raise exception 'A recorded payment cannot be changed' using hint = 'immutable';
+  end if;
+  return new;
+end $$;
+create trigger invoice_payments_guard before update on public.invoice_payments for each row execute function public._invoice_payments_guard();
 
 -- p_items: [{"description": "...", "quantity": 4, "unit_price_cents": 5000}, ...]. The discount is one amount off the whole invoice.
 create function public.create_invoice(p_workspace uuid, p_contact uuid, p_items jsonb, p_due date default null, p_notes text default '',
