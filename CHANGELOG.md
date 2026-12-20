@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: customer picker and empty screens (Rif)
+
+- New booking: typing a saved customer's name fills in their student, phone and email.
+- With only one person to book, they are picked already.
+- Empty calendar lists what is still to set up; empty customer list has Add and Import buttons; working hours links to Team.
+- No database change.
+
 ## 20 Dec 2026: customer page and side menu (Rif)
 
 - Customer page: Call, WhatsApp and book buttons; students listed in the top card, with parent or adult student labelled; older history folded behind "Show more"; delete folded away.

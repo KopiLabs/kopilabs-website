@@ -2,12 +2,13 @@ import { cookies } from "next/headers";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, setupSteps, servicesOf, vocab, ymdIn } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
 import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
 import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
+import WhoFields from "./WhoFields";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const shutAllDay = (d: string) => { const c = closedOn(d); return !!c && !c.start_time; };
   const shutHours = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? `${clock(c.start_time)} to ${clock(c.end_time)}` : ""; };
   const canClose = hub.role === "owner" || hub.role === "admin";
+  // nobody to book yet: show the owner what is missing, with a way to each
+  const empty = allProviders.length === 0;
+  const todo = empty && canClose ? (await setupSteps(w)).filter((x) => ["services", "team", "hours"].includes(x.id)) : [];
   const lessons = groupLessons(rows, allProviders).filter((l) => shows(l.providerId));
   const byDay = (d: string) => lessons.filter((l) => ymdIn(tz, new Date(l.start)) === d).sort((a, b) => a.start.localeCompare(b.start));
   const mins = (iso: string) => minutesIn(tz, new Date(iso));
@@ -338,11 +342,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const wantNew = q.new === "1" && !sel && allProviders.length > 0;
   const services = wantNew ? await servicesOf(w) : [];
   const chosenService = services.find((x) => x.id === q.s);
-  const newProvider = allProviders.find((p) => p.id === (tutor ? own : q.pv));
+  // one person to pick from: pick them
+  const newProvider = allProviders.find((p) => p.id === (tutor ? own : q.pv ?? (allProviders.length === 1 ? allProviders[0].id : undefined)));
   const newSlots = wantNew && chosenService && newProvider ? await freeTimes(chosenService.id, newProvider.id) : [];
-  // opened from a customer's page: fill in who it is for (row level security limits who can be looked up)
-  const people = wantNew && q.for ? (await contactsAndBookings(w)).contacts : [];
-  const forWho = people.find((c) => c.id === q.for), forKids = people.filter((c) => c.parent_id === forWho?.id && c.kind === "student");
+  // saved customers to pick from, and who the panel was opened for (row level security limits who can be looked up)
+  const people = wantNew ? (await contactsAndBookings(w)).contacts : [];
+  const forWho = people.find((c) => c.id === q.for);
+  const saved = people.filter((c) => c.kind === "parent").map((c) => ({
+    id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "",
+    students: people.filter((k) => k.parent_id === c.id && k.kind === "student").map((k) => k.name),
+  }));
   const here = href({ new: true }) + (forWho ? `&for=${forWho.id}` : "") + (chosenService ? `&s=${chosenService.id}` : "") + (newProvider && !tutor ? `&pv=${newProvider.id}` : "");
   const newCard = wantNew && (
     <aside className="drawer" role="dialog" aria-label={`New ${v.session.toLowerCase()}`}>
@@ -375,12 +384,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             </select>
           </label>
           {!newSlots.length && <p className="note">Check that {newProvider.name} does {chosenService.name} and has working hours{tutor ? "" : <>, in <a href="/dashboard/settings?s=team">Settings</a></>}.</p>}
-          <label className="fl">{v.guardian ? `${v.guardian}'s name` : `${v.client}'s name`}
-            <input className="input" name="name" maxLength={80} required defaultValue={forWho?.name} />
-          </label>
-          {v.guardian && <label className="fl">{v.client}&apos;s name <span className="note">(leave blank if it&apos;s the same person)</span><input className="input" name="student" maxLength={80} defaultValue={forKids.length === 1 ? forKids[0].name : undefined} /></label>}
-          <label className="fl">Phone <span className="note">(so we can find them again)</span><input className="input" name="phone" inputMode="tel" defaultValue={forWho?.phone ?? undefined} maxLength={20} pattern="(\D*\d){8,15}\D*" title="A phone number with 8 to 15 digits" /></label>
-          <label className="fl">Email <span className="note">(optional)</span><input className="input" name="email" type="email" defaultValue={forWho?.email ?? undefined} maxLength={120} pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email like name@example.com" /></label>
+          <WhoFields key={forWho?.id ?? "new"} people={saved} start={forWho?.id} guardian={v.guardian} client={v.client} />
           <p className="note">If this {v.client.toLowerCase()} is already on the bot, they get a message. If not, your team is told and nobody can message them.</p>
           <button className="btn primary" type="submit" disabled={!newSlots.length}>Book it</button>
         </form>
@@ -445,12 +449,21 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {closedCard}
       <div className={`content calm cal-look${look.theme === "plain" ? " plain" : ""}${look.blocks === "soft" ? " soft" : ""}${sel || wantNew || wantClosed ? " with-drawer" : ""}`}>
         {!wantClosed && message}
-        {allProviders.length === 0 && !lessons.length ? (
+        {empty && !lessons.length ? (
           <section className="panel">
             <div className="empty">
               <h3>Your calendar is empty</h3>
-              <p>Add {v.providers.toLowerCase()}, their hours and your services. Bookings from the bot and your booking page will appear here.</p>
+              <p>{canClose
+                ? `Finish these before anyone can be booked. Bookings from the bot and your booking page will appear here.`
+                : `Nothing can be booked yet. Ask the owner or an admin to add ${v.providers.toLowerCase()} and their hours.`}</p>
             </div>
+            {todo.length > 0 && (
+              <ul className="setup-list">
+                {todo.map((x) => (
+                  <li key={x.id}><a className={x.done ? "ok" : undefined} href={`/dashboard/settings?s=${x.id}`}><i aria-hidden>{x.done ? "✓" : ""}</i><span>{x.label}</span><span>{x.done ? "Done" : <span className="btn sm primary">Start</span>}</span></a></li>
+                ))}
+              </ul>
+            )}
           </section>
         ) : (
           <>
