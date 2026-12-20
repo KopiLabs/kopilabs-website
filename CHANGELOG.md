@@ -2,11 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
-## 21 Dec 2026: invoices (Rif)
+## 21 Dec 2026: invoices and receipts (Rif)
 
-- Owner and admin can create an invoice from a customer page (or Invoices > New invoice), print or save it as a PDF, and mark it paid, unpaid or void. Numbered INV-0001, INV-0002 per business. No GST.
-- "How customers pay" and a closing line are set on the Invoices page and printed on every invoice.
-- New tables `invoices` and `invoice_items`, written only through `create_invoice` and `set_invoice_status`. Front desk and tutors cannot see them. Migration `20261221130000_invoices` and test `invoices`. Needs `db push` after merge.
+- Owner and admin can create an invoice from a customer page (or Invoices > New invoice) with the customer's billing address, a reference, a due date and a discount. Numbered INV-0001, INV-0002 per business. No GST.
+- Record a payment (how it was paid and when) to mark an invoice paid and create its receipt, REC-0001, REC-0002. Undo a payment, or void an unpaid invoice, from the invoice page.
+- Download an invoice or receipt as an A4 PDF, or print it. Names in other scripts (for example Chinese) show as ? in the PDF only.
+- The Invoices page holds what is printed on every invoice: UEN, business email, how to pay, terms and a closing line.
+- New tables `invoices` and `invoice_items`, written only through `create_invoice` and `set_invoice_status`. Front desk and tutors cannot see them. Migration `20261221130000_invoices` and test `invoices`. Needs `db push` after merge. New dependency: `pdf-lib`.
 
 ## 20 Dec 2026: professional wording (Rif)
 

@@ -29,7 +29,10 @@ begin
   if (select notes from public.invoices where id = i1) <> 'Thank you' then raise exception 'FAIL: note not trimmed'; end if;
   if (select customer_name || customer_phone from public.invoices where id = i1) <> 'Mdm Tan91234567' then raise exception 'FAIL: customer not copied'; end if;
   if (select count(*) from public.invoice_items where invoice_id = i1) <> 2 then raise exception 'FAIL: two lines'; end if;
-  i2 := public.create_invoice(w, c, '[{"description":"Maths","quantity":1,"unit_price_cents":5000}]', (now() at time zone 'Asia/Singapore')::date + 14);
+  i2 := public.create_invoice(w, c, '[{"description":"Maths","quantity":1,"unit_price_cents":5000}]', (now() at time zone 'Asia/Singapore')::date + 14, '', ' PO-77 ', ' 1 Test Road ', 1000);
+  if (select subtotal_cents || '/' || discount_cents || '/' || total_cents || '/' || reference || '/' || customer_address from public.invoices where id = i2) <> '5000/1000/4000/PO-77/1 Test Road' then raise exception 'FAIL: discount, reference or address'; end if;
+  begin perform public.create_invoice(w, c, '[{"description":"x","quantity":1,"unit_price_cents":100}]', null, '', '', '', 101); raise exception 'FAIL: discount above the items'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.create_invoice(w, c, '[{"description":"x","quantity":1,"unit_price_cents":100}]', null, '', '', '', -1); raise exception 'FAIL: negative discount'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   if (select number from public.invoices where id = i2) <> 'INV-0002' then raise exception 'FAIL: second number'; end if;
   -- bad input
   begin perform public.create_invoice(w, c, '[]'); raise exception 'FAIL: no items'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
@@ -42,11 +45,19 @@ begin
   begin perform public.create_invoice('10000000-0000-0000-0000-00000000000b', c, '[{"description":"x","quantity":1,"unit_price_cents":100}]'); raise exception 'FAIL: another business'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   if (select count(*) from public.invoices where workspace_id = w) <> 2 then raise exception 'FAIL: a refused invoice left a row behind'; end if;
   -- status
-  perform public.set_invoice_status(i1, 'paid');
-  if (select status from public.invoices where id = i1) <> 'paid' or (select paid_on from public.invoices where id = i1) is null then raise exception 'FAIL: paid'; end if;
+  begin perform public.set_invoice_status(i1, 'paid'); raise exception 'FAIL: paid without a method'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.set_invoice_status(i1, 'paid', 'gold'); raise exception 'FAIL: unknown method'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.set_invoice_status(i1, 'paid', 'cash', (now() at time zone 'Asia/Singapore')::date + 1); raise exception 'FAIL: paid in the future'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.set_invoice_status(i1, 'paid', 'cash', (now() at time zone 'Asia/Singapore')::date - 5); raise exception 'FAIL: paid before it was issued'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  perform public.set_invoice_status(i1, 'paid', 'cash');
+  if (select status || payment_method || receipt_number from public.invoices where id = i1) <> 'paidcashREC-0001' or (select paid_on from public.invoices where id = i1) is null then raise exception 'FAIL: paid, method or receipt number'; end if;
   begin perform public.set_invoice_status(i1, 'void'); raise exception 'FAIL: voided a paid invoice'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   perform public.set_invoice_status(i1, 'unpaid');
-  if (select paid_on from public.invoices where id = i1) is not null then raise exception 'FAIL: paid date should clear'; end if;
+  if (select paid_on from public.invoices where id = i1) is not null or (select payment_method from public.invoices where id = i1) is not null then raise exception 'FAIL: paid date and method should clear'; end if;
+  if (select receipt_number from public.invoices where id = i1) <> 'REC-0001' then raise exception 'FAIL: the receipt number is kept'; end if;
+  perform public.set_invoice_status(i1, 'paid', 'paynow', (now() at time zone 'Asia/Singapore')::date);
+  if (select receipt_number from public.invoices where id = i1) <> 'REC-0001' then raise exception 'FAIL: paying again reuses the receipt number'; end if;
+  perform public.set_invoice_status(i1, 'unpaid');
   perform public.set_invoice_status(i2, 'void');
   begin perform public.set_invoice_status(i2, 'paid'); raise exception 'FAIL: void should be final'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   -- nobody writes the tables directly
@@ -61,9 +72,12 @@ end $$;
 -- an admin can; front desk cannot create or see
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
 do $$
-declare w uuid := '10000000-0000-0000-0000-00000000000a'; c uuid := '30000000-0000-0000-0000-00000000000a';
+declare w uuid := '10000000-0000-0000-0000-00000000000a'; c uuid := '30000000-0000-0000-0000-00000000000a'; a3 uuid;
 begin
-  if public.create_invoice(w, c, '[{"description":"x","quantity":1,"unit_price_cents":100}]') is null then raise exception 'FAIL: admin'; end if;
+  a3 := public.create_invoice(w, c, '[{"description":"x","quantity":1,"unit_price_cents":100}]');
+  if a3 is null then raise exception 'FAIL: admin'; end if;
+  perform public.set_invoice_status(a3, 'paid', 'card');
+  if (select receipt_number from public.invoices where id = a3) <> 'REC-0002' then raise exception 'FAIL: the next receipt number'; end if;
   if (select count(*) from public.invoices) <> 3 or (select count(*) from public.invoice_items) <> 4 then raise exception 'FAIL: admin should see the 3 invoices and 4 lines'; end if;
 end $$;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2"}';

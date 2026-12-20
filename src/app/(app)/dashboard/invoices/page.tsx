@@ -8,8 +8,9 @@ import { saveInvoiceDetails } from "../invoice-actions";
 
 export const dynamic = "force-dynamic";
 
-const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], failed: ["Something went wrong. Please try again.", false] };
+const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], failed: ["Something went wrong. Please try again.", false] };
 const STATUS: Record<string, [string, string]> = { unpaid: ["Unpaid", "amber"], paid: ["Paid", "teal"], void: ["Void", ""] };
+type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string };
 type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number };
 const day = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-SG", { day: "numeric", month: "short", year: "numeric" });
 
@@ -25,7 +26,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   ]);
   const rows = (inv.data ?? []) as Row[];
   const owed = rows.filter((r) => r.status === "unpaid").reduce((s, r) => s + Number(r.total_cents), 0);
-  const set = ((ws.data?.settings as { invoice?: { paynow?: string; note?: string } } | null)?.invoice) ?? {};
+  const set = ((ws.data?.settings as { invoice?: InvSettings } | null)?.invoice) ?? {};
   const flash = m ? FLASH[m] : undefined;
 
   return (
@@ -59,8 +60,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <section className="panel">
             <header><span>Printed on every invoice</span></header>
             <form action={saveInvoiceDetails} className="stack" style={{ padding: 16 }}>
-              <label className="field">How customers pay<input className="input" name="paynow" defaultValue={set.paynow ?? ""} maxLength={100} placeholder="PayNow to UEN 12345678A" /></label>
-              <label className="field">Closing line<textarea className="input" name="note" rows={3} defaultValue={set.note ?? ""} maxLength={300} placeholder="Thank you for your support." style={{ height: "auto", padding: "8px 12px" }} /></label>
+              <label className="field">Business registration number (UEN)<input className="input" name="uen" defaultValue={set.uen ?? ""} maxLength={30} placeholder="201912345A" /></label>
+              <label className="field">Business email<input className="input" name="email" type="email" defaultValue={set.email ?? ""} maxLength={120} placeholder="accounts@yourbusiness.sg" /></label>
+              <label className="field">How customers pay<textarea className="input" name="paynow" rows={3} defaultValue={set.paynow ?? ""} maxLength={400} placeholder={"PayNow to UEN 201912345A\nBank transfer: DBS 123-456789-0"} style={{ height: "auto", padding: "8px 12px" }} /></label>
+              <label className="field">Terms<textarea className="input" name="terms" rows={3} defaultValue={set.terms ?? ""} maxLength={600} placeholder="Fees are non-refundable. Please pay by the due date." style={{ height: "auto", padding: "8px 12px" }} /></label>
+              <label className="field">Closing line<input className="input" name="note" defaultValue={set.note ?? ""} maxLength={300} placeholder="Thank you for your support." /></label>
               <button className="btn" type="submit">Save</button>
               <p className="note">Your business name, address and phone come from Settings.</p>
             </form>

@@ -959,3 +959,11 @@ a.blk { text-decoration: none; }
   .shell { display: block; } .main { margin: 0; }
   .content { padding: 0; } .invoice { border: 0; padding: 0; max-width: none; }
 }
+.invsum { display: grid; gap: 4px; align-content: start; justify-items: end; }
+.invsum p { margin: 0; display: flex; gap: 24px; min-width: 200px; justify-content: space-between; }
+.invsum p:last-child { font-size: 16px; }
+.invoice .paid-line { color: var(--teal); }
+.invtabs { display: flex; gap: 6px; max-width: 780px; width: 100%; margin: 0 auto; }
+.invtabs a { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink2); text-decoration: none; font-size: 13px; }
+.invtabs a.on { background: var(--espresso); border-color: var(--espresso); color: #fff; }
+@media print { .invtabs { display: none; } }

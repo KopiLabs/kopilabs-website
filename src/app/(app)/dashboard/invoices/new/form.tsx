@@ -8,13 +8,18 @@ type Props = { customers: { id: string; name: string }[]; services: { name: stri
 
 export function InvoiceForm({ customers, services, chosen }: Props) {
   const [state, action, pending] = useActionState<InvoiceState, FormData>(createInvoice, {});
+  const [due, setDue] = useState("");
+  const [discount, setDiscount] = useState("");
   const [rows, setRows] = useState<Row[]>([{ key: 0, description: "", quantity: "1", price: "" }]);
   const next = () => Math.max(...rows.map((r) => r.key), 0) + 1;
   const set = (key: number, change: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
-  const total = rows.reduce((sum, r) => {
+  const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const subtotal = rows.reduce((sum, r) => {
     const q = Number(r.quantity), p = Number(r.price.replace(/[$,\s]/g, ""));
     return sum + (Number.isFinite(q) && Number.isFinite(p) && q > 0 && p >= 0 ? Math.round(q * p * 100) : 0);
   }, 0);
+  const off = Math.max(0, Math.min(subtotal, Math.round((Number(discount.replace(/[$,\s]/g, "")) || 0) * 100)));
+  const total = subtotal - off;
   const addService = (i: string) => {
     const s = services[Number(i)];
     if (!s) return;
@@ -36,12 +41,18 @@ export function InvoiceForm({ customers, services, chosen }: Props) {
               {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label className="field">Due date<input className="input" type="date" name="due" /></label>
+          <label className="field">Billing address<textarea className="input" name="address" rows={2} maxLength={300} placeholder="Optional" /></label>
+          <label className="field">Reference<input className="input" name="reference" maxLength={100} placeholder="Optional, such as a PO number" autoComplete="off" /></label>
+          <div className="field">
+            <label htmlFor="due">Due date</label>
+            <input className="input" id="due" type="date" name="due" value={due} onChange={(e) => setDue(e.target.value)} />
+            <span className="invbar">{[7, 14, 30].map((n) => <button type="button" className="btn sm" key={n} onClick={() => setDue(inDays(n))}>In {n} days</button>)}{due && <button type="button" className="btn sm ghost" onClick={() => setDue("")}>Clear</button>}</span>
+          </div>
         </div>
       </section>
 
       <section className="panel addsec">
-        <div><h2>Items</h2><p className="note">What is being charged. No GST is added.</p></div>
+        <div><h2>Items</h2><p className="note">What is being charged. No GST is added. A discount comes off the whole invoice.</p></div>
         <div className="addfields">
           {rows.map((r, i) => (
             <div className="invrow wide" key={r.key}>
@@ -59,7 +70,12 @@ export function InvoiceForm({ customers, services, chosen }: Props) {
                 {services.map((s, i) => <option key={i} value={i}>{s.name} ({money(s.cents)})</option>)}
               </select>
             )}
-            <b className="invtotal">Total {money(total)}</b>
+          </div>
+          <label className="field">Discount ($)<input className="input" name="discount" inputMode="decimal" placeholder="0.00" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
+          <div className="invsum">
+            {off > 0 && <p><span>Subtotal</span><span>{money(subtotal)}</span></p>}
+            {off > 0 && <p><span>Discount</span><span>-{money(off)}</span></p>}
+            <p><b>Total</b><b>{money(total)}</b></p>
           </div>
         </div>
       </section>
