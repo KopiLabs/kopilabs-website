@@ -63,7 +63,7 @@ export function AddForm({ guardian, client, clients, team, boxes, back }: Props)
       </Section>
 
       {boxes.length > 0 && (
-        <Section title="More about them" hint="Your business's own boxes.">
+        <Section title="Additional details" hint="Your business's custom fields.">
           {boxes.map((b) => (
             <label className="field" key={b.id}>{b.label}
               {b.type === "select" || b.type === "checkbox" ? (

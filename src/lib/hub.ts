@@ -234,10 +234,10 @@ export async function setupSteps(w: Workspace): Promise<{ id: string; label: str
   const people = staff.data ?? [], offered = new Set((services.data ?? []).map((x) => x.id));
   const every = (has: (id: string) => boolean) => people.length > 0 && people.every((p) => has(p.id));
   return [
-    { id: "business", label: "Name your business", done: w.name.trim().length > 1 },
-    { id: "services", label: "Add what people can book", done: offered.size > 0 },
-    { id: "team", label: "Say who does what", done: every((id) => (links.data ?? []).some((l) => l.provider_id === id && offered.has(l.service_id))) },
-    { id: "hours", label: "Set working hours", done: every((id) => (rules.data ?? []).some((r) => r.provider_id === id)) },
+    { id: "business", label: "Add your business name", done: w.name.trim().length > 1 },
+    { id: "services", label: "Set up your services", done: offered.size > 0 },
+    { id: "team", label: "Assign services to your team", done: every((id) => (links.data ?? []).some((l) => l.provider_id === id && offered.has(l.service_id))) },
+    { id: "hours", label: "Set your team's working hours", done: every((id) => (rules.data ?? []).some((r) => r.provider_id === id)) },
     { id: "bot", label: "Connect your Telegram bot", done: (bots.data ?? []).length > 0 },
   ];
 }

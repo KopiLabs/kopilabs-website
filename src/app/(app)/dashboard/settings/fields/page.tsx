@@ -9,10 +9,10 @@ import { Head } from "../head";
 export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
-  added: ["Box added. It's on every customer's page now.", true], saved: ["Saved.", true], restored: ["Box is back, with its answers.", true],
-  removed: ["Box removed. The answers are kept, so you can bring it back.", true],
-  name: ["Give the box a name.", false], choices: ["Add at least two choices.", false], dup: ["You already have a box with that name. Check the removed ones too.", false],
-  many: ["30 boxes is the most. Remove one first.", false], failed: ["That didn't work. Try again.", false],
+  added: ["Field added. It now appears on every customer's page.", true], saved: ["Saved.", true], restored: ["Field restored, with its answers.", true],
+  removed: ["Field removed. Its answers are kept, so it can be restored.", true],
+  name: ["Enter a field name.", false], choices: ["Add at least two choices.", false], dup: ["A field with that name already exists. Check the removed fields too.", false],
+  many: ["The limit is 30 fields. Remove one first.", false], failed: ["Something went wrong. Please try again.", false],
 };
 const KIND: Record<string, string> = { text: "Words", number: "A number", date: "A date", select: "Pick from a list", checkbox: "Yes or no" };
 type Field = { id: string; label: string; type: string; options: string[]; hidden: boolean; staff_can_see: boolean };
@@ -36,8 +36,8 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
         <div className="grid">
           <div className="cust-col">
             <section className="panel">
-              <header><span>Your boxes</span><span className="note">{shown.length} of 30</span></header>
-              {shown.length === 0 && <div className="empty"><h3>No boxes yet</h3><p>Add one, like “School” or “Birthday”, and it appears on every customer&apos;s page.</p></div>}
+              <header><span>Your fields</span><span className="note">{shown.length} of 30</span></header>
+              {shown.length === 0 && <div className="empty"><h3>No custom fields yet</h3><p>Add one, like “School” or “Birthday”, and it appears on every customer&apos;s page.</p></div>}
               <div className="rows">
                 {shown.map((f, i) => (
                   <div className="fieldrow" key={f.id}>
@@ -58,7 +58,7 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
                           <label className="note">Name<input className="input" name="label" defaultValue={f.label} maxLength={40} required /></label>
                           {f.type === "select" && <label className="note">Choices, one per line<textarea className="input" name="options" rows={4} defaultValue={f.options.join("\n")} /></label>}
                           <label className="note">Who sees it
-                            <select className="input" name="who" defaultValue={f.staff_can_see ? "everyone" : "not_staff"}><option value="everyone">Everyone on the team</option><option value="not_staff">Not staff</option></select>
+                            <select className="input" name="who" defaultValue={f.staff_can_see ? "everyone" : "not_staff"}><option value="everyone">Everyone on the team</option><option value="not_staff">Owner, admin and front desk only</option></select>
                           </label>
                           <div><button className="btn sm primary" type="submit">Save</button></div>
                         </form>
@@ -86,7 +86,7 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
           </div>
           <div className="cust-col">
             <section className="panel">
-              <header><span>Add a box</span></header>
+              <header><span>Add a field</span></header>
               <AddBox key={all.length} template={w.template ?? "other"} used={all.map((f) => f.label.toLowerCase())} />
             </section>
           </div>

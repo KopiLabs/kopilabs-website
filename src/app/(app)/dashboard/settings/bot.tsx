@@ -33,16 +33,16 @@ const unfinished = (answer: string) => /edit this answer|please ask us/i.test(an
 
 const Token = ({ label, button }: { label: string; button: string }) => (
   <form action={connectBot} className="tokenform">
-    <label className="fl">{label}<input className="input" name="token" type="password" autoComplete="off" spellCheck={false} maxLength={100} placeholder="Paste it here" required /></label>
+    <label className="fl">{label}<input className="input" name="token" type="password" autoComplete="off" spellCheck={false} maxLength={100} placeholder="Paste the token" required /></label>
     <button className="btn primary" type="submit">{button}</button>
   </form>
 );
 
 export function BotAndFaq({ bots, faqs, edit, owner, clients, sessions }: { bots: BotRow[]; faqs: Faq[]; edit?: string; owner: boolean; clients: string; sessions: string }) {
   const on = bots.some((b) => b.status === "active");
-  const state = on ? ["on", "Your bot is on", `${clients} can book and get reminders in Telegram.`]
-    : bots.length ? ["wait", "Almost there", "The bot is saved. Kopi Labs still has to switch it on."]
-    : ["off", "No bot yet", `Connect one so ${clients.toLowerCase()} can book and get reminders in Telegram.`];
+  const state = on ? ["on", "Bot active", `${clients} can book and get reminders in Telegram.`]
+    : bots.length ? ["wait", "Activation pending", "The bot is saved. Kopi Labs still needs to activate it."]
+    : ["off", "No bot connected", `Connect one so ${clients.toLowerCase()} can book and get reminders in Telegram.`];
   const idea = /^new([0-4])$/.exec(edit ?? "")?.[1];
   const start = idea === undefined ? undefined : IDEAS[Number(idea)];
   const unused = IDEAS.map((x, i) => ({ ...x, i })).filter((x) => !faqs.some((f) => plain(f.title).toLowerCase() === x.title.toLowerCase()));

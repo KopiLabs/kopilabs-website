@@ -28,13 +28,13 @@ export function AddBox({ template, used }: { template: string; used: string[] })
     <form action={addField} className="addbox">
       {ideas.length > 0 && (
         <div className="ideas">
-          <span className="note">Quick ideas:</span>
+          <span className="note">Suggestions:</span>
           {ideas.map(([n, t, o]) => <button type="button" className="chip" key={n} onClick={() => { setLabel(n); setType(t); setOptions(o ?? ""); }}>+ {n}</button>)}
         </div>
       )}
       <label className="q"><b>1. What do you want to remember about your customers?</b>
         <input className="input" name="label" value={label} maxLength={40} required placeholder="e.g. School" onChange={(e) => setLabel(e.target.value)} />
-        {taken && <span className="warn">You already have a box called {label.trim()}.</span>}
+        {taken && <span className="warn">A field called {label.trim()} already exists.</span>}
       </label>
       <fieldset className="q"><legend><b>2. How will you fill it in?</b></legend>
         <div className="kinds">
@@ -53,17 +53,17 @@ export function AddBox({ template, used }: { template: string; used: string[] })
       )}
       <fieldset className="q"><legend><b>{type === "select" ? "4" : "3"}. Who should see it?</b></legend>
         <label className="radio"><input type="radio" name="who" value="everyone" checked={who === "everyone"} onChange={() => setWho("everyone")} /> Everyone on the team</label>
-        <label className="radio"><input type="radio" name="who" value="not_staff" checked={who === "not_staff"} onChange={() => setWho("not_staff")} /> Not staff (owner, admin and front desk only)</label>
+        <label className="radio"><input type="radio" name="who" value="not_staff" checked={who === "not_staff"} onChange={() => setWho("not_staff")} /> Owner, admin and front desk only</label>
       </fieldset>
       <div className="preview" aria-live="polite">
         <span className="note">How it will look on a customer&apos;s page</span>
-        <label className="note">{label.trim() || "Your box"}
+        <label className="note">{label.trim() || "Field name"}
           {type === "select" ? <select className="input">{["Choose…", ...list].map((o, i) => <option key={i}>{o}</option>)}</select>
             : type === "checkbox" ? <select className="input"><option>Not answered</option><option>Yes</option><option>No</option></select>
             : <input className="input" type={type} readOnly tabIndex={-1} />}
         </label>
       </div>
-      <div><button className="btn primary" type="submit" disabled={!label.trim() || taken || (type === "select" && list.length < 2)}>Add this box</button></div>
+      <div><button className="btn primary" type="submit" disabled={!label.trim() || taken || (type === "select" && list.length < 2)}>Add field</button></div>
     </form>
   );
 }
