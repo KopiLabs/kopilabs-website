@@ -63,7 +63,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           {error ? <div className="empty"><h3>The log didn&apos;t load</h3><p>Try again in a moment.</p></div>
             : rows.length === 0 ? <div className="empty"><h3>Nothing here yet</h3><p>Changes made from now on show up here.</p></div> : (
               <div className="scroll">
-                <table className="tbl">
+                <table className="tbl log">
                   <thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Fields changed</th></tr></thead>
                   <tbody>{rows.map((r) => {
                     const name = r.row_id ? names.get(r.row_id) : undefined;

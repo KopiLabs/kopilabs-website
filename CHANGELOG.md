@@ -2,6 +2,11 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 20 Dec 2026: phone layout and theme matching (Rif)
+
+- **Phones:** the side menu folds into a Menu button; the activity log reads as a list; report periods fit one row.
+- The customer list, add-customer page, import steps, tabs, service bars and selected cards now follow the business's theme.
+
 ## 20 Dec 2026: landing page with the 3D kopitiam (Jun Hong)
 
 - The top of the page has the headline on the left and a moving 3D kopitiam on the right (below the buttons on phones). The chat demo is still right under it.

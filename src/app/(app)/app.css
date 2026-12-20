@@ -822,3 +822,38 @@ a.blk { text-decoration: none; }
 .themed .panel table:not(.heat) thead th { background: var(--c-tint); }
 .themed .pbar i { background: var(--c-mark); }
 .look-row .pills { flex: none; flex-wrap: nowrap; }
+
+/* Phones: a folded menu, a readable activity log, and report periods on one row */
+.menu-box, .menu-btn { display: none; }
+@media (max-width: 760px) {
+  .side { gap: 2px; }
+  .side .biz { flex: 1 1 0; padding-bottom: 0; }
+  .menu-box { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .menu-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .menu-box:focus-visible + .menu-btn { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .menu-box:checked ~ .menu-btn { background: #f3efea; }
+  .side .menu-box:not(:checked) ~ .nav, .side .menu-box:not(:checked) ~ h4, .side .menu-box:not(:checked) ~ .me { display: none; }
+  .side .menu-box:checked ~ h4 { display: block; flex: 1 1 100%; }
+  .side .menu-box:checked ~ .nav { flex: 1 1 100%; height: 40px; justify-content: flex-start; gap: 10px; }
+  .side .menu-box:checked ~ .nav svg { display: block; }
+  .side .menu-box:checked ~ .me { display: flex; flex: 1 1 100%; margin: 8px 0 0; padding: 10px 8px 0; border-top: 1px solid var(--line); }
+  .top .period { flex: 1 0 100%; margin-left: 0; flex-wrap: nowrap; }
+  .top:has(.period) { height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+  .log thead { display: none; }
+  .log, .log tbody, .log tr, .log td { display: block; }
+  .log tr { padding: 10px 16px; border-top: 1px solid var(--line); }
+  .log td { padding: 0; border: 0; }
+  .log td:nth-child(1), .log td:nth-child(2) { display: inline; color: var(--ink3); font-size: 13px; }
+  .log td:nth-child(2)::before { content: " · "; }
+}
+
+/* Our newer pieces follow the business's theme too */
+.themed .hbars .track i { background: var(--c-mark); }
+.themed .tabs a[aria-current=page] { border-color: var(--c-mark); }
+.themed .step h2 i { background: var(--c-band); color: var(--c-on); }
+.themed.plain .step h2 i { background: var(--espresso); color: #fff; }
+.themed .crowline.chead { background: var(--c-tint); }
+.themed .addsec { box-shadow: inset 3px 0 0 var(--c-mark); }
+.themed.plain .addsec { box-shadow: none; }
+.themed .rolecard.on, .themed .picks label.on { border-color: var(--c-mark); background: var(--c-tint); }
+.themed .rolecard input, .themed .picks input { accent-color: var(--c-mark); }

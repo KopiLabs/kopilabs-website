@@ -46,6 +46,12 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
           <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
           <b>{hub.workspace.name}</b>
         </a>
+        {/* phones only: the menu stays folded until asked for. A checkbox needs no script. */}
+        <input type="checkbox" id="menu-open" className="menu-box" aria-label="Show menu" />
+        <label htmlFor="menu-open" className="menu-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          Menu{waiting > 0 && !tutor && <span className="badge">{waiting}</span>}
+        </label>
         <h4>Daily</h4>
         {link("today", "/dashboard", <>Today {waiting > 0 && !tutor && <span className="badge">{waiting}</span>}</>)}
         {link("calendar", "/dashboard/calendar", "Calendar")}
