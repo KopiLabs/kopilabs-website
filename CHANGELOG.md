@@ -2,6 +2,14 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 21 Dec 2026: weekly repeat bookings, one Settings menu, pricing cards (Jun Hong)
+
+- **New booking can repeat every week** for 4, 8 or 12 weeks. Weeks that aren't free are left out and listed in the message. Not offered for trials. Each lesson is a normal booking: it can be moved or cancelled on its own, and sends its own message.
+- **Settings:** Customer fields and Activity log keep the Settings menu on screen, like every other section. All of them share `settings/frame.tsx`.
+- **Activity log** redesigned: wider, grouped by day, with coloured Added / Changed / Deleted labels. Four filter buttons match its columns (When, Who, What happened, Fields changed) and apply on click, beside a search by name.
+- **Landing page:** the Kopi and Kopi Gao cards list what is built (team logins, booking rules, import, follow-ups, reports, activity log). Several branches says "coming soon".
+- No database change.
+
 ## 20 Dec 2026: professional wording (Rif)
 
 - Setup steps, custom fields ("boxes" are now "fields"), Today page prompts and bot status read more professionally. Wording only.

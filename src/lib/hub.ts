@@ -309,10 +309,10 @@ export async function freeTimes(serviceId: string, providerId: string, days = 21
   return ((data ?? []) as { start_at: string }[]).map((r) => r.start_at);
 }
 
-export type Service = { id: string; name: string; duration_min: number };
+export type Service = { id: string; name: string; duration_min: number; is_trial: boolean };
 export async function servicesOf(w: Workspace): Promise<Service[]> {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("services").select("id,name,duration_min").eq("workspace_id", w.id).eq("active", true).order("name");
+  const { data } = await supabase.from("services").select("id,name,duration_min,is_trial").eq("workspace_id", w.id).eq("active", true).order("name");
   return (data ?? []) as Service[];
 }
 
