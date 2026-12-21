@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
 import { lookVars, readLook } from "@/lib/calendar-look";
+import { sampleChatsFor } from "@/lib/sample";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
+import { WaitingBadge } from "./inbox/Waiting";
 
 type Ready = Extract<Hub, { workspace: Workspace }>;
 
@@ -18,6 +20,7 @@ const ICONS: Record<string, string> = {
   invoices: "M6 3h9l4 4v14H6V3ZM14 3v5h5M9 12h7M9 16h7",
   Leads: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
   Matches: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
+  inbox: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
   Inbox: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
   payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
   Payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
@@ -28,7 +31,7 @@ const Icon = ({ of }: { of: string }) => (
 
 // Rendered by each dashboard page (not a layout), because layouts are reused after a redirect and would show a stale menu.
 // The menu follows the design: a tutor sees less than an owner, a solo practice has Matches, all words come from the vocab.
-export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub: Ready; v: Vocab; waiting?: number; active?: "today" | "calendar" | "contacts" | "settings" | "account" | "team" | "reports" | "invoices" | "payments"; children: ReactNode }) {
+export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub: Ready; v: Vocab; waiting?: number; active?: "today" | "inbox" | "calendar" | "contacts" | "settings" | "account" | "team" | "reports" | "invoices" | "payments"; children: ReactNode }) {
   const solo = hub.workspace.type === "solo";
   const tutor = hub.role === "provider";
   const deskOnly = hub.role === "front_desk"; // sees every customer and booking, but not settings, team or money
@@ -36,7 +39,8 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
 
   const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
-  const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox"] : ["Leads", "Inbox"]; // Payments is live for owner and admin
+  const inbox = sampleChatsFor(hub.workspace.slug) && !tutor; // a sample for now: only in the businesses listed in lib/sample.ts, not on the live site for everyone
+  const later = (tutor ? ["Inbox"] : solo ? ["Matches", "Inbox"] : ["Leads", "Inbox"]).filter((x) => !(inbox && x === "Inbox")); // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
     <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
   );
@@ -52,10 +56,11 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         <input type="checkbox" id="menu-open" className="menu-box" aria-label="Show menu" />
         <label htmlFor="menu-open" className="menu-btn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-          Menu{waiting > 0 && !tutor && <span className="badge">{waiting}</span>}
+          Menu{inbox ? <WaitingBadge real={waiting} /> : waiting > 0 && !tutor && <span className="badge">{waiting}</span>}
         </label>
         <h4>Daily</h4>
         {link("today", "/dashboard", <>Today {waiting > 0 && !tutor && <span className="badge">{waiting}</span>}</>)}
+        {inbox && link("inbox", "/dashboard/inbox", <>Inbox <WaitingBadge /></>)}
         {link("calendar", "/dashboard/calendar", "Calendar")}
         <h4>People</h4>
         {link("contacts", "/dashboard/customers", v.contacts)}
