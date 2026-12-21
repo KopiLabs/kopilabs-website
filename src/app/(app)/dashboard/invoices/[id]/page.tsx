@@ -47,7 +47,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       <div className="top"><a className="crumb" href="/dashboard/invoices">Invoices</a><span className="crumb-sep" aria-hidden>›</span><h1>{d.number}</h1>
         <div className="add">
           {invoice.status === "unpaid" && <a className="btn primary" href="#record">Record payment</a>}
-          {invoice.status === "unpaid" && invoice.paid === 0 && (
+          {(invoice.status === "unpaid" || invoice.status === "paid") && invoice.paid === invoice.refunded && (
             <Confirm trigger="Void" triggerClass="btn danger" title={`Void ${invoice.number}?`}>
               <p className="note">A voided invoice cannot be used again. Its number stays in your records. To bill the customer, create a new invoice.</p>
               <form action={setInvoiceStatus}>{hidden("void")}<button className="btn danger" type="submit">Yes, void it</button></form>
