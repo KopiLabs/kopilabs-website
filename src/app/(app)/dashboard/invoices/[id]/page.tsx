@@ -3,7 +3,7 @@ import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS, loadDoc, longDay, statusLabel } from "@/lib/invoice-data";
-import { live, loadInvoicePayments, proofLinks } from "@/lib/payments";
+import { REASONS, enteredLate, live, loadInvoicePayments, proofLinks } from "@/lib/payments";
 import { RecordPayment } from "./RecordPayment";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
   made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], plan: ["Payment plan saved.", true], plan_removed: ["Payment plan removed.", true], months: ["Choose between 2 and 24 monthly payments, and make sure the total is large enough to split.", false], first_due: ["The first payment cannot be due before the invoice date.", false], plan_locked: ["The plan cannot be changed once a payment has been recorded.", false], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
-  method: ["Choose how it was paid.", false], amount: ["Enter an amount above $0 and no more than the balance due.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
+  method: ["Choose how it was paid.", false], amount: ["Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", false], duplicate: ["This looks like a payment that was already recorded. Check the payment history before recording it again.", false], reason: ["Say why the payment is being undone.", false], note: ["Add a short note explaining why.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
   proof_type: ["Attach PNG, JPG or PDF files only.", false], proof_big: ["A file is over 5 MB. Choose a smaller one.", false], proof_many: ["Attach up to 5 files.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -187,17 +187,20 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 <tbody>
                   {history.map((p) => (
                     <tr key={p.id} className={live(p) ? undefined : "reversed"}>
-                      <td>{longDay(p.paid_on)}</td>
+                      <td>{longDay(p.paid_on)}{live(p) && enteredLate(p, w.timezone) && <div><span className="tag amber" title="Recorded well after the day it was paid">Entered late</span></div>}</td>
                       <td>{METHODS[p.payment_method] ?? p.payment_method}</td>
                       <td>{p.reference || <span className="soft">–</span>}</td>
                       <td className={`r amt${live(p) ? "" : " struck"}`}>{money(p.total_cents)}</td>
                       <td className="soft">{new Date(p.recorded_at).toLocaleString("en-SG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.timezone })}{p.recorded_by ? ` by ${p.recorded_by}` : ""}</td>
                       <td>{p.proofs.length ? <span className="proof-links">{p.proofs.map((x, n) => proofs.get(x.path) ? <a key={x.path} href={proofs.get(x.path)} target="_blank" rel="noreferrer">{p.proofs.length > 1 ? `File ${n + 1}` : "View file"}</a> : null)}</span> : <span className="soft">–</span>}</td>
-                      <td>{live(p) ? <span className="tag teal">Received</span> : <span className="tag red" title={p.reversed_by ? `Undone by ${p.reversed_by}` : undefined}>Reversed {p.reversed_at ? new Date(p.reversed_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone }) : ""}</span>}</td>
+                      <td>{live(p) ? <span className="tag teal">Received</span> : <span className="tag red" title={`${p.reversed_by ? `Undone by ${p.reversed_by}. ` : ""}${p.reversed_reason ? REASONS[p.reversed_reason] ?? "" : ""}${p.reversed_note ? `: ${p.reversed_note}` : ""}`}>Reversed {p.reversed_at ? new Date(p.reversed_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone }) : ""}</span>}{!live(p) && p.reversed_reason && <div className="sub">{REASONS[p.reversed_reason] ?? p.reversed_reason}{p.reversed_note ? `: ${p.reversed_note}` : ""}</div>}</td>
                       <td className="r">{live(p) && invoice.status !== "void" && (
                         <Confirm trigger="Undo" triggerClass="btn sm" title={`Undo the ${money(p.total_cents)} payment?`}>
-                          <p className="note">Use this only if it was recorded by mistake. The payment stays in the history marked as reversed, and the balance goes back up.</p>
-                          <form action={reversePayment}><input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="payment" value={p.id} /><button className="btn danger" type="submit">Yes, undo this payment</button></form>
+                          <p className="note">The payment stays in the history marked as reversed, with your reason and your name, and the balance goes back up.</p>
+                          <form action={reversePayment} className="undoform"><input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="payment" value={p.id} />
+                            <label>Why is it being undone?<select className="input" name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{Object.entries(REASONS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+                            <label>Note (needed for Other)<input className="input" name="note" maxLength={200} autoComplete="off" /></label>
+                            <button className="btn danger" type="submit">Yes, undo this payment</button></form>
                         </Confirm>
                       )}</td>
                     </tr>

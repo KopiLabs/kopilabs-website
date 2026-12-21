@@ -51,12 +51,12 @@ begin
   begin perform public.record_payment(inv, 1, 'cash'); raise exception 'FAIL: paid a paid invoice'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 
   -- undo one payment: back to partly paid, credits go, the row stays; the same one cannot be undone twice
-  perform public.reverse_payment(p2);
+  perform public.reverse_payment(p2, 'mistake');
   select * into r from public.invoices where id = inv;
   if r.status <> 'unpaid' or r.paid_cents <> 70000 or r.paid_on is not null then raise exception 'FAIL: after undoing one %', r; end if;
   if (select count(*) from public.customer_packages where invoice_id = inv) <> 0 then raise exception 'FAIL: credits stay after undo'; end if;
   if (select count(*) from public.invoice_payments where invoice_id = inv) <> 3 or (select count(*) from public.invoice_payments where invoice_id = inv and reversed_at is null) <> 2 then raise exception 'FAIL: history kept'; end if;
-  begin perform public.reverse_payment(p2); raise exception 'FAIL: undid twice'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.reverse_payment(p2, 'mistake'); raise exception 'FAIL: undid twice'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 
   -- paying the balance again does not alert "paid" a second time; a partly paid invoice cannot be voided
   begin perform public.set_invoice_status(inv, 'void'); raise exception 'FAIL: voided with payments'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
@@ -106,7 +106,7 @@ do $$ declare inv uuid; pid uuid; begin
   select id into inv from public.invoices where total_cents = 50000; select id into pid from public.invoice_payments where invoice_id = inv and reversed_at is null;
   set local role authenticated;
   begin perform public.record_payment(inv, 100, 'cash'); raise exception 'FAIL: another business recorded'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.reverse_payment(pid); raise exception 'FAIL: another business undid'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.reverse_payment(pid, 'mistake'); raise exception 'FAIL: another business undid'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 end $$;
 select 'PASS';
 rollback;

@@ -3,7 +3,7 @@ import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS } from "@/lib/invoice-data";
-import { isMonth, live, loadPayments, proofLinks, weekStart } from "@/lib/payments";
+import { REASONS, enteredLate, firstPaymentMonth, isMonth, live, loadPayments, monthRange, proofLinks, weekStart } from "@/lib/payments";
 import { Shell } from "../Shell";
 
 export const dynamic = "force-dynamic";
@@ -19,15 +19,20 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) redirect("/dashboard");
   const v = vocab(hub.workspace);
   const db = await supabaseServer();
-  const everything = await loadPayments(db, hub.workspace.id);
-  const all = everything.filter(live); // money received: reversed payments are listed below but never counted
   const today = ymdIn(hub.workspace.timezone, new Date());
   const thisMonth = today.slice(0, 7);
   const month = isMonth(q.month) ? q.month : thisMonth;
+  // read only the days this page shows (the chosen month, and this week and today for the top boxes), so the totals stay right however many payments there are
+  const mr = monthRange(month), monday0 = weekStart(today);
+  const everything = await loadPayments(db, hub.workspace.id, { from: [mr.from, monday0].sort()[0], to: [mr.to, today].sort().reverse()[0] });
+  const all = everything.filter(live); // money received: reversed payments are listed below but never counted
+  const firstMonth = await firstPaymentMonth(db, hub.workspace.id);
   const method = q.method && METHODS[q.method] ? q.method : "";
   const sum = (rs: { total_cents: number }[]) => rs.reduce((s, r) => s + r.total_cents, 0);
 
-  const months = [...new Set([thisMonth, month, ...everything.map((p) => p.paid_on.slice(0, 7))])].sort().reverse();
+  const monthsBetween: string[] = [];
+  for (let [y, m] = (firstMonth ?? thisMonth).split("-").map(Number); `${y}-${String(m).padStart(2, "0")}` <= thisMonth; m === 12 ? (y++, (m = 1)) : m++) monthsBetween.push(`${y}-${String(m).padStart(2, "0")}`);
+  const months = [...new Set([thisMonth, month, ...monthsBetween])].sort().reverse();
   const inMonth = all.filter((p) => p.paid_on.startsWith(month));
   const shown = inMonth.filter((p) => !method || p.payment_method === method);
   const listed = everything.filter((p) => p.paid_on.startsWith(month) && (!method || p.payment_method === method));
@@ -88,10 +93,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               <tbody>
                 {listed.map((p) => (
                   <tr key={p.id} className={live(p) ? undefined : "reversed"}>
-                    <td className="soft">{day(p.paid_on)}</td>
+                    <td className="soft">{day(p.paid_on)}{live(p) && enteredLate(p, hub.workspace!.timezone) && <div><span className="tag amber" title={`Recorded on ${new Date(p.recorded_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", year: "numeric", timeZone: hub.workspace!.timezone })}, well after the day it was paid`}>Entered late</span></div>}</td>
                     <td><div className="who"><span className="av">{initials(p.customer_name)}</span><b>{p.customer_name}</b></div></td>
                     <td><a className="invno" href={`/dashboard/invoices/${p.invoice_id}`}>{p.number}</a></td>
-                    <td>{live(p) ? <a href={`/dashboard/invoices/${p.invoice_id}?view=receipt`}>{p.receipt_number ?? "–"}</a> : <span className="tag red">Reversed</span>}</td>
+                    <td>{live(p) ? <a href={`/dashboard/invoices/${p.invoice_id}?view=receipt`}>{p.receipt_number ?? "–"}</a> : <><span className="tag red">Reversed</span><div className="sub" title={p.reversed_note || undefined}>{p.reversed_reason ? REASONS[p.reversed_reason] ?? p.reversed_reason : ""}</div></>}</td>
                     <td><span className="tag">{METHODS[p.payment_method] ?? "–"}</span></td>
                     <td>{p.reference || <span className="soft">–</span>}</td>
                     <td>{p.proofs.length ? <span className="proof-links">{p.proofs.map((x, n) => proofs.get(x.path) ? <a key={x.path} href={proofs.get(x.path)} target="_blank" rel="noreferrer">{p.proofs.length > 1 ? `File ${n + 1}` : "View"}</a> : null)}</span> : <span className="soft">–</span>}</td>

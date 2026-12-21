@@ -14,11 +14,17 @@ alter table public.invoices add constraint invoices_paid_within_total check (pai
 alter table public.invoices add constraint invoices_paid_status check (status <> 'paid' or paid_cents = total_cents);
 alter table public.invoices add constraint invoices_void_unpaid check (status <> 'void' or paid_cents = 0);
 
+-- why a payment was undone, kept with the row for good: a mistake, refunded to the customer, a bounced cheque, or something else (with a note).
+-- Undoing is the one way money leaves the records, so it is always explained, and a review of undone payments is easy (Payments page, CSV).
+alter table public.invoice_payments add column reversed_reason text check (reversed_reason in ('mistake', 'refunded', 'bounced', 'other'));
+alter table public.invoice_payments add column reversed_note text not null default '' check (length(reversed_note) <= 200);
+alter table public.invoice_payments add constraint invoice_payments_reason_when_reversed check (reversed_at is null or reversed_reason is not null) not valid;
+alter table public.invoice_payments add constraint invoice_payments_no_reason_when_live check (reversed_at is not null or (reversed_reason is null and reversed_note = ''));
+
 -- an invoice that is not paid cannot hold its full total (unless the total is $0), so "paid" can never be undone by a stray edit of the status
 alter table public.invoices add constraint invoices_open_has_balance check (status = 'paid' or total_cents = 0 or paid_cents < total_cents);
 
--- Records are kept: a payment row can never be deleted, and an invoice that has payments cannot be deleted, not even by a script run as the table owner.
--- Removing a whole business still works (its invoices and payments go with it).
+-- Records are kept: a payment row can never be deleted, not even by a script run as the table owner.
 create function public._invoice_payments_keep() returns trigger language plpgsql as $$
 begin
   if exists (select 1 from public.invoices i where i.id = old.invoice_id) then
@@ -27,10 +33,11 @@ begin
   return old;
 end $$;
 create trigger invoice_payments_keep before delete on public.invoice_payments for each row execute function public._invoice_payments_keep();
+-- An invoice is never deleted, so the numbers stay in order and every one can be accounted for (void it instead). Removing a whole business still works.
 create function public._invoice_keep() returns trigger language plpgsql as $$
 begin
-  if exists (select 1 from public.workspaces w where w.id = old.workspace_id) and exists (select 1 from public.invoice_payments p where p.invoice_id = old.id) then
-    raise exception 'An invoice with payments cannot be deleted' using hint = 'immutable';
+  if exists (select 1 from public.workspaces w where w.id = old.workspace_id) then
+    raise exception 'An invoice cannot be deleted; void it instead' using hint = 'immutable';
   end if;
   return old;
 end $$;
@@ -79,6 +86,15 @@ begin
   end loop;
   select coalesce(jsonb_agg(jsonb_build_object('path', e->>'path', 'name', left(coalesce(e->>'name', 'proof'), 100))), '[]') into pr from jsonb_array_elements(pr) e;
 
+  -- the same payment keyed in twice (two staff, two tabs, a double click): a reference already on a live payment of this invoice, or the same amount and
+  -- method a moment ago, is refused so money received is never overstated
+  if ref <> '' and exists (select 1 from public.invoice_payments x where x.invoice_id = p_invoice and x.reversed_at is null and x.method = p_method and lower(x.reference) = lower(ref)) then
+    raise exception 'A payment with this reference is already recorded on this invoice' using hint = 'duplicate';
+  end if;
+  if exists (select 1 from public.invoice_payments x where x.invoice_id = p_invoice and x.reversed_at is null and x.method = p_method and x.amount_cents = amt and x.recorded_at > now() - interval '2 minutes') then
+    raise exception 'This looks like a payment that was just recorded. Check the payment history first' using hint = 'duplicate';
+  end if;
+
   n := r.receipt_seq;
   if n is null then select coalesce(max(receipt_seq), 0) + 1 into n from public.invoices where workspace_id = r.workspace_id; end if;
   paid_now := r.paid_cents + amt;
@@ -113,14 +129,16 @@ grant execute on function public.record_payment(uuid, bigint, text, date, text, 
 
 -- undo one payment (a mistake). The row is kept, marked reversed with who and when. If the invoice was fully paid it goes back to unpaid, and the
 -- package credits it gave are taken back unless some are already used.
-create function public.reverse_payment(p_payment uuid)
+create function public.reverse_payment(p_payment uuid, p_reason text, p_note text default '')
 returns void language plpgsql security definer set search_path = public as $$
-declare pr record; r record;
+declare pr record; r record; note text := left(trim(coalesce(p_note, '')), 200);
 begin
   select p.invoice_id, p.amount_cents, p.reversed_at into pr from public.invoice_payments p where p.id = p_payment;
   if not found then raise exception 'Not allowed' using hint = 'not_allowed'; end if;
   select i.workspace_id, i.status into r from public.invoices i where i.id = pr.invoice_id for update;
   if not public.is_staff(r.workspace_id) then raise exception 'Not allowed' using hint = 'not_allowed'; end if;
+  if p_reason is null or p_reason not in ('mistake', 'refunded', 'bounced', 'other') then raise exception 'Say why the payment is being undone' using hint = 'reason'; end if;
+  if p_reason = 'other' and length(note) < 3 then raise exception 'Add a short note explaining why' using hint = 'note'; end if;
   if pr.reversed_at is not null or r.status = 'void' then raise exception 'That change is not allowed' using hint = 'status'; end if;
   if r.status = 'paid' then
     if exists (select 1 from public.customer_packages where invoice_id = pr.invoice_id and sessions_used > 0) then
@@ -128,12 +146,13 @@ begin
     end if;
     delete from public.customer_packages where invoice_id = pr.invoice_id;
   end if;
-  update public.invoice_payments set reversed_at = now(), reversed_by = auth.uid(), reversed_by_email = coalesce((select u.email from auth.users u where u.id = auth.uid()), '')
+  update public.invoice_payments set reversed_at = now(), reversed_by = auth.uid(), reversed_by_email = coalesce((select u.email from auth.users u where u.id = auth.uid()), ''),
+         reversed_reason = p_reason, reversed_note = note
   where id = p_payment;
   update public.invoices set paid_cents = paid_cents - pr.amount_cents, status = 'unpaid', paid_on = null, payment_method = null where id = pr.invoice_id;
 end $$;
-revoke execute on function public.reverse_payment(uuid) from public, anon;
-grant execute on function public.reverse_payment(uuid) to authenticated, service_role;
+revoke execute on function public.reverse_payment(uuid, text, text) from public, anon;
+grant execute on function public.reverse_payment(uuid, text, text) to authenticated, service_role;
 
 -- same signature as before: 'paid' pays the whole balance, 'unpaid' undoes every payment, 'void' only when nothing has been paid
 create or replace function public.set_invoice_status(p_invoice uuid, p_status text, p_method text default null, p_paid_on date default null,
@@ -152,7 +171,7 @@ begin
   elsif p_status = 'unpaid' then
     if r.paid_cents = 0 then raise exception 'That change is not allowed' using hint = 'status'; end if;
     for pid in select id from public.invoice_payments where invoice_id = p_invoice and reversed_at is null order by recorded_at desc loop
-      perform public.reverse_payment(pid);
+      perform public.reverse_payment(pid, 'other', 'Invoice marked unpaid');
     end loop;
   else
     raise exception 'That change is not allowed' using hint = 'status';
@@ -175,3 +194,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.bot_my_invoices(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.bot_my_invoices(uuid, uuid) to service_role;
+
+-- The chat (service key) reads the money tables through its own functions and never writes them directly: only the functions above change money,
+-- after checking who is asking. This keeps a bug or a leaked key from rewriting invoices or payments.
+revoke insert, update, delete, truncate on public.invoices, public.invoice_items, public.invoice_payments, public.customer_packages from service_role;

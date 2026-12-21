@@ -26,16 +26,22 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) redirect("/dashboard");
   const w = hub.workspace, v = vocab(w);
   const db = await supabaseServer();
-  const [inv, ws, pk, steps] = await Promise.all([
+  const [inv, ws, pk, openInv, monthInv, steps] = await Promise.all([
     db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).order("seq", { ascending: false }).limit(300),
     db.from("workspaces").select("settings").eq("id", w.id).single(),
     db.from("packages").select("id,name,sessions,price_cents,active").eq("workspace_id", w.id).order("active", { ascending: false }).order("name"),
+    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).eq("status", "unpaid").order("seq", { ascending: false }).limit(5000),
+    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).gte("issued_on", `${ymdIn(w.timezone, new Date()).slice(0, 7)}-01`).order("seq", { ascending: false }).limit(5000),
     db.from("invoice_instalments").select("invoice_id,seq,due_on,amount_cents").eq("workspace_id", w.id).limit(5000),
   ]);
   const packages = (pk.data ?? []) as Pkg[];
   const today = ymdIn(w.timezone, new Date());
   const month = today.slice(0, 7);
-  const all = (inv.data ?? []) as Row[];
+  // The list shows the latest 300, but the totals above it must count every unpaid invoice and everything issued this month, however many there are
+  const recent = (inv.data ?? []) as Row[];
+  const byId = new Map<string, Row>();
+  for (const r of [...recent, ...((openInv.data ?? []) as Row[]), ...((monthInv.data ?? []) as Row[])]) byId.set(r.id, r);
+  const all = [...byId.values()].sort((a, b) => b.number.length - a.number.length || (a.number < b.number ? 1 : -1));
   // an invoice on a monthly plan is due on its next instalment's date, not on the last one
   const stepsBy = new Map<string, { seq: number; due_on: string; amount_cents: number }[]>();
   for (const s of (steps.data ?? []) as { invoice_id: string; seq: number; due_on: string; amount_cents: number }[]) stepsBy.set(s.invoice_id, [...(stepsBy.get(s.invoice_id) ?? []), s]);
@@ -92,6 +98,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
         {listing && (
           <>
+            {recent.length >= 300 && <p className="note crosslink">The list shows your latest 300 invoices plus every unpaid one; the totals above count all of them.</p>}
             {tab === "paid" && <p className="note crosslink">Money received, by month and method, is on the <a href="/dashboard/payments">Payments</a> page.</p>}
             <form className="invfind" action="/dashboard/invoices" method="get">
               {tab !== "all" && <input type="hidden" name="tab" value={tab} />}

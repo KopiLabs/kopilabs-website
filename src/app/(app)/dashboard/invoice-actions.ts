@@ -15,7 +15,7 @@ const WHY: Record<string, string> = {
   not_allowed: "Only the owner and admin can do this.", items: "Check the items: each needs a description, a quantity and a price.",
   customer: "Choose a customer.", due: "The due date cannot be in the past.", status: "That change is not allowed.",
   reference: "That reference is too long (100 characters at most).", proof: "That file does not belong to this invoice.",
-  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due.", has_payments: "Undo the payments before voiding this invoice.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
+  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", duplicate: "This looks like a payment that was already recorded. Check the payment history before recording it again.", reason: "Say why the payment is being undone.", note: "Add a short note explaining why.", has_payments: "Undo the payments before voiding this invoice.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
 };
 
 async function manager() {
@@ -107,9 +107,9 @@ export async function setInvoicePlan(f: FormData) {
 // Undo one payment (a mistake). It stays in the history, marked reversed.
 export async function reversePayment(f: FormData) {
   const { db } = await manager();
-  const invoice = str(f, "invoice"), payment = str(f, "payment");
+  const invoice = str(f, "invoice"), payment = str(f, "payment"), reason = str(f, "reason"), note = str(f, "note").slice(0, 200);
   if (!UUID.test(invoice) || !UUID.test(payment)) redirect("/dashboard/invoices");
-  const { error } = await db.rpc("reverse_payment", { p_payment: payment });
+  const { error } = await db.rpc("reverse_payment", { p_payment: payment, p_reason: reason || null, p_note: note });
   redirect(`/dashboard/invoices/${invoice}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "undone"}`);
 }
 

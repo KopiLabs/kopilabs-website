@@ -6,27 +6,47 @@ export type Payment = {
   id: string; invoice_id: string; number: string; receipt_number: string | null; customer_name: string;
   paid_on: string; payment_method: string; total_cents: number;
   recorded_at: string; recorded_by: string; reversed_at: string | null; reversed_by: string;
-  reference: string; proofs: { path: string; name: string }[];
+  reference: string; proofs: { path: string; name: string }[]; reversed_reason: string | null; reversed_note: string;
 };
+
+// why a payment was undone (chosen when undoing; kept with it for good)
+export const REASONS: Record<string, string> = { mistake: "Recorded by mistake", refunded: "Refunded to the customer", bounced: "Cheque bounced", other: "Other" };
+// recorded well after the day it was paid (a payment entered late can change a month that was already reported)
+export const enteredLate = (p: { paid_on: string; recorded_at: string }, tz: string) =>
+  (Date.parse(`${new Date(p.recorded_at).toLocaleDateString("en-CA", { timeZone: tz })}T00:00:00Z`) - Date.parse(`${p.paid_on}T00:00:00Z`)) / 86400000 > 7;
 
 type Raw = {
   id: string; invoice_id: string; amount_cents: number; method: string; paid_on: string; recorded_at: string; recorded_by_email: string; reference: string; proofs: { path: string; name: string }[];
-  reversed_at: string | null; reversed_by_email: string;
+  reversed_at: string | null; reversed_by_email: string; reversed_reason: string | null; reversed_note: string;
   invoice: { number: string; receipt_number: string | null; customer_name: string } | { number: string; receipt_number: string | null; customer_name: string }[] | null;
 };
-const COLS = "id,invoice_id,amount_cents,method,paid_on,recorded_at,recorded_by_email,reference,proofs,reversed_at,reversed_by_email,invoice:invoices(number,receipt_number,customer_name)";
+const COLS = "id,invoice_id,amount_cents,method,paid_on,recorded_at,recorded_by_email,reference,proofs,reversed_at,reversed_by_email,reversed_reason,reversed_note,invoice:invoices(number,receipt_number,customer_name)";
 const shape = (r: Raw): Payment => {
   const inv = Array.isArray(r.invoice) ? r.invoice[0] : r.invoice;
   return { id: r.id, invoice_id: r.invoice_id, number: inv?.number ?? "", receipt_number: inv?.receipt_number ?? null, customer_name: inv?.customer_name ?? "",
     paid_on: r.paid_on, payment_method: r.method, total_cents: Number(r.amount_cents), recorded_at: r.recorded_at, recorded_by: r.recorded_by_email,
-    reversed_at: r.reversed_at, reversed_by: r.reversed_by_email, reference: r.reference ?? "", proofs: Array.isArray(r.proofs) ? r.proofs : [] };
+    reversed_at: r.reversed_at, reversed_by: r.reversed_by_email, reference: r.reference ?? "", proofs: Array.isArray(r.proofs) ? r.proofs : [], reversed_reason: r.reversed_reason, reversed_note: r.reversed_note ?? "" };
 };
 
-// every payment of the business, newest first, including reversed ones (shown as reversed and never counted as money received)
-export async function loadPayments(db: SupabaseClient, workspaceId: string): Promise<Payment[]> {
-  const { data } = await db.from("invoice_payments").select(COLS).eq("workspace_id", workspaceId).order("paid_on", { ascending: false }).order("recorded_at", { ascending: false }).limit(3000);
+// the payments of the business, newest first, including reversed ones (shown as reversed and never counted as money received).
+// With a range (YYYY-MM-DD) only those days are read, so a month's totals are right however many payments there are in all.
+export async function loadPayments(db: SupabaseClient, workspaceId: string, range?: { from: string; to: string }): Promise<Payment[]> {
+  let q = db.from("invoice_payments").select(COLS).eq("workspace_id", workspaceId);
+  if (range) q = q.gte("paid_on", range.from).lte("paid_on", range.to);
+  const { data } = await q.order("paid_on", { ascending: false }).order("recorded_at", { ascending: false }).limit(range ? 20000 : 3000);
   return ((data ?? []) as unknown as Raw[]).map(shape);
 }
+
+// the first month that has any payment, so the month picker covers every month without reading every payment
+export async function firstPaymentMonth(db: SupabaseClient, workspaceId: string): Promise<string | null> {
+  const { data } = await db.from("invoice_payments").select("paid_on").eq("workspace_id", workspaceId).order("paid_on").limit(1);
+  return data?.[0]?.paid_on?.slice(0, 7) ?? null;
+}
+
+export const monthRange = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return { from: `${m}-01`, to: `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0")}` };
+};
 
 // the history of one invoice, oldest first
 export async function loadInvoicePayments(db: SupabaseClient, workspaceId: string, invoiceId: string): Promise<Payment[]> {

@@ -25,7 +25,7 @@ paid() { admin "select paid_cents from public.invoices where id='$1'"; }
 
 say "A. eight staff hit Record payment of \$300 at the same moment on a \$1,000 invoice (only 3 should land)"
 INV=$(newinv)
-for i in 1 2 3 4 5 6 7 8; do ( as_owner "select public.record_payment('$INV',30000,'cash');" > $OUT/a$i.txt ) & done; wait
+for i in 1 2 3 4 5 6 7 8; do ( as_owner "select public.record_payment('$INV',$((30000 + i)),'cash');" > $OUT/a$i.txt ) & done; wait
 echo "succeeded: $(grep -L -i error $OUT/a*.txt | wc -l)  refused: $(grep -l -i error $OUT/a*.txt | wc -l)   paid_cents=$(paid $INV)  live payments=$(admin "select count(*) from public.invoice_payments where invoice_id='$INV' and reversed_at is null")"
 echo "  refusal reason: $(grep -h -i error $OUT/a*.txt | sort | uniq -c | head -2)"
 
@@ -37,7 +37,7 @@ echo "succeeded: $(grep -L -i error $OUT/b*.txt | wc -l) (want 1)   live payment
 say "C. a payment, an undo and a void all racing on one invoice"
 INV=$(newinv); as_owner "select public.record_payment('$INV',40000,'cash');" >/dev/null
 PID=$(admin "select id from public.invoice_payments where invoice_id='$INV' and reversed_at is null")
-( as_owner "select public.reverse_payment('$PID');" > $OUT/c1.txt ) & ( as_owner "select public.set_invoice_status('$INV','void');" > $OUT/c2.txt ) & ( as_owner "select public.record_payment('$INV',null,'cash');" > $OUT/c3.txt ) & wait
+( as_owner "select public.reverse_payment('$PID','mistake');" > $OUT/c1.txt ) & ( as_owner "select public.set_invoice_status('$INV','void');" > $OUT/c2.txt ) & ( as_owner "select public.record_payment('$INV',null,'cash');" > $OUT/c3.txt ) & wait
 echo "  end state: $(admin "select status||' paid_cents='||paid_cents from public.invoices where id='$INV'")  live payments sum=$(admin "select coalesce(sum(amount_cents),0) from public.invoice_payments where invoice_id='$INV' and reversed_at is null")"
 
 say "D. ten invoices created at the same moment: numbers must be unique and gapless"
@@ -60,7 +60,7 @@ as_owner "select public.record_payment('$INV',null,'paynow');" >/dev/null
 echo "  credit rows: $(admin "select count(*) from public.customer_packages where invoice_id='$INV'") (want 1)   total credits: $(admin "select sessions_total from public.customer_packages where invoice_id='$INV'") (want 10)   'paid' alerts: $(admin "select count(*) from public.notifications where kind='invoice_paid' and payload->>'invoice_id'='$INV' and audience='admin'") (want 1)   ledger rows: $(admin "select count(*) from public.invoice_payments where invoice_id='$INV'") (want 16)"
 CP=$(admin "select id from public.customer_packages where invoice_id='$INV'")
 as_owner "select public.use_package_session('$CP',1);" >/dev/null
-echo "  undo after a lesson was used: $(as_owner "select public.reverse_payment((select id from public.invoice_payments where invoice_id='$INV' and reversed_at is null));" | grep -o -i 'already used' | head -1) (want: already used)"
+echo "  undo after a lesson was used: $(as_owner "select public.reverse_payment((select id from public.invoice_payments where invoice_id='$INV' and reversed_at is null),'mistake');" | grep -o -i 'already used' | head -1) (want: already used)"
 
 say "H. a staff member is removed and a customer deleted while their invoices are in progress"
 INV=$(newinv); as_owner "select public.record_payment('$INV',25000,'cash');" >/dev/null
@@ -88,7 +88,7 @@ done
 say "L. five staff click Undo on the same payment at once"
 INV=$(newinv); as_owner "select public.record_payment('$INV',40000,'cash');" >/dev/null
 PID=$(admin "select id from public.invoice_payments where invoice_id='$INV' and reversed_at is null")
-for i in 1 2 3 4 5; do ( as_owner "select public.reverse_payment('$PID');" > $OUT/l$i.txt ) & done; wait
+for i in 1 2 3 4 5; do ( as_owner "select public.reverse_payment('$PID','mistake');" > $OUT/l$i.txt ) & done; wait
 echo "  undo succeeded: $(grep -L -i error $OUT/l*.txt | wc -l) (want 1)   paid_cents=$(paid $INV) (want 0, never negative)"
 
 say "M. random mayhem: 6 staff, 40 random actions each (pay any amount, undo any payment, mark paid, mark unpaid, void) on 8 shared invoices"
@@ -97,7 +97,7 @@ worker() { for n in $(seq 1 40); do
   inv=${POOL[$((RANDOM % 8))]}; k=$((RANDOM % 10)); amt=$(( (RANDOM % 60000) + 1 )); meth=$(echo cash paynow card cheque other bank_transfer | tr ' ' '\n' | shuf -n1)
   case $k in
     0|1|2|3) q="select public.record_payment('$inv',$amt,'$meth');" ;;
-    4|5|6) q="select public.reverse_payment(x.id) from (select id from public.invoice_payments where invoice_id='$inv' and reversed_at is null order by random() limit 1) x;" ;;
+    4|5|6) q="select public.reverse_payment(x.id,'mistake') from (select id from public.invoice_payments where invoice_id='$inv' and reversed_at is null order by random() limit 1) x;" ;;
     7) if [ $((RANDOM % 2)) -eq 0 ]; then q="select public.set_invoice_status('$inv','paid','$meth');"; else q="select public.set_invoice_plan('$inv',$((RANDOM % 7 + 1)));"; fi ;;
     8) q="select public.set_invoice_status('$inv','unpaid');" ;;
     9) [ $((RANDOM % 6)) -eq 0 ] && q="select public.set_invoice_status('$inv','void');" || q="select public.record_payment('$inv',null,'$meth');" ;;

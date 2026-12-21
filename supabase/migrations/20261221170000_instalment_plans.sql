@@ -17,7 +17,7 @@ create table public.invoice_instalments (
 alter table public.invoice_instalments enable row level security;
 revoke all on public.invoice_instalments from public, anon, authenticated;
 grant select on public.invoice_instalments to authenticated;
-grant all on public.invoice_instalments to service_role;
+grant select on public.invoice_instalments to service_role; -- read only: the plan is changed only by set_invoice_plan
 create policy invoice_instalments_read on public.invoice_instalments for select using (public.is_staff(workspace_id));
 
 -- the instalments always add up to the invoice total (checked when the transaction ends), and cannot be touched once a payment exists

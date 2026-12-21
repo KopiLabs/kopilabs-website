@@ -56,7 +56,7 @@ begin
   begin perform public.set_invoice_plan(inv2, 1); raise exception 'FAIL: removed plan after a payment'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 
   -- undoing a payment moves what is due back; paying everything leaves nothing due
-  perform public.reverse_payment((select id from public.invoice_payments where invoice_id = inv2 and amount_cents = 40000));
+  perform public.reverse_payment((select id from public.invoice_payments where invoice_id = inv2 and amount_cents = 40000), 'mistake');
   if (select nd_cents from public._t_next(inv2)) <> 20000 then raise exception 'FAIL: next due after undo'; end if;
   perform public.record_payment(inv2, null, 'cash');
   if (select nd_cents from public._t_next(inv2)) is not null then raise exception 'FAIL: something due on a paid invoice'; end if;
