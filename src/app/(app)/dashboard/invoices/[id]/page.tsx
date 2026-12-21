@@ -61,26 +61,6 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       </div>
       <div className="content">
         {flash && <Flash key={m} text={flash[0]} ok={flash[1]} />}
-        {invoice.status === "unpaid" && (
-          <section className="panel recordpay" id="record" aria-label="Record payment">
-            <div className="rp-text">
-              <h2>Has {invoice.customer.name} paid?</h2>
-              <p>Record the payment here. The invoice is marked paid, the receipt is created and the payment appears on the Payments page.</p>
-              <p className="rp-due">Amount due <b>{money(invoice.total)}</b></p>
-            </div>
-            <form action={setInvoiceStatus} className="rp-form">
-              {hidden("paid")}
-              <fieldset className="methodpick">
-                <legend>How was it paid?</legend>
-                {Object.entries(METHODS).map(([k, n], idx) => (
-                  <label key={k}><input type="radio" name="method" value={k} defaultChecked={idx === 0} /><span>{n}</span></label>
-                ))}
-              </fieldset>
-              <label className="rp-date">Date paid<input className="input" type="date" name="paid_on" defaultValue={today} min={invoice.issuedOn} max={today} /></label>
-              <button className="btn primary big" type="submit">Record payment of {money(invoice.total)}</button>
-            </form>
-          </section>
-        )}
         {invoice.status === "paid" && (
           <nav className="invtabs" aria-label="Document">
             <a className={!isReceipt ? "on" : ""} href={base}>Invoice {invoice.invoiceNumber}</a>
@@ -152,6 +132,26 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {d.terms && <div><span className="note">Terms</span><p className="invnote">{d.terms}</p></div>}
           {d.closing && <footer><p>{d.closing}</p></footer>}
         </article>
+        {invoice.status === "unpaid" && (
+          <section className="panel recordpay" id="record" aria-label="Record payment">
+            <div className="rp-text">
+              <h2>Has {invoice.customer.name} paid?</h2>
+              <p>Record the payment here. The invoice is marked paid, the receipt is created and the payment appears on the Payments page.</p>
+              <p className="rp-due">Amount due <b>{money(invoice.total)}</b></p>
+            </div>
+            <form action={setInvoiceStatus} className="rp-form">
+              {hidden("paid")}
+              <fieldset className="methodpick">
+                <legend>How was it paid?</legend>
+                {Object.entries(METHODS).map(([k, n], idx) => (
+                  <label key={k}><input type="radio" name="method" value={k} defaultChecked={idx === 0} /><span>{n}</span></label>
+                ))}
+              </fieldset>
+              <label className="rp-date">Date paid<input className="input" type="date" name="paid_on" defaultValue={today} min={invoice.issuedOn} max={today} /></label>
+              <button className="btn primary big" type="submit">Record payment of {money(invoice.total)}</button>
+            </form>
+          </section>
+        )}
         {!isReceipt && (
           <section className="panel payhist" aria-label="Payment history">
             <header><span>Payments on this invoice</span><span className="note">{history.some(live) ? "Paid in full" : invoice.status === "void" ? "Void" : "Nothing received yet"}</span></header>

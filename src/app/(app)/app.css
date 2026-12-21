@@ -1020,7 +1020,7 @@ tr.reversed td { color: var(--ink3); }
 @media print { .payhist { display: none; } }
 
 /* record payment: impossible to miss */
-.recordpay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 24px; margin-bottom: 18px; border: 2px solid var(--espresso); background: #fffdf9; scroll-margin-top: 80px; }
+.recordpay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 24px; margin-top: 18px; border: 2px solid var(--espresso); background: #fffdf9; scroll-margin-top: 80px; }
 .recordpay h2 { margin: 0 0 6px; font-size: 20px; }
 .recordpay p { margin: 0 0 8px; color: var(--ink2); }
 .recordpay .rp-due { color: var(--ink); font-size: 15px; }
@@ -1038,3 +1038,7 @@ tr.reversed td { color: var(--ink3); }
 .statuscell .btn { margin-left: 10px; }
 @media (max-width: 800px) { .recordpay { grid-template-columns: 1fr; } }
 @media print { .recordpay { display: none; } }
+
+/* the Record payment button glides down to the panel under the invoice */
+html:has(.recordpay) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.recordpay) { scroll-behavior: auto; } }
