@@ -1,3 +1,4 @@
+import { pageAll } from "@/lib/page-all";
 import { redirect } from "next/navigation";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
@@ -14,10 +15,10 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   const db = await supabaseServer();
   const [customers, services, packages, kids] = await Promise.all([
     // the person who pays: a parent, or an adult learning for themselves (not a child listed under a parent)
-    db.from("contacts").select("id,name").eq("workspace_id", w.id).is("parent_id", null).order("name").limit(1000),
+    pageAll<{ id: string; name: string }>((a, b) => db.from("contacts").select("id,name").eq("workspace_id", w.id).is("parent_id", null).order("name").order("id").range(a, b)),
     db.from("services").select("name,price_cents").eq("workspace_id", w.id).eq("active", true).order("name"),
     db.from("packages").select("id,name,sessions,price_cents").eq("workspace_id", w.id).eq("active", true).order("name"),
-    db.from("contacts").select("name,parent_id").eq("workspace_id", w.id).not("parent_id", "is", null).order("name").limit(2000),
+    pageAll<{ name: string; parent_id: string }>((a, b) => db.from("contacts").select("name,parent_id").eq("workspace_id", w.id).not("parent_id", "is", null).order("name").order("id").range(a, b)),
   ]);
   const kidsOf: Record<string, string[]> = {};
   for (const k of kids.data ?? []) (kidsOf[k.parent_id as string] ??= []).push(k.name as string);
