@@ -21,7 +21,7 @@ create function public._t_alert_balance() returns int language sql security defi
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
 do $$
-declare w uuid := '10000000-0000-0000-0000-00000000000a'; c uuid := '30000000-0000-0000-0000-00000000000a'; inv uuid; inv2 uuid; r record; p2 uuid;
+declare w uuid := '10000000-0000-0000-0000-00000000000a'; c uuid := '30000000-0000-0000-0000-00000000000a'; inv uuid; inv2 uuid; inv3 uuid; r record; p2 uuid;
 begin
   inv := public.create_invoice(w, c, '[{"description":"10 lessons","quantity":1,"unit_price_cents":100000,"package_id":"40000000-0000-0000-0000-00000000000a"}]'::jsonb);
 
@@ -71,6 +71,8 @@ begin
   -- the chat sees the balance
   inv2 := public.create_invoice(w, c, '[{"description":"x","quantity":1,"unit_price_cents":50000}]'::jsonb);
   perform public.record_payment(inv2, 12000, 'paynow');
+  inv3 := public.create_invoice(w, c, '[{"description":"y","quantity":1,"unit_price_cents":70000}]'::jsonb);
+  perform public.record_payment(inv3, null, 'cash');   -- a fully paid invoice to try to tamper with below
 end $$;
 
 -- the invoice and its payments can never disagree: a payment slipped in directly is refused
@@ -83,6 +85,11 @@ begin
     raise exception 'FAIL: unmatched payment'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   begin update public.invoices set paid_cents = 1 where id = inv; raise exception 'FAIL: unmatched total'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   set constraints all deferred;
+  -- records are kept: no deleting a payment or a paid invoice, and a paid invoice cannot be flipped back by editing its status
+  begin delete from public.invoice_payments where invoice_id = (select id from public.invoices where total_cents = 70000); raise exception 'FAIL: deleted a payment'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin delete from public.invoices where total_cents = 70000; raise exception 'FAIL: deleted an invoice with payments'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin update public.invoices set status = 'unpaid', paid_on = null, payment_method = null where id = (select invoice_id from public.invoice_payments where reversed_at is null group by invoice_id having sum(amount_cents) = 70000 limit 1);
+    raise exception 'FAIL: flipped a paid invoice to unpaid'; exception when check_violation then null; end;
   if (select balance_cents from public.bot_my_invoices('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-00000000000a') where id = inv) <> 38000 then raise exception 'FAIL: bot balance'; end if;
   if (select paid_cents from public.bot_my_invoices('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-00000000000a') where id = inv) <> 12000 then raise exception 'FAIL: bot paid'; end if;
 end $$;

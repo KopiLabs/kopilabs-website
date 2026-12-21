@@ -41,7 +41,7 @@ language plpgsql security definer set search_path = public as $$
 #variable_conflict use_column
 declare c record; pk record; inv uuid; tz text; today date;
 begin
-  select ct.name, ct.phone, ct.consent_at into c from public.contacts ct where ct.id = p_contact and ct.workspace_id = p_workspace and ct.kind = 'parent';
+  select ct.name, ct.phone, ct.consent_at into c from public.contacts ct where ct.id = p_contact and ct.workspace_id = p_workspace and ct.kind = 'parent' for update; -- one request at a time per customer, so a double tap cannot make two invoices
   if not found then raise exception 'Unknown contact' using hint = 'unknown_contact'; end if;
   if c.consent_at is null then raise exception 'Consent is required' using hint = 'consent_required'; end if;
   select pa.id, pa.name, pa.price_cents into pk from public.packages pa where pa.id = p_package and pa.workspace_id = p_workspace and pa.active;

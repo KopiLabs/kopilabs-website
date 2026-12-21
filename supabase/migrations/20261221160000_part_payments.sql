@@ -14,6 +14,28 @@ alter table public.invoices add constraint invoices_paid_within_total check (pai
 alter table public.invoices add constraint invoices_paid_status check (status <> 'paid' or paid_cents = total_cents);
 alter table public.invoices add constraint invoices_void_unpaid check (status <> 'void' or paid_cents = 0);
 
+-- an invoice that is not paid cannot hold its full total (unless the total is $0), so "paid" can never be undone by a stray edit of the status
+alter table public.invoices add constraint invoices_open_has_balance check (status = 'paid' or total_cents = 0 or paid_cents < total_cents);
+
+-- Records are kept: a payment row can never be deleted, and an invoice that has payments cannot be deleted, not even by a script run as the table owner.
+-- Removing a whole business still works (its invoices and payments go with it).
+create function public._invoice_payments_keep() returns trigger language plpgsql as $$
+begin
+  if exists (select 1 from public.invoices i where i.id = old.invoice_id) then
+    raise exception 'A recorded payment cannot be deleted' using hint = 'immutable';
+  end if;
+  return old;
+end $$;
+create trigger invoice_payments_keep before delete on public.invoice_payments for each row execute function public._invoice_payments_keep();
+create function public._invoice_keep() returns trigger language plpgsql as $$
+begin
+  if exists (select 1 from public.workspaces w where w.id = old.workspace_id) and exists (select 1 from public.invoice_payments p where p.invoice_id = old.id) then
+    raise exception 'An invoice with payments cannot be deleted' using hint = 'immutable';
+  end if;
+  return old;
+end $$;
+create trigger invoices_keep before delete on public.invoices for each row execute function public._invoice_keep();
+
 -- an invoice may now have several live payments
 drop index public.invoice_payments_one_active;
 
