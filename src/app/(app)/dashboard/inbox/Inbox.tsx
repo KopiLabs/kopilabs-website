@@ -1,0 +1,143 @@
+"use client";
+// The Inbox: every parent who asked for a person, on one page. Chats on the left, the open one beside it. Sample data for now (sample-chats.ts).
+import { useEffect, useRef, useState } from "react";
+import { act, ago, expired, HANDOVER, inState, initial, KEEP, lastOf, long, mmss, QUICK, latestClosed, stateOf, useSample, YOU, type Chat } from "./sample-chats";
+
+const onLaptop = () => window.matchMedia("(min-width: 761px)").matches;
+const TABS = [["open", "Open"], ["yours", "Yours"], ["closed", "Closed"]] as const;
+type Tab = (typeof TABS)[number][0];
+const Icon = ({ d }: { d: string }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
+const EMPTY: Record<Tab, string> = { open: "No open chats. When someone asks the bot for a person, they show here.", yours: "You aren't answering anyone right now.", closed: "No closed chats." };
+
+export function Inbox({ first, canSet }: { first: number | null; canSet: boolean }) {
+  const { now, chats, drafts, undoId, keepDays } = useSample();
+  const [openId, setOpenId] = useState(first);
+  const [tab, setTab] = useState<Tab>("open");
+  const [find, setFind] = useState("");
+  const [shorter, setShorter] = useState<number | null>(null); // a shorter time to keep chats, waiting for a yes because it clears some
+  const root = useRef<HTMLElement>(null), msgs = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
+
+  const wait = inState(chats, "wait"), open = [...wait, ...inState(chats, "replied"), ...inState(chats, "done")];
+  const lists: Record<Tab, Chat[]> = { open, yours: open.filter((c) => c.owner === YOU), closed: latestClosed(chats) };
+  const term = find.trim().toLowerCase();
+  const shown = lists[tab].filter((c) => !term || [c.name, c.child, ...c.msgs.map((m) => m.text)].some((x) => x.toLowerCase().includes(term)));
+  const nextFor = (id: number | null) => wait.find((c) => c.id !== id && (!c.owner || c.owner === YOU)); // not one a colleague is answering
+
+  const chat = chats.find((c) => c.id === openId), state = chat && stateOf(chat), draft = chat ? drafts[chat.id] ?? "" : "";
+  const theirs = !!chat && !!chat.owner && chat.owner !== YOU; // someone else is answering
+  const count = chat?.msgs.length ?? 0, canType = !!chat && state !== "closed" && !theirs;
+  const [when, subject, tutor] = chat?.lesson.split(", ") ?? [];
+  const next = nextFor(openId), undone = chats.find((c) => c.id === undoId);
+  const left = chat && state === "done" ? Math.max(0, HANDOVER - (now - lastOf(chat).at)) : 0;
+
+  // on a laptop, start with whoever has waited longest; a phone starts with the list
+  const start = nextFor(null)?.id ?? null, started = useRef(false);
+  useEffect(() => { if (now && !started.current) { started.current = true; if (openId === null && onLaptop()) setOpenId(start); } }, [now, openId, start]);
+  useEffect(() => { msgs.current?.scrollTo({ top: msgs.current.scrollHeight }); }, [openId, count, state]);
+  // on a phone the keyboard would cover the message before it is read, so there it waits for a tap
+  useEffect(() => { if (canType && onLaptop()) input.current?.focus({ preventScroll: true }); }, [openId, canType]);
+  // the box grows with what is typed
+  useEffect(() => { const el = input.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight + 2, 180)}px`; } }, [draft, openId, canType]);
+
+  const back = () => { const id = openId; setOpenId(null); root.current?.querySelector<HTMLElement>(`[data-chat="${id}"]`)?.focus(); };
+  const finish = (c: Chat) => { act.close(c.id); setOpenId(onLaptop() ? nextFor(c.id)?.id ?? null : null); };
+  const send = (c: Chat) => { if (draft.trim()) act.send(c.id, draft.trim()); };
+
+  const keepFor = (days: number) => { if (expired(chats, now, days).length) setShorter(days); else { act.keepFor(days); setShorter(null); } };
+  const lost = shorter === null ? 0 : expired(chats, now, shorter).length, keepName = KEEP.find(([d]) => d === keepDays)![1];
+
+  const row = (c: Chat) => {
+    const s = stateOf(c), last = lastOf(c), typed = (drafts[c.id] ?? "").trim(), since = now - last.at;
+    const who = c.owner === YOU ? "Yours" : c.owner ? `${c.owner} is replying` : "No one yet";
+    const status = s === "wait" ? `Waiting for reply, ${who.replace(/^N/, "n").replace(/^Y/, "y")}` : s === "replied" ? (last.by === "staff" ? "Replied, waiting for them" : "Kept open") : s === "done" ? `Finished, bot takes over in ${mmss(Math.max(0, HANDOVER - since))}`
+      : c.closed!.by ? `Closed by ${c.closed!.by === YOU ? "you" : c.closed!.by}` : "Closed after their ok";
+    return (
+      <li key={c.id}><button type="button" className={s} data-chat={c.id} aria-pressed={c.id === openId} onClick={() => setOpenId(c.id)}>
+        <span className="av" aria-hidden>{initial(c)}</span>
+        <span className="ib-name"><b>{c.name}</b>{" "}{c.child && <small>{c.child}&apos;s parent</small>}</span>
+        <time>{long(now - (c.closed?.at ?? last.at)) || "Now"}</time>
+        <span className="ib-said">{typed && s !== "closed" ? <><em>Draft:</em> {typed}</> : <>{last.by === "staff" && `${c.owner}: `}{last.text}</>}</span>
+        <small className="ib-status">{status}</small>
+      </button></li>
+    );
+  };
+
+  return (
+    <section className={`pc ib${chat ? " reading" : ""}`} ref={root} aria-label="Inbox">
+      <div className="ib-list">
+        <div className="ib-tools">
+          <input className="input" type="search" placeholder="Search name or message" aria-label="Search chats" value={find} onChange={(e) => setFind(e.target.value)} />
+          <div className="ib-tabs" role="group" aria-label="Which chats to show">{TABS.map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setShorter(null); }}>{label} <span>{lists[id].length}</span></button>)}</div>
+        </div>
+        {tab === "closed" && (
+          <div className="ib-keep">
+            {canSet ? <label>Keep closed chats for <select className="input" value={shorter ?? keepDays} onChange={(e) => keepFor(Number(e.target.value))}>{KEEP.map(([d, name]) => <option key={d} value={d}>{name}</option>)}</select></label> : <p>Closed chats are kept for {keepName}.</p>}
+            {shorter !== null && (
+              <div role="alert"><p>This clears {lost} older {lost === 1 ? "chat" : "chats"} now. You can&apos;t get {lost === 1 ? "it" : "them"} back.</p>
+                <button type="button" className="btn sm danger" onClick={() => { act.keepFor(shorter); setShorter(null); }}>Clear {lost === 1 ? "it" : "them"}</button><button type="button" className="btn sm" onClick={() => setShorter(null)}>Cancel</button></div>
+            )}
+          </div>
+        )}
+        {undone && (
+          <div className="pc-said" role="status"><span>{undone.name}&apos;s chat is closed. The bot is answering them again.</span>
+            <button type="button" className="btn sm" onClick={() => { act.undo(undone.id); setOpenId(undone.id); }}>Undo</button><button type="button" className="btn sm" onClick={act.dismiss}>Dismiss</button></div>
+        )}
+        {shown.length ? <ul>{shown.map(row)}</ul> : <p className="pc-none">{term ? `Nothing found for “${find.trim()}”.` : EMPTY[tab]}</p>}
+        <footer><span><span className="tag">Sample</span> Made-up parents. Nothing is sent.</span><button type="button" className="btn sm" onClick={act.another}>+ New message</button><button type="button" className="btn sm" onClick={() => { act.restart(); setTab("open"); setShorter(null); setFind(""); setOpenId(onLaptop() ? 1 : null); }}>Start again</button></footer>
+      </div>
+
+      {!chat ? <div className="ib-pick"><Icon d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
+        <b>{wait.length ? "Pick a chat to read it" : "All answered"}</b><p>{wait.length ? `${wait.length} waiting for a reply` : "No one is waiting for you."}</p></div> : (
+        <>
+          <div className="ib-chat" onKeyDown={(e) => { if (e.key === "Escape" && !onLaptop()) back(); }}>
+            <div className="ib-top">
+              <button type="button" className="btn ib-back" onClick={back}>Back</button>
+              <div><h2>{chat.name}</h2><small>{chat.child ? `${chat.child}'s parent` : "New enquiry"}</small></div>
+              {canType && <button type="button" className="btn ib-close" title="The bot answers this parent again" onClick={() => finish(chat)}>Close chat</button>}
+              {next && <button type="button" className="btn ib-next" onClick={() => setOpenId(next.id)}>Next: {next.name}</button>}
+            </div>
+            <p className="ib-ctx">{chat.lesson ? <><span>Next lesson</span> {chat.lesson}</> : "No lessons booked yet"}</p>
+            <div className="pc-msgs" ref={msgs} aria-live="polite" tabIndex={0} aria-label="Messages">
+              {chat.msgs.map((m, i) => (
+                <div key={i} className={m.by}><p>{m.text}</p>
+                  {m.by !== "note" && chat.msgs[i + 1]?.by !== m.by && <small>{m.by === "staff" ? `Sent ${ago(now - m.at)}` : ago(now - m.at)}</small>}</div>
+              ))}
+            </div>
+            {state === "closed" ? (
+              <div className="pc-own"><p>{chat.closed!.by ? `Closed by ${chat.closed!.by === YOU ? "you" : chat.closed!.by}` : "Closed after they said ok"}, {ago(now - chat.closed!.at)}. The bot is answering this parent.</p>
+                <button type="button" className="btn primary" onClick={() => { act.reopen(chat.id); setTab("open"); }}>Reopen and reply</button></div>
+            ) : theirs ? (
+              <div className="pc-own"><p>{chat.owner} is answering this parent.</p>
+                <button type="button" className="btn" onClick={() => act.takeOver(chat.id)}>Take over from {chat.owner}</button></div>
+            ) : (
+              <>
+                {state === "done" && <div className="pc-bar"><span>Looks finished. The bot takes over in {mmss(left)}.</span><button type="button" className="pc-link" onClick={() => act.keepOpen(chat.id)}>Keep open</button></div>}
+                <form onSubmit={(e) => { e.preventDefault(); send(chat); }}>
+                  {!draft && state === "wait" && <div className="pc-quick" role="group" aria-label="Quick replies. You can edit before sending.">{QUICK.map((q) => <button type="button" key={q} onClick={() => { act.type(chat.id, q); input.current?.focus(); }}>{q}</button>)}</div>}
+                  <div className="pc-write">
+                    <textarea ref={input} rows={2} aria-label={`Reply to ${chat.name}`} placeholder={`Reply to ${chat.name}. They get it on Telegram.`} maxLength={1000} value={draft} onChange={(e) => act.type(chat.id, e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && onLaptop()) { e.preventDefault(); send(chat); } }} />
+                    <button className="btn primary" type="submit" disabled={!draft.trim()}>Send</button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+          <aside className="ib-about" aria-label={`About ${chat.name}`}>
+            <div className="ib-who">
+              <span className="av" aria-hidden>{(chat.child || chat.name.split(" ").at(-1)!)[0]}</span>
+              <div><h3>{chat.child || chat.name}</h3><small>{chat.child ? `${chat.name}'s child` : "Not a customer yet"}</small></div>
+            </div>
+            <dl>
+              <div><Icon d="M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /><dt>Next lesson</dt>
+                <dd><b>{when || "None booked"}</b>{subject && <small>{subject} with {tutor}</small>}</dd></div>
+              <div><Icon d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><dt>Why they need you</dt><dd><b>{chat.msgs[0].text}</b></dd></div>
+              <div><Icon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" /><dt>In charge</dt>
+                <dd><b>{chat.owner || "No one yet"}</b>{!chat.owner && <small>Reply to take this chat</small>}</dd></div>
+            </dl>
+          </aside>
+        </>
+      )}
+    </section>
+  );
+}
