@@ -209,6 +209,29 @@ a.ag:hover { background: #fbfaf8; }
 .fl .note { font-weight: 400; color: var(--ink3); }
 .drawer .note { color: var(--ink3); font-size: 12px; }
 
+/* New booking: one question at a time */
+.nb { display: grid; gap: 0; }
+.nbdone { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 42px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.nbdone span { color: var(--ink2); font-size: 13px; }
+.nbdone b { font-weight: 600; overflow-wrap: anywhere; }
+.nbedit { padding: 6px 0; border: 0; background: none; color: var(--ink2); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nbedit:hover { color: var(--ink); }
+.nbq { display: grid; gap: 12px; padding-top: 18px; animation: nbin .18s ease-out; }
+.nbq:first-child { padding-top: 4px; }
+.nbq[hidden] { display: none; }
+@keyframes nbin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.nbq h3 { margin: 0; font-size: 16px; font-weight: 600; outline: none; }
+.nbrows { display: grid; gap: 8px; }
+.nbgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nbgrid.four { grid-template-columns: repeat(4, 1fr); }
+.nbrows button, .nbgrid button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 14px; cursor: pointer; }
+.nbrows button { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.nbrows i { flex: none; font-style: normal; font-size: 13px; color: var(--ink2); }
+.nbgrid button { padding: 0 4px; font-variant-numeric: tabular-nums; }
+.nbrows button:hover, .nbgrid button:hover { border-color: var(--c-mark, var(--ink3)); background: var(--c-tint, #f5f2ee); }
+.nbrows button[aria-pressed=true], .nbgrid button[aria-pressed=true] { border-color: var(--c-mark, var(--ink)); background: var(--c-tint, #f5f2ee); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .nbq { animation: none; } }
+
 /* Settings: side menu on the left, one section on the right */
 .setwrap { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px 24px; max-width: 960px; align-items: start; font-size: 15px; }
 .setprog { grid-column: 1 / -1; display: grid; gap: 8px; }
@@ -1005,3 +1028,4 @@ a.blk { text-decoration: none; }
   .log .lw i { width: 20px; height: 20px; }
   .log .lf { order: 4; text-align: right; }
 }
+
