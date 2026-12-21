@@ -91,15 +91,44 @@ PID=$(admin "select id from public.invoice_payments where invoice_id='$INV' and 
 for i in 1 2 3 4 5; do ( as_owner "select public.reverse_payment('$PID','mistake');" > $OUT/l$i.txt ) & done; wait
 echo "  undo succeeded: $(grep -L -i error $OUT/l*.txt | wc -l) (want 1)   paid_cents=$(paid $INV) (want 0, never negative)"
 
+say "N. refunds: eight staff refund \$300 at the same moment on a \$1,000 paid invoice (refunds + what is kept must never exceed what was paid)"
+INV=$(newinv); as_owner "select public.record_payment('$INV',null,'cash');" >/dev/null
+for i in 1 2 3 4 5 6 7 8; do ( as_owner "select public.record_refund('$INV',$((30000 + i)),'cash',null,'goodwill');" > $OUT/n$i.txt ) & done; wait
+echo "  refunds that landed: $(grep -L -i error $OUT/n*.txt | wc -l) (want 3)   refunded_cents=$(admin "select refunded_cents from public.invoices where id='$INV'")  live refunds sum=$(admin "select coalesce(sum(amount_cents),0) from public.invoice_refunds where invoice_id='$INV' and reversed_at is null")"
+
+say "O. a refund and an undo of the payment race: never both"
+INV=$(newinv); as_owner "select public.record_payment('$INV',null,'cash');" >/dev/null
+PID=$(admin "select id from public.invoice_payments where invoice_id='$INV'")
+( as_owner "select public.record_refund('$INV',60000,'cash',null,'cancelled');" > $OUT/o1.txt ) & ( as_owner "select public.reverse_payment('$PID','mistake');" > $OUT/o2.txt ) & wait
+echo "  end state: paid=$(admin "select paid_cents from public.invoices where id='$INV'") refunded=$(admin "select refunded_cents from public.invoices where id='$INV'") status=$(admin "select status from public.invoices where id='$INV'") (refunded must never exceed paid)"
+
+say "P. five staff reverse the same refund at once, and a refund + void race"
+INV=$(newinv); as_owner "select public.record_payment('$INV',null,'cash');" >/dev/null; as_owner "select public.record_refund('$INV',100000,'cash',null,'cancelled');" >/dev/null
+RID=$(admin "select id from public.invoice_refunds where invoice_id='$INV'")
+for i in 1 2 3 4 5; do ( as_owner "select public.reverse_refund('$RID','entered twice by staff');" > $OUT/p$i.txt ) & done; wait
+echo "  reversals that landed: $(grep -L -i error $OUT/p*.txt | wc -l) (want 1)   refunded_cents=$(admin "select refunded_cents from public.invoices where id='$INV'") (want 0)"
+INV=$(newinv); as_owner "select public.record_payment('$INV',null,'cash');" >/dev/null
+( as_owner "select public.record_refund('$INV',100000,'cash',null,'cancelled');" > $OUT/p6.txt ) & ( as_owner "select public.set_invoice_status('$INV','void');" > $OUT/p7.txt ) & wait
+echo "  refund+void: status=$(admin "select status from public.invoices where id='$INV'") paid=$(paid $INV) refunded=$(admin "select refunded_cents from public.invoices where id='$INV'") (void is only legal when paid = refunded)"
+
+say "Q. refund abuse: front desk, bad inputs, other workspace key"
+INV=$(newinv); as_owner "select public.record_payment('$INV',null,'cash');" >/dev/null
+echo "  front desk refund: $(as_owner "select public.record_refund('$INV',100,'cash',null,'goodwill');" $U2 | grep -o -i 'not allowed' | head -1) (want: not allowed)"
+for args in "0,'cash',null,'goodwill'" "-5,'cash',null,'goodwill'" "99999999,'cash',null,'goodwill'" "100,'bitcoin',null,'goodwill'" "100,'cash',null,'other'" "100,'cash',current_date+1,'goodwill'" "100,'cash',null,'whatever'"; do
+  echo "  record_refund($args) -> refused=$(as_owner "select public.record_refund('$INV',$args);" | grep -c -i error) (want 1)"; done
+echo "  refunded after bad inputs: $(admin "select refunded_cents from public.invoices where id='$INV'") (want 0)"
+
 say "M. random mayhem: 6 staff, 40 random actions each (pay any amount, undo any payment, mark paid, mark unpaid, void) on 8 shared invoices"
 POOL=(); for i in $(seq 1 8); do POOL+=($(newinv)); done
 worker() { for n in $(seq 1 40); do
-  inv=${POOL[$((RANDOM % 8))]}; k=$((RANDOM % 10)); amt=$(( (RANDOM % 60000) + 1 )); meth=$(echo cash paynow card cheque other bank_transfer | tr ' ' '\n' | shuf -n1)
+  inv=${POOL[$((RANDOM % 8))]}; k=$((RANDOM % 12)); amt=$(( (RANDOM % 60000) + 1 )); meth=$(echo cash paynow card cheque other bank_transfer | tr ' ' '\n' | shuf -n1)
   case $k in
     0|1|2|3) q="select public.record_payment('$inv',$amt,'$meth');" ;;
     4|5|6) q="select public.reverse_payment(x.id,'mistake') from (select id from public.invoice_payments where invoice_id='$inv' and reversed_at is null order by random() limit 1) x;" ;;
     7) if [ $((RANDOM % 2)) -eq 0 ]; then q="select public.set_invoice_status('$inv','paid','$meth');"; else q="select public.set_invoice_plan('$inv',$((RANDOM % 7 + 1)));"; fi ;;
     8) q="select public.set_invoice_status('$inv','unpaid');" ;;
+    10) q="select public.record_refund('$inv',$(( (RANDOM % 40000) + 1 )),'$meth',null,'goodwill');" ;;
+    11) q="select public.reverse_refund(x.id,'undo test') from (select id from public.invoice_refunds where invoice_id='$inv' and reversed_at is null order by random() limit 1) x;" ;;
     9) [ $((RANDOM % 6)) -eq 0 ] && q="select public.set_invoice_status('$inv','void');" || q="select public.record_payment('$inv',null,'$meth');" ;;
   esac
   as_owner "$q" >/dev/null
