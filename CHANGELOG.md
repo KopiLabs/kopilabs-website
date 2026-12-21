@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 21 Dec 2026: New booking asks one question at a time (Jun Hong)
+
+- **New booking** no longer has a "Show free times" button. Each answer opens the next question (what for, with who, which day, what time, who is it for) and folds into one line with a Change link.
+- Only people who do the chosen service are offered. A question with one possible answer is filled in. Services nobody does yet are named, with a link to Settings.
+- If the time was just taken, the form stays open with everything that was typed.
+- `staffBook` now returns a problem code instead of redirecting when a booking fails. No database change.
+
 ## 21 Dec 2026: weekly repeat bookings, one Settings menu, pricing cards (Jun Hong)
 
 - **New booking can repeat every week** for 4, 8 or 12 weeks. Weeks that aren't free are left out and listed in the message. Not offered for trials. Each lesson is a normal booking: it can be moved or cancelled on its own, and sends its own message.

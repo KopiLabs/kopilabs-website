@@ -3,8 +3,8 @@
 // decides who may do what and writes the notifications itself (client, provider and staff chat; never the person who acted).
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
-import { REPEATS } from "@/lib/calendar";
-import { addDays, getHub, midnight, minutesIn, ymdIn } from "@/lib/hub";
+import { REPEATS, timeLabel } from "@/lib/calendar";
+import { addDays, freeTimes, getHub, midnight, minutesIn, ymdIn } from "@/lib/hub";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,12 +47,31 @@ export async function markBooking(f: FormData) {
   back(f, error || !data?.length ? "denied" : "marked", true);
 }
 
+// The next 3 weeks of free times for one person and service, by day, for the New booking questions. null = it didn't load.
+export type FreeDay = { day: string; label: string; times: { at: string; label: string }[] };
+export async function freeDays(service: string, provider: string): Promise<FreeDay[] | null> {
+  if (!UUID.test(service) || !UUID.test(provider)) return null;
+  const tz = (await getHub()).workspace?.timezone;
+  if (!tz) return null;
+  let list: string[];
+  try { list = await freeTimes(service, provider); } catch { return null; }
+  const name = new Intl.DateTimeFormat("en-SG", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+  const days: FreeDay[] = [];
+  for (const at of list) {
+    const day = ymdIn(tz, new Date(at));
+    if (days.at(-1)?.day !== day) days.push({ day, label: name.format(new Date(`${day}T00:00:00Z`)).replace(",", ""), times: [] });
+    days.at(-1)!.times.push({ at, label: timeLabel(minutesIn(tz, new Date(at))) });
+  }
+  return days;
+}
+
 // Staff add a booking (phone call, walk-in). The database finds or creates the client by phone and applies the normal rules.
-export async function staffBook(f: FormData) {
+// A problem comes back as a message code, so the form stays open with everything that was typed.
+export async function staffBook(_: { problem: string } | null, f: FormData): Promise<{ problem: string } | null> {
   const service = str(f, "service"), provider = str(f, "provider"), when = str(f, "when");
-  if (!UUID.test(service) || !UUID.test(provider) || Number.isNaN(Date.parse(when)) || str(f, "name").length < 1) back(f, str(f, "name") ? "failed" : "name", true);
+  if (!UUID.test(service) || !UUID.test(provider) || Number.isNaN(Date.parse(when)) || str(f, "name").length < 1) return { problem: str(f, "name") ? "failed" : "name" };
   const hub = await getHub();
-  if (!hub.workspace) back(f, "failed");
+  if (!hub.workspace) return { problem: "failed" };
   const supabase = await supabaseServer();
   const book = (start: Date) => supabase.rpc("staff_book", {
     p_workspace: hub.workspace!.id, p_service: service, p_provider: provider, p_start: start.toISOString(),
@@ -61,10 +80,10 @@ export async function staffBook(f: FormData) {
   const { data, error } = await book(new Date(when));
   if (error) {
     const m = error.message;
-    back(f, /Phone number/.test(m) ? "phone" : /Email/.test(m) ? "email" : /name/i.test(m) ? "name" : /Not allowed/.test(m) ? "denied" : "failed", true);
+    return { problem: /Phone number/.test(m) ? "phone" : /Email/.test(m) ? "email" : /name/i.test(m) ? "name" : /Not allowed/.test(m) ? "denied" : "failed" };
   }
   const row = (data as { booking_id: string; client_on_bot: boolean }[] | null)?.[0];
-  if (!row) back(f, "unavailable", true);
+  if (!row) return { problem: "unavailable" };
   const tz = hub.workspace!.timezone, day = ymdIn(tz, new Date(when));
   let code = row!.client_on_bot ? "created" : "created_off";
 
