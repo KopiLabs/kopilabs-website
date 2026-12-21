@@ -1,6 +1,7 @@
 "use server";
 // Invoices: owner and admin only. The database numbers each invoice, works out the total and decides who may do what;
 // this file only checks what was typed. No GST (the business is not registered). Nothing is sent to anyone.
+import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
@@ -8,10 +9,12 @@ import { paynowProxy } from "@/lib/paynow";
 
 export type InvoiceState = { error?: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PROOF_TYPES: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg" };
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const WHY: Record<string, string> = {
   not_allowed: "Only the owner and admin can do this.", items: "Check the items: each needs a description, a quantity and a price.",
   customer: "Choose a customer.", due: "The due date cannot be in the past.", status: "That change is not allowed.",
+  reference: "That reference is too long (100 characters at most).", proof: "That file does not belong to this invoice.",
   discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", paid_on: "The payment date must be between the invoice date and today.",
 };
 
@@ -48,12 +51,25 @@ export async function createInvoice(_: InvoiceState, f: FormData): Promise<Invoi
 }
 
 export async function setInvoiceStatus(f: FormData) {
-  const { db } = await manager();
+  const { w, db } = await manager();
   const id = str(f, "id"), status = str(f, "status");
   if (!UUID.test(id) || !["paid", "unpaid", "void"].includes(status)) redirect("/dashboard/invoices");
   const paidOn = str(f, "paid_on");
   if (paidOn && !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) redirect(`/dashboard/invoices/${id}?m=paid_on`);
-  const { error } = await db.rpc("set_invoice_status", { p_invoice: id, p_status: status, p_method: str(f, "method") || null, p_paid_on: paidOn || null });
+  // An optional proof (photo, screenshot or PDF) is stored first in the private bucket, then the payment points at it. The database checks the path.
+  let proofPath: string | null = null, proofName: string | null = null;
+  const proof = f.get("proof");
+  if (status === "paid" && proof instanceof File && proof.size > 0) {
+    const ext = PROOF_TYPES[proof.type];
+    if (!ext) redirect(`/dashboard/invoices/${id}?m=proof_type`);
+    if (proof.size > 5 * 1024 * 1024) redirect(`/dashboard/invoices/${id}?m=proof_big`);
+    proofPath = `${w.id}/${id}/${randomUUID()}.${ext}`;
+    proofName = `${proof.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "proof"}.${ext}`;
+    const put = await db.storage.from("payment-proofs").upload(proofPath, proof, { contentType: proof.type, upsert: false });
+    if (put.error) redirect(`/dashboard/invoices/${id}?m=proof_failed`);
+  }
+  const { error } = await db.rpc("set_invoice_status", { p_invoice: id, p_status: status, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proof_path: proofPath, p_proof_name: proofName });
+  if (error && proofPath) await db.storage.from("payment-proofs").remove([proofPath]); // nothing was recorded, so the unused upload is cleaned up
   redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : status}`);
 }
 

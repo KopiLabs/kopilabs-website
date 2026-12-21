@@ -3,7 +3,8 @@ import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS, loadDoc, longDay } from "@/lib/invoice-data";
-import { live, loadInvoicePayments } from "@/lib/payments";
+import { live, loadInvoicePayments, proofLinks } from "@/lib/payments";
+import { RecordPayment } from "./RecordPayment";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
@@ -15,7 +16,8 @@ export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
   made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
-  method: ["Choose how it was paid.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
+  method: ["Choose how it was paid.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
+  proof_type: ["Attach a PNG, JPG or PDF.", false], proof_big: ["That file is over 5 MB. Choose a smaller one.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
 };
 const STATUS: Record<string, [string, string]> = { unpaid: ["Unpaid", "amber"], paid: ["Paid", "teal"], void: ["Void", ""] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +32,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const invoice = await loadDoc(db, w.id, id, "invoice");
   if (!invoice) notFound();
   const history = await loadInvoicePayments(db, w.id, id);
+  const proofs = await proofLinks(db, history);
   const receipt = view === "receipt" && invoice.status === "paid" ? await loadDoc(db, w.id, id, "receipt") : null;
   const d = receipt ?? invoice, isReceipt = !!receipt;
   const [label, tone] = isReceipt ? STATUS.paid : STATUS[d.status] ?? [d.status, ""];
@@ -133,24 +136,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {d.closing && <footer><p>{d.closing}</p></footer>}
         </article>
         {invoice.status === "unpaid" && (
-          <section className="panel recordpay" id="record" aria-label="Record payment">
-            <div className="rp-text">
-              <h2>Has {invoice.customer.name} paid?</h2>
-              <p>Record the payment here. The invoice is marked paid, the receipt is created and the payment appears on the Payments page.</p>
-              <p className="rp-due">Amount due <b>{money(invoice.total)}</b></p>
-            </div>
-            <form action={setInvoiceStatus} className="rp-form">
-              {hidden("paid")}
-              <fieldset className="methodpick">
-                <legend>How was it paid?</legend>
-                {Object.entries(METHODS).map(([k, n], idx) => (
-                  <label key={k}><input type="radio" name="method" value={k} defaultChecked={idx === 0} /><span>{n}</span></label>
-                ))}
-              </fieldset>
-              <label className="rp-date">Date paid<input className="input" type="date" name="paid_on" defaultValue={today} min={invoice.issuedOn} max={today} /></label>
-              <button className="btn primary big" type="submit">Record payment of {money(invoice.total)}</button>
-            </form>
-          </section>
+          <RecordPayment id={d.id} total={money(invoice.total)} today={today} issuedOn={invoice.issuedOn} customer={invoice.customer.name} methods={Object.entries(METHODS)} />
         )}
         {!isReceipt && (
           <section className="panel payhist" aria-label="Payment history">
@@ -159,14 +145,16 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               <div className="empty small"><p>No payment has been recorded. When one is, it stays here for good, even if it is later undone.</p></div>
             ) : (
               <table className="tbl">
-                <thead><tr><th>Paid on</th><th>Method</th><th className="r">Amount</th><th>Recorded</th><th>Status</th></tr></thead>
+                <thead><tr><th>Paid on</th><th>Method</th><th>Reference</th><th className="r">Amount</th><th>Recorded</th><th>Proof</th><th>Status</th></tr></thead>
                 <tbody>
                   {history.map((p) => (
                     <tr key={p.id} className={live(p) ? undefined : "reversed"}>
                       <td>{longDay(p.paid_on)}</td>
                       <td>{METHODS[p.payment_method] ?? p.payment_method}</td>
+                      <td>{p.reference || <span className="soft">–</span>}</td>
                       <td className={`r amt${live(p) ? "" : " struck"}`}>{money(p.total_cents)}</td>
                       <td className="soft">{new Date(p.recorded_at).toLocaleString("en-SG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.timezone })}{p.recorded_by ? ` by ${p.recorded_by}` : ""}</td>
+                      <td>{p.proof_path && proofs.get(p.proof_path) ? <a href={proofs.get(p.proof_path)} target="_blank" rel="noreferrer">View file</a> : <span className="soft">–</span>}</td>
                       <td>{live(p) ? <span className="tag teal">Received</span> : <span className="tag red" title={p.reversed_by ? `Undone by ${p.reversed_by}` : undefined}>Reversed {p.reversed_at ? new Date(p.reversed_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone }) : ""}</span>}</td>
                     </tr>
                   ))}

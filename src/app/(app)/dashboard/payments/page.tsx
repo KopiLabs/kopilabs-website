@@ -3,7 +3,7 @@ import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS } from "@/lib/invoice-data";
-import { isMonth, live, loadPayments, weekStart } from "@/lib/payments";
+import { isMonth, live, loadPayments, proofLinks, weekStart } from "@/lib/payments";
 import { Shell } from "../Shell";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const hub = await getHub();
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) redirect("/dashboard");
   const v = vocab(hub.workspace);
-  const everything = await loadPayments(await supabaseServer(), hub.workspace.id);
+  const db = await supabaseServer();
+  const everything = await loadPayments(db, hub.workspace.id);
   const all = everything.filter(live); // money received: reversed payments are listed below but never counted
   const today = ymdIn(hub.workspace.timezone, new Date());
   const thisMonth = today.slice(0, 7);
@@ -31,6 +32,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const shown = inMonth.filter((p) => !method || p.payment_method === method);
   const listed = everything.filter((p) => p.paid_on.startsWith(month) && (!method || p.payment_method === method));
   const reversedCount = listed.length - shown.length;
+  const proofs = await proofLinks(db, listed);
   const monday = weekStart(today);
   const todays = all.filter((p) => p.paid_on === today), week = all.filter((p) => p.paid_on >= monday && p.paid_on <= today);
   const split = Object.keys(METHODS).map((m) => ({ m, total: sum(inMonth.filter((p) => p.payment_method === m)), n: inMonth.filter((p) => p.payment_method === m).length })).filter((x) => x.n > 0).sort((a, b) => b.total - a.total);
@@ -82,7 +84,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             </div>
           ) : (
             <table className="tbl invlist">
-              <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Receipt</th><th>Method</th><th className="r">Amount</th></tr></thead>
+              <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Receipt</th><th>Method</th><th>Reference</th><th>Proof</th><th className="r">Amount</th></tr></thead>
               <tbody>
                 {listed.map((p) => (
                   <tr key={p.id} className={live(p) ? undefined : "reversed"}>
@@ -91,11 +93,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     <td><a className="invno" href={`/dashboard/invoices/${p.invoice_id}`}>{p.number}</a></td>
                     <td>{live(p) ? <a href={`/dashboard/invoices/${p.invoice_id}?view=receipt`}>{p.receipt_number ?? "–"}</a> : <span className="tag red">Reversed</span>}</td>
                     <td><span className="tag">{METHODS[p.payment_method] ?? "–"}</span></td>
+                    <td>{p.reference || <span className="soft">–</span>}</td>
+                    <td>{p.proof_path && proofs.get(p.proof_path) ? <a href={proofs.get(p.proof_path)} target="_blank" rel="noreferrer">View</a> : <span className="soft">–</span>}</td>
                     <td className={`r amt${live(p) ? "" : " struck"}`}>{money(p.total_cents)}</td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={5} className="r"><b>Total received, {plural(shown.length, "payment", "payments")}</b>{reversedCount > 0 && <span className="note"> ({reversedCount} reversed not counted)</span>}</td><td className="r amt">{money(sum(shown))}</td></tr></tfoot>
+              <tfoot><tr><td colSpan={7} className="r"><b>Total received, {plural(shown.length, "payment", "payments")}</b>{reversedCount > 0 && <span className="note"> ({reversedCount} reversed not counted)</span>}</td><td className="r amt">{money(sum(shown))}</td></tr></tfoot>
             </table>
           )}
         </section>

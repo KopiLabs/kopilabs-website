@@ -1042,3 +1042,17 @@ tr.reversed td { color: var(--ink3); }
 /* the Record payment button glides down to the panel under the invoice */
 html:has(.recordpay) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(.recordpay) { scroll-behavior: auto; } }
+
+.rp-row { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: start; }
+.rp-date.wide { max-width: none; }
+.rp-date .note { font-weight: 400; }
+@media (max-width: 800px) { .rp-row { grid-template-columns: 1fr; } }
+.rp-row .rp-date:last-child { max-width: none; }
+
+.rp-proof { display: grid; gap: 6px; }
+.rp-proof .lbl { font-weight: 600; font-size: 13px; }
+.rp-proof .drop { flex: none; }
+
+.drop-remove { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+.drop-remove svg { width: 13px; height: 13px; }
+.drop-remove:hover, .drop-remove:focus-visible { border-color: #f3cfc6; background: var(--red-bg); color: var(--red); }

@@ -75,6 +75,9 @@ create table public.invoice_payments (
   recorded_at    timestamptz not null default now(),
   recorded_by    uuid default auth.uid() references auth.users(id) on delete set null,
   recorded_by_email text not null default '',
+  reference      text not null default '' check (length(reference) <= 100), -- cash: the number on their own paper receipt; PayNow or bank: the transaction reference; cheque: the cheque number
+  proof_path     text,   -- optional photo or slip, in the private bucket 'payment-proofs' (first folder = business, second = invoice)
+  proof_name     text check (length(proof_name) <= 100),
   reversed_at    timestamptz,
   reversed_by    uuid references auth.users(id) on delete set null,
   reversed_by_email text not null default '',
@@ -92,8 +95,8 @@ create policy invoice_payments_read on public.invoice_payments for select using 
 create function public._invoice_payments_guard() returns trigger language plpgsql as $$
 begin
   if old.reversed_at is not null
-     or (new.id, new.workspace_id, new.invoice_id, new.amount_cents, new.method, new.paid_on, new.recorded_at, new.recorded_by, new.recorded_by_email)
-        is distinct from (old.id, old.workspace_id, old.invoice_id, old.amount_cents, old.method, old.paid_on, old.recorded_at, old.recorded_by, old.recorded_by_email) then
+     or (new.id, new.workspace_id, new.invoice_id, new.amount_cents, new.method, new.paid_on, new.recorded_at, new.recorded_by, new.recorded_by_email, new.reference, new.proof_path, new.proof_name)
+        is distinct from (old.id, old.workspace_id, old.invoice_id, old.amount_cents, old.method, old.paid_on, old.recorded_at, old.recorded_by, old.recorded_by_email, old.reference, old.proof_path, old.proof_name) then
     raise exception 'A recorded payment cannot be changed' using hint = 'immutable';
   end if;
   return new;
@@ -164,3 +167,25 @@ begin
 end $$;
 revoke execute on function public.set_invoice_status(uuid, text, text, date) from public, anon;
 grant execute on function public.set_invoice_status(uuid, text, text, date) to authenticated, service_role;
+
+-- Proof of payment files: a private bucket, owner and admin only. The first folder in a file's path is the business id, so access follows the business.
+-- A file that a payment points to can never be deleted (so the record stays complete); only an unused upload can be cleaned up.
+create function public.is_staff_path(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when split_part(p, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              then public.is_staff(split_part(p, '/', 1)::uuid) else false end
+$$;
+revoke execute on function public.is_staff_path(text) from public, anon;
+grant execute on function public.is_staff_path(text) to authenticated, service_role;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('payment-proofs', 'payment-proofs', false, 5242880, array['application/pdf', 'image/png', 'image/jpeg'])
+on conflict (id) do nothing;
+
+create policy payment_proofs_read on storage.objects for select to authenticated
+  using (bucket_id = 'payment-proofs' and public.is_staff_path(name));
+create policy payment_proofs_upload on storage.objects for insert to authenticated
+  with check (bucket_id = 'payment-proofs' and public.is_staff_path(name));
+create policy payment_proofs_remove_unused on storage.objects for delete to authenticated
+  using (bucket_id = 'payment-proofs' and public.is_staff_path(name)
+         and not exists (select 1 from public.invoice_payments p where p.proof_path = storage.objects.name));
