@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: faster dashboard, server moved next to the database (Rif)
+
+- The database is in Singapore but the website's server ran in the US East by default, so every database call crossed the world: dashboard pages took 2 to 4.5 seconds with almost no data, and saving a customer or invoice took 20 to 30 seconds. The server is now pinned to Singapore (`vercel.json` regions). No database change.
+
 ## 22 Dec 2026: Void after a full refund (Rif)
 
 - An invoice whose money was all refunded can now be voided from the invoice page (the Void button only showed when nothing had ever been paid, so a fully refunded invoice stayed open and counted as owed). Found in the first smoke test on live. No database change.
