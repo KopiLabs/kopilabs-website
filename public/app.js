@@ -404,9 +404,9 @@
     { name: 'Kopi-O', info: 'For one location', desc: 'For one location getting started with bookings in chat.', m: 79, btn: 'Ask about Kopi-O',
       feats: [['bot', 'Booking assistant on Telegram'], ['bell', 'FAQ answers and reminders'], ['store', 'Kopi Hub for one location']] },
     { name: 'Kopi', info: 'For growing teams', desc: 'For centres and studios with a growing team.', m: 149, btn: 'Ask about Kopi', rec: true,
-      feats: [['cup', 'Everything in Kopi-O'], ['users', 'More staff and providers'], ['sliders', 'Your own questions and fields']] },
-    { name: 'Kopi Gao', info: 'For several branches', desc: 'For businesses running more than one branch.', m: 249, btn: 'Talk to us',
-      feats: [['cup', 'Everything in Kopi'], ['branch', 'Several branches'], ['help', 'Priority help from us']] }
+      feats: [['cup', 'Everything in Kopi-O'], ['users', 'Team logins for your staff'], ['sliders', 'Booking rules and custom fields'], ['store', 'Import your customer list'], ['bell', 'Follow-ups and documents']] },
+    { name: 'Kopi Gao', info: 'For the full picture', desc: 'For bigger businesses that want the full picture.', m: 249, btn: 'Talk to us',
+      feats: [['cup', 'Everything in Kopi'], ['sliders', 'Reports: no-shows, busy times'], ['users', 'Activity log: who changed what'], ['help', 'Priority help from us'], ['branch', 'Several branches (coming soon)']] }
   ];
   const INCLUDES = ['Book, move and cancel with buttons', 'Daily summary of tomorrow', 'Staff alerts in Telegram'];
   const perMonth = (p, f) => (f === 'yearly' ? Math.round(p.m * (1 - YEARLY_OFF)) : p.m);

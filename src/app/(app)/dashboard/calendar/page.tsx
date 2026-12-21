@@ -2,13 +2,13 @@ import { cookies } from "next/headers";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, setupSteps, servicesOf, vocab, ymdIn } from "@/lib/hub";
+import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, setupSteps, servicesOf, teachersOf, vocab, ymdIn } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
 import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
-import { cancelBooking, markBooking, rescheduleBooking, staffBook } from "../booking-actions";
-import WhoFields from "./WhoFields";
+import { cancelBooking, markBooking, rescheduleBooking } from "../booking-actions";
+import { NewBooking } from "./NewBooking";
 import Confirm from "../Confirm";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ const addMonths = (ymd: string, n: number) => {
 };
 const validYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; s?: string; pv?: string; for?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; for?: string }> }) {
   const q = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return null;
@@ -265,7 +265,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     failed: ["That didn't work. Refresh and try again.", false],
   };
   const warn = /^closed_(?:part_)?warn(\d+)$/.exec(q.m ?? "");
-  const flash = warn
+  // repeat_8_2026-12-29: booked weekly for 8 weeks, except the days listed
+  const rpt = /^repeat(_off)?_(\d+)((?:_\d{4}-\d{2}-\d{2})*)$/.exec(q.m ?? "");
+  const repeated = (): [string, boolean] => {
+    const missed = rpt![3].split("_").filter(validYmd), all = Number(rpt![2]);
+    return [`Booked ${all - missed.length} of ${all} weeks.${missed.length ? ` Not booked (not free, or outside working hours): ${missed.map((d) => fmtDay(d, { weekday: "short", day: "numeric", month: "short" })).join(", ")}.` : ""}${rpt![1] ? ` This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message.` : ""}`, true];
+  };
+  const flash = rpt ? repeated() : warn
     ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. See below.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
@@ -341,10 +347,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const wantNew = q.new === "1" && !sel && allProviders.length > 0;
   const services = wantNew ? await servicesOf(w) : [];
-  const chosenService = services.find((x) => x.id === q.s);
-  // one person to pick from: pick them
-  const newProvider = allProviders.find((p) => p.id === (tutor ? own : q.pv ?? (allProviders.length === 1 ? allProviders[0].id : undefined)));
-  const newSlots = wantNew && chosenService && newProvider ? await freeTimes(chosenService.id, newProvider.id) : [];
+  // only offer who can really be booked: people who do the service, and services somebody does
+  const teachers = wantNew && services.length ? await teachersOf(services.map((x) => x.id)) : new Map<string, string[]>();
+  const mayBook = tutor ? allProviders.filter((p) => p.id === own) : allProviders;
+  const offers = services.map((x) => ({ id: x.id, name: x.name, min: x.duration_min, trial: x.is_trial, by: mayBook.filter((p) => teachers.get(x.id)?.includes(p.id)).map((p) => ({ id: p.id, name: p.name })) }));
   // saved customers to pick from, and who the panel was opened for (row level security limits who can be looked up)
   const people = wantNew ? (await contactsAndBookings(w)).contacts : [];
   const forWho = people.find((c) => c.id === q.for);
@@ -352,43 +358,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "",
     students: people.filter((k) => k.parent_id === c.id && k.kind === "student").map((k) => k.name),
   }));
-  const here = href({ new: true }) + (forWho ? `&for=${forWho.id}` : "") + (chosenService ? `&s=${chosenService.id}` : "") + (newProvider && !tutor ? `&pv=${newProvider.id}` : "");
   const newCard = wantNew && (
     <aside className="drawer" role="dialog" aria-label={`New ${v.session.toLowerCase()}`}>
       <div className="dh"><h2>New booking</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
-      <form method="get" action="/dashboard/calendar" className="dc">
-        <input type="hidden" name="new" value="1" />{forWho && <input type="hidden" name="for" value={forWho.id} />}<input type="hidden" name="v" value={view} /><input type="hidden" name="d" value={ymd} />{!tutor && picked.length > 0 && <input type="hidden" name="p" value={picked.join(",")} />}
-        <label className="fl">What for?
-          <select className="input" name="s" required defaultValue={chosenService?.id ?? ""}>
-            <option value="" disabled>Pick one…</option>
-            {services.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.duration_min} min)</option>)}
-          </select>
-        </label>
-        {!tutor && (
-          <label className="fl">With who?
-            <select className="input" name="pv" required defaultValue={newProvider?.id ?? ""}>
-              <option value="" disabled>Pick one…</option>
-              {allProviders.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-        )}
-        <button className="btn sm" type="submit">{chosenService && newProvider ? "Refresh times" : "Show free times"}</button>
-      </form>
-      {chosenService && newProvider && (
-        <form action={staffBook} className="dc">
-          <input type="hidden" name="service" value={chosenService.id} /><input type="hidden" name="provider" value={newProvider.id} /><input type="hidden" name="back" value={here} />
-          <label className="fl">When?
-            <select className="input" name="when" required defaultValue="">
-              <option value="" disabled>{newSlots.length ? "Pick a time…" : "No free times in the next 3 weeks"}</option>
-              {times(newSlots)}
-            </select>
-          </label>
-          {!newSlots.length && <p className="note">Check that {newProvider.name} does {chosenService.name} and has working hours{tutor ? "" : <>, in <a href="/dashboard/settings?s=team">Settings</a></>}.</p>}
-          <WhoFields key={forWho?.id ?? "new"} people={saved} start={forWho?.id} guardian={v.guardian} client={v.client} />
-          <p className="note">If this {v.client.toLowerCase()} is already on the bot, they get a message. If not, your team is told and nobody can message them.</p>
-          <button className="btn primary" type="submit" disabled={!newSlots.length}>Book it</button>
-        </form>
-      )}
+      <NewBooking key={forWho?.id ?? "new"} offers={offers} tutor={tutor}
+        problems={Object.fromEntries(Object.entries(FLASH).filter(([, [, ok]]) => !ok).map(([k, [text]]) => [k, text]))} people={saved} who={forWho?.id} guardian={v.guardian} client={v.client} session={v.session.toLowerCase()} />
     </aside>
   );
 

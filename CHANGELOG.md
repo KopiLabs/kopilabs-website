@@ -2,6 +2,21 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 21 Dec 2026: New booking asks one question at a time (Jun Hong)
+
+- **New booking** no longer has a "Show free times" button. Each answer opens the next question (what for, with who, which day, what time, who is it for) and folds into one line with a Change link.
+- Only people who do the chosen service are offered. A question with one possible answer is filled in. Services nobody does yet are named, with a link to Settings.
+- If the time was just taken, the form stays open with everything that was typed.
+- `staffBook` now returns a problem code instead of redirecting when a booking fails. No database change.
+
+## 21 Dec 2026: weekly repeat bookings, one Settings menu, pricing cards (Jun Hong)
+
+- **New booking can repeat every week** for 4, 8 or 12 weeks. Weeks that aren't free are left out and listed in the message. Not offered for trials. Each lesson is a normal booking: it can be moved or cancelled on its own, and sends its own message.
+- **Settings:** Customer fields and Activity log keep the Settings menu on screen, like every other section. All of them share `settings/frame.tsx`.
+- **Activity log** redesigned: wider, grouped by day, with coloured Added / Changed / Deleted labels. Four filter buttons match its columns (When, Who, What happened, Fields changed) and apply on click, beside a search by name.
+- **Landing page:** the Kopi and Kopi Gao cards list what is built (team logins, booking rules, import, follow-ups, reports, activity log). Several branches says "coming soon".
+- No database change.
+
 ## 21 Dec 2026: packages, PayNow QR, bot hooks and one simple word list (Rif)
 
 - Packages: sell a bundle ("10 sessions, $600") on an invoice; once paid the customer holds the credits ("7 of 10 left") and the team ticks one off. Packages and the invoice details now live on tabs of the Invoices page, which also shows a money summary, overdue invoices, search and status tabs.

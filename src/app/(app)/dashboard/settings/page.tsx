@@ -8,6 +8,7 @@ import { Shell } from "../Shell";
 import { HoursForm } from "./HoursForm";
 import { Theme } from "./Theme";
 import { BotAndFaq } from "./bot";
+import { SettingsFrame, pagesFor } from "./frame";
 import { Head } from "./head";
 import { Business, Privacy, Rules, type Biz, type Faq } from "./more";
 
@@ -86,21 +87,18 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const does = (p: string) => activeServices.filter((x) => links.some((l) => l.provider_id === p && l.service_id === x.id));
   const hoursOf = (p: string) => rules.filter((r) => r.provider_id === p);
 
-  // `done` marks the five steps a new business needs; the others are never "to do"
-  const sections: { id: string; label: string; done?: boolean }[] = [
-    { id: "business", label: "Business", done: w.name.trim().length > 1 },
-    { id: "theme", label: "Theme" },
-    { id: "rules", label: "Booking rules" },
-    { id: "services", label: "Services", done: activeServices.length > 0 },
-    { id: "team", label: solo ? "You" : "Team", done: activeProviders.length > 0 && activeProviders.every((p) => does(p.id).length > 0) },
-    { id: "hours", label: "Working hours", done: activeProviders.length > 0 && activeProviders.every((p) => hoursOf(p.id).length > 0) },
-    { id: "bot", label: "Bot and FAQ", done: bots.some((b) => b.status === "active") },
-    { id: "privacy", label: "Privacy and data" },
+  // the five steps a new business needs; the other screens are never "to do"
+  const steps = [
+    { id: "business", done: w.name.trim().length > 1 },
+    { id: "services", done: activeServices.length > 0 },
+    { id: "team", done: activeProviders.length > 0 && activeProviders.every((p) => does(p.id).length > 0) },
+    { id: "hours", done: activeProviders.length > 0 && activeProviders.every((p) => hoursOf(p.id).length > 0) },
+    { id: "bot", done: bots.some((b) => b.status === "active") },
   ];
-  const steps = sections.filter((x) => x.done !== undefined);
-  const finished = steps.filter((x) => x.done).length, ready = finished === steps.length;
-  const at = Math.max(0, sections.findIndex((x) => x.id === (wanted ?? sections.find((y) => y.done === false)?.id)));
-  const here = sections[at], next = sections.slice(at + 1).find((x) => x.done !== undefined);
+  const sections = pagesFor(w).filter((x) => x.id !== "fields" && x.id !== "activity"); // those two are pages of their own
+  const ready = steps.every((x) => x.done), isDone = (id: string) => steps.find((x) => x.id === id)?.done;
+  const at = Math.max(0, sections.findIndex((x) => x.id === (wanted ?? steps.find((y) => !y.done)?.id)));
+  const here = sections[at], next = sections.slice(at + 1).find((x) => isDone(x.id) !== undefined);
   const href = (s: string, e?: string) => `/dashboard/settings?s=${s}${e ? `&edit=${e}` : ""}`;
   const flash = m ? FLASH[m] : undefined;
 
@@ -108,155 +106,131 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const editing = (here.id === "services" && (edit === "new" || !!service)) || (here.id === "team" && ((edit === "new" && !solo) || !!provider)) || (here.id === "hours" && !!hoursFor);
 
   return (
-    <Shell hub={hub} v={v} active="settings">
-      <div className="top"><h1>Settings</h1></div>
-      <div className="content">
-        <div className="setwrap">
-          {!ready && (
-            <div className="setprog">
-              <div><b>Set up your business</b><span>{finished} of {steps.length} done</span></div>
-              <div className="pbar" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={finished}><i style={{ width: `${(finished / steps.length) * 100}%` }} /></div>
+    <SettingsFrame hub={hub} v={v} at={here.id} steps={steps}>
+      {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
+
+      {here.id === "business" && <Business key={JSON.stringify(biz)} biz={biz} owner={owner} clients={v.clients} />}
+      {here.id === "theme" && <Theme raw={w.look} owner={owner} session={v.session} />}
+      {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
+      {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}
+
+      {here.id === "services" && !editing && (
+        <>
+          <Head sign="services" title="Services" line="What people can book with you." action={<a className="btn primary" href={href("services", "new")}>Add service</a>} />
+          {services.length === 0 && <p className="none">No services yet. Add your first one.</p>}
+          {[...activeServices, ...services.filter((x) => !x.active)].map((x) => (
+            <div className="sitem" key={x.id}>
+              <div>
+                <b className={x.active ? "" : "off"}>{x.name}</b> {x.is_trial && <span className="tag teal">First-time offer</span>} {!x.active && <span className="tag">Hidden</span>}
+                <p>{x.duration_min} min{x.price_cents ? `, $${dollars(x.price_cents)}` : ""}{x.capacity > 1 ? `, up to ${x.capacity} people at once` : ""}</p>
+                {x.active && activeProviders.length > 0 && !activeProviders.some((p) => does(p.id).some((d) => d.id === x.id)) && <p className="warn">Nobody does this yet, so it can&apos;t be booked. Choose who under {solo ? "You" : "Team"}.</p>}
+              </div>
+              {x.active ? <a className="btn" href={href("services", x.id)} aria-label={`Edit ${x.name}`}>Edit</a> : (
+                <form action={setServiceActive}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="active" value="1" /><button className="btn" type="submit">Show again</button></form>
+              )}
             </div>
+          ))}
+        </>
+      )}
+      {here.id === "services" && editing && (
+        <>
+          <Head sign="services" title={service ? "Edit service" : "Add a service"} line="The bot and booking page show these details." />
+          <form action={saveService} className="sform setbox" key={edit}>
+            {service && <input type="hidden" name="id" value={service.id} />}
+            <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={service?.name} /></label>
+            <label className="fl">Short description (optional)<input className="input" name="description" maxLength={150} defaultValue={service?.description} placeholder="e.g. One-to-one, for pupils who need to catch up" /><span className="note">The bot shows this under the service, to help people choose.</span></label>
+            <div className="two">
+              <label className="fl">Length (minutes)<input className="input" name="duration" type="number" min={5} max={480} required defaultValue={service?.duration_min ?? 60} /></label>
+              <label className="fl">Price in $ (optional)<input className="input" name="price" inputMode="decimal" maxLength={8} pattern="\d{1,5}(\.\d{1,2})?" title="A number like 45 or 45.50" defaultValue={service?.price_cents ? dollars(service.price_cents) : ""} /></label>
+            </div>
+            {!service && <label className="fl">How many people at once<input className="input" name="capacity" type="number" min={1} max={100} required defaultValue={1} /><span className="note">1 for one-to-one, more for a group. This can&apos;t be changed later.</span></label>}
+            <label className="chk"><input type="checkbox" name="trial" defaultChecked={service?.is_trial} /> This is a first-time offer</label>
+            {service && <p className="note">{v.sessions} already booked keep their old length.</p>}
+            <div className="acts"><button className="btn primary" type="submit">Save</button><a className="btn" href={href("services")}>Cancel</a></div>
+          </form>
+          {service && (
+            <form action={setServiceActive} className="sfoot"><input type="hidden" name="id" value={service.id} /><input type="hidden" name="active" value="0" />
+              <p>Stop offering this? Hide it. {v.sessions} already booked stay.</p><button className="btn" type="submit">Hide service</button></form>
           )}
-          <nav className="setnav" aria-label="Settings sections">
-            {sections.map((x) => (
-              <a key={x.id} href={href(x.id)} className={x.id === here.id ? "on" : ""} aria-current={x.id === here.id ? "page" : undefined}>
-                {x.label}
-                {!ready && x.done !== undefined && (x.done ? <span className="sdone" role="img" aria-label="Done">✓</span> : <span className="todo">To do</span>)}
-              </a>
-            ))}
-            <a href="/dashboard/settings/fields">Customer fields</a>
-            <a href="/dashboard/settings/activity">Activity log</a>
-          </nav>
+        </>
+      )}
 
-          <section className="panel setbody">
-            {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
+      {here.id === "team" && !editing && (
+        <>
+          <Head sign="team" title={solo ? "You" : v.providers} line={solo ? "Your name, and which services you do." : "Who people can book, and which services they do."} action={!solo && <a className="btn primary" href={href("team", "new")}>Add {one}</a>} />
+          {providers.length === 0 && <p className="none">Nobody here yet. Add your first {one}.</p>}
+          {[...activeProviders, ...providers.filter((x) => !x.active)].map((p) => (
+            <div className="sitem" key={p.id}>
+              <div>
+                <b className={p.active ? "" : "off"}>{p.name}</b> {!p.active && <span className="tag">Hidden</span>}
+                {p.active && (does(p.id).length ? <p>{does(p.id).map((x) => x.name).join(", ")}</p> : <p className="warn">No services chosen, so can&apos;t be booked.</p>)}
+              </div>
+              {p.active ? <a className="btn" href={href("team", p.id)} aria-label={`Edit ${p.name}`}>Edit</a> : (
+                <form action={setProviderActive}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value="1" /><button className="btn" type="submit">Show again</button></form>
+              )}
+            </div>
+          ))}
+          {!solo && (
+            <p className="lead" style={{ marginTop: 20 }}>Who can sign in, and what they can do, is on the <a href="/dashboard/team"><b>Team and access</b></a> page.</p>
+          )}
+        </>
+      )}
+      {here.id === "team" && editing && (
+        <>
+          <Head sign="team" title={provider ? `Edit ${provider.name}` : `Add ${one}`} line="Name, what they teach or do, and which services they take." />
+          <form action={saveProvider} className="sform setbox" key={edit}>
+            {provider && <input type="hidden" name="id" value={provider.id} />}
+            <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={provider?.name} /></label>
+            <div className="two">
+              <label className="fl">Specialities (optional)<input className="input" name="subjects" maxLength={300} defaultValue={(provider?.subjects ?? []).join(", ")} placeholder="e.g. Maths, Science" /></label>
+              {v.guardian && <label className="fl">Levels (optional)<input className="input" name="levels" maxLength={300} defaultValue={(provider?.levels ?? []).join(", ")} placeholder="P5, P6, Sec 1" /></label>}
+            </div>
+            <p className="note">Separate with commas.{v.guardian ? ` Write levels the same way as on your ${v.clients.toLowerCase()}' records.` : ""} Leave empty if it doesn&apos;t apply.</p>
+            <label className="fl">One line about them (optional)<input className="input" name="bot_line" maxLength={100} defaultValue={provider?.bot_line} placeholder="e.g. 8 years of experience" /></label>
+            <label className="chk"><input type="checkbox" name="show_in_bot" defaultChecked={provider?.show_in_bot} /> Show this line to people booking. Check they are happy with it first.</label>
+            <fieldset>
+              <legend>{solo ? "Which services do you do?" : "Which services do they do?"}</legend>
+              {activeServices.length === 0 && <p className="note">Add a service first, then come back to choose.</p>}
+              {activeServices.map((x) => (
+                <label className="chk" key={x.id}><input type="checkbox" name="service" value={x.id} defaultChecked={provider ? links.some((l) => l.provider_id === provider.id && l.service_id === x.id) : true} /> {x.name}</label>
+              ))}
+            </fieldset>
+            <div className="acts"><button className="btn primary" type="submit">Save</button><a className="btn" href={href("team")}>Cancel</a></div>
+          </form>
+          {provider && !solo && (
+            <form action={setProviderActive} className="sfoot"><input type="hidden" name="id" value={provider.id} /><input type="hidden" name="active" value="0" />
+              <p>Not working here any more? Hide them. {v.sessions} already booked stay.</p><button className="btn" type="submit">Hide {one}</button></form>
+          )}
+        </>
+      )}
 
-            {here.id === "business" && <Business key={JSON.stringify(biz)} biz={biz} owner={owner} clients={v.clients} />}
-            {here.id === "theme" && <Theme raw={w.look} owner={owner} session={v.session} />}
-            {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
-            {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}
+      {here.id === "hours" && !hoursFor && (
+        <>
+          <Head sign="hours" title="Working hours" line="People can only book inside these hours." />
+          {activeProviders.length === 0 && <p className="none">Add someone under <a href="/dashboard/settings?s=team">{solo ? "You" : "Team"}</a> first, then set their hours here.</p>}
+          {activeProviders.map((p) => {
+            const lines = hoursSummary(hoursOf(p.id));
+            return (
+              <div className="sitem" key={p.id}>
+                <div><b>{p.name}</b>{lines.length ? lines.map((l) => <p key={l}>{l}</p>) : <p className="warn">No hours yet, so can&apos;t be booked.</p>}</div>
+                <a className={`btn${lines.length ? "" : " primary"}`} href={href("hours", p.id)} aria-label={`${lines.length ? "Edit" : "Set"} hours for ${p.name}`}>{lines.length ? "Edit" : "Set hours"}</a>
+              </div>
+            );
+          })}
+        </>
+      )}
+      {here.id === "hours" && hoursFor && (
+        <>
+          <Head sign="hours" title={`Hours for ${hoursFor.name}`} line="Tap the days they work, then set the time." />
+          <HoursForm key={edit} provider={hoursFor.id} back={href("hours")} week={WEEK.map(([d, label]) => ({
+            d, label, blocks: hoursOf(hoursFor.id).filter((x) => x.weekday === d).map((x): [string, string] => [hhmm(x.start_time), hhmm(x.end_time)]),
+          }))} />
+        </>
+      )}
 
-            {here.id === "services" && !editing && (
-              <>
-                <Head sign="services" title="Services" line="What people can book with you." action={<a className="btn primary" href={href("services", "new")}>Add service</a>} />
-                {services.length === 0 && <p className="none">No services yet. Add your first one.</p>}
-                {[...activeServices, ...services.filter((x) => !x.active)].map((x) => (
-                  <div className="sitem" key={x.id}>
-                    <div>
-                      <b className={x.active ? "" : "off"}>{x.name}</b> {x.is_trial && <span className="tag teal">First-time offer</span>} {!x.active && <span className="tag">Hidden</span>}
-                      <p>{x.duration_min} min{x.price_cents ? `, $${dollars(x.price_cents)}` : ""}{x.capacity > 1 ? `, up to ${x.capacity} people at once` : ""}</p>
-                      {x.active && activeProviders.length > 0 && !activeProviders.some((p) => does(p.id).some((d) => d.id === x.id)) && <p className="warn">Nobody does this yet, so it can&apos;t be booked. Choose who under {solo ? "You" : "Team"}.</p>}
-                    </div>
-                    {x.active ? <a className="btn" href={href("services", x.id)} aria-label={`Edit ${x.name}`}>Edit</a> : (
-                      <form action={setServiceActive}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="active" value="1" /><button className="btn" type="submit">Show again</button></form>
-                    )}
-                  </div>
-                ))}
-              </>
-            )}
-            {here.id === "services" && editing && (
-              <>
-                <Head sign="services" title={service ? "Edit service" : "Add a service"} line="The bot and booking page show these details." />
-                <form action={saveService} className="sform setbox" key={edit}>
-                  {service && <input type="hidden" name="id" value={service.id} />}
-                  <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={service?.name} /></label>
-                  <label className="fl">Short description (optional)<input className="input" name="description" maxLength={150} defaultValue={service?.description} placeholder="e.g. One-to-one, for pupils who need to catch up" /><span className="note">The bot shows this under the service, to help people choose.</span></label>
-                  <div className="two">
-                    <label className="fl">Length (minutes)<input className="input" name="duration" type="number" min={5} max={480} required defaultValue={service?.duration_min ?? 60} /></label>
-                    <label className="fl">Price in $ (optional)<input className="input" name="price" inputMode="decimal" maxLength={8} pattern="\d{1,5}(\.\d{1,2})?" title="A number like 45 or 45.50" defaultValue={service?.price_cents ? dollars(service.price_cents) : ""} /></label>
-                  </div>
-                  {!service && <label className="fl">How many people at once<input className="input" name="capacity" type="number" min={1} max={100} required defaultValue={1} /><span className="note">1 for one-to-one, more for a group. This can&apos;t be changed later.</span></label>}
-                  <label className="chk"><input type="checkbox" name="trial" defaultChecked={service?.is_trial} /> This is a first-time offer</label>
-                  {service && <p className="note">{v.sessions} already booked keep their old length.</p>}
-                  <div className="acts"><button className="btn primary" type="submit">Save</button><a className="btn" href={href("services")}>Cancel</a></div>
-                </form>
-                {service && (
-                  <form action={setServiceActive} className="sfoot"><input type="hidden" name="id" value={service.id} /><input type="hidden" name="active" value="0" />
-                    <p>Stop offering this? Hide it. {v.sessions} already booked stay.</p><button className="btn" type="submit">Hide service</button></form>
-                )}
-              </>
-            )}
+      {here.id === "bot" && <BotAndFaq bots={bots} faqs={faqs} edit={edit} owner={owner} clients={v.clients} sessions={v.sessions} />}
 
-            {here.id === "team" && !editing && (
-              <>
-                <Head sign="team" title={solo ? "You" : v.providers} line={solo ? "Your name, and which services you do." : "Who people can book, and which services they do."} action={!solo && <a className="btn primary" href={href("team", "new")}>Add {one}</a>} />
-                {providers.length === 0 && <p className="none">Nobody here yet. Add your first {one}.</p>}
-                {[...activeProviders, ...providers.filter((x) => !x.active)].map((p) => (
-                  <div className="sitem" key={p.id}>
-                    <div>
-                      <b className={p.active ? "" : "off"}>{p.name}</b> {!p.active && <span className="tag">Hidden</span>}
-                      {p.active && (does(p.id).length ? <p>{does(p.id).map((x) => x.name).join(", ")}</p> : <p className="warn">No services chosen, so can&apos;t be booked.</p>)}
-                    </div>
-                    {p.active ? <a className="btn" href={href("team", p.id)} aria-label={`Edit ${p.name}`}>Edit</a> : (
-                      <form action={setProviderActive}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value="1" /><button className="btn" type="submit">Show again</button></form>
-                    )}
-                  </div>
-                ))}
-                {!solo && (
-                  <p className="lead" style={{ marginTop: 20 }}>Who can sign in, and what they can do, is on the <a href="/dashboard/team"><b>Team and access</b></a> page.</p>
-                )}
-              </>
-            )}
-            {here.id === "team" && editing && (
-              <>
-                <Head sign="team" title={provider ? `Edit ${provider.name}` : `Add ${one}`} line="Name, what they teach or do, and which services they take." />
-                <form action={saveProvider} className="sform setbox" key={edit}>
-                  {provider && <input type="hidden" name="id" value={provider.id} />}
-                  <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={provider?.name} /></label>
-                  <div className="two">
-                    <label className="fl">Specialities (optional)<input className="input" name="subjects" maxLength={300} defaultValue={(provider?.subjects ?? []).join(", ")} placeholder="e.g. Maths, Hair colour, Physiotherapy" /></label>
-                    {v.guardian && <label className="fl">Levels (optional)<input className="input" name="levels" maxLength={300} defaultValue={(provider?.levels ?? []).join(", ")} placeholder="P5, P6, Sec 1" /></label>}
-                  </div>
-                  <p className="note">Separate with commas.{v.guardian ? ` Write levels the same way as on your ${v.clients.toLowerCase()}' records.` : ""} Leave empty if it doesn&apos;t apply.</p>
-                  <label className="fl">One line about them (optional)<input className="input" name="bot_line" maxLength={100} defaultValue={provider?.bot_line} placeholder="e.g. 8 years of experience" /></label>
-                  <label className="chk"><input type="checkbox" name="show_in_bot" defaultChecked={provider?.show_in_bot} /> Show this line to people booking. Check they are happy with it first.</label>
-                  <fieldset>
-                    <legend>{solo ? "Which services do you do?" : "Which services do they do?"}</legend>
-                    {activeServices.length === 0 && <p className="note">Add a service first, then come back to choose.</p>}
-                    {activeServices.map((x) => (
-                      <label className="chk" key={x.id}><input type="checkbox" name="service" value={x.id} defaultChecked={provider ? links.some((l) => l.provider_id === provider.id && l.service_id === x.id) : true} /> {x.name}</label>
-                    ))}
-                  </fieldset>
-                  <div className="acts"><button className="btn primary" type="submit">Save</button><a className="btn" href={href("team")}>Cancel</a></div>
-                </form>
-                {provider && !solo && (
-                  <form action={setProviderActive} className="sfoot"><input type="hidden" name="id" value={provider.id} /><input type="hidden" name="active" value="0" />
-                    <p>Not working here any more? Hide them. {v.sessions} already booked stay.</p><button className="btn" type="submit">Hide {one}</button></form>
-                )}
-              </>
-            )}
-
-            {here.id === "hours" && !hoursFor && (
-              <>
-                <Head sign="hours" title="Working hours" line="People can only book inside these hours." />
-                {activeProviders.length === 0 && <p className="none">Add someone under <a href="/dashboard/settings?s=team">{solo ? "You" : "Team"}</a> first, then set their hours here.</p>}
-                {activeProviders.map((p) => {
-                  const lines = hoursSummary(hoursOf(p.id));
-                  return (
-                    <div className="sitem" key={p.id}>
-                      <div><b>{p.name}</b>{lines.length ? lines.map((l) => <p key={l}>{l}</p>) : <p className="warn">No hours yet, so can&apos;t be booked.</p>}</div>
-                      <a className={`btn${lines.length ? "" : " primary"}`} href={href("hours", p.id)} aria-label={`${lines.length ? "Edit" : "Set"} hours for ${p.name}`}>{lines.length ? "Edit" : "Set hours"}</a>
-                    </div>
-                  );
-                })}
-              </>
-            )}
-            {here.id === "hours" && hoursFor && (
-              <>
-                <Head sign="hours" title={`Hours for ${hoursFor.name}`} line="Tap the days they work, then set the time." />
-                <HoursForm key={edit} provider={hoursFor.id} back={href("hours")} week={WEEK.map(([d, label]) => ({
-                  d, label, blocks: hoursOf(hoursFor.id).filter((x) => x.weekday === d).map((x): [string, string] => [hhmm(x.start_time), hhmm(x.end_time)]),
-                }))} />
-              </>
-            )}
-
-            {here.id === "bot" && <BotAndFaq bots={bots} faqs={faqs} edit={edit} owner={owner} clients={v.clients} sessions={v.sessions} />}
-
-            {!ready && !editing && here.done && next && <div className="snext"><a className="btn" href={href(next.id)}>Next: {next.label} →</a></div>}
-          </section>
-        </div>
-      </div>
-    </Shell>
+      {!ready && !editing && isDone(here.id) && next && <div className="snext"><a className="btn" href={href(next.id)}>Next: {next.label} →</a></div>}
+    </SettingsFrame>
   );
 }

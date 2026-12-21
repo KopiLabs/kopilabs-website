@@ -3,8 +3,8 @@
 // decides who may do what and writes the notifications itself (client, provider and staff chat; never the person who acted).
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
-import { getHub, ymdIn } from "@/lib/hub";
-
+import { REPEATS, timeLabel } from "@/lib/calendar";
+import { addDays, freeTimes, getHub, midnight, minutesIn, ymdIn } from "@/lib/hub";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,22 +47,57 @@ export async function markBooking(f: FormData) {
   back(f, error || !data?.length ? "denied" : "marked", true);
 }
 
+// The next 3 weeks of free times for one person and service, by day, for the New booking questions. null = it didn't load.
+export type FreeDay = { day: string; label: string; times: { at: string; label: string }[] };
+export async function freeDays(service: string, provider: string): Promise<FreeDay[] | null> {
+  if (!UUID.test(service) || !UUID.test(provider)) return null;
+  const tz = (await getHub()).workspace?.timezone;
+  if (!tz) return null;
+  let list: string[];
+  try { list = await freeTimes(service, provider); } catch { return null; }
+  const name = new Intl.DateTimeFormat("en-SG", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+  const days: FreeDay[] = [];
+  for (const at of list) {
+    const day = ymdIn(tz, new Date(at));
+    if (days.at(-1)?.day !== day) days.push({ day, label: name.format(new Date(`${day}T00:00:00Z`)).replace(",", ""), times: [] });
+    days.at(-1)!.times.push({ at, label: timeLabel(minutesIn(tz, new Date(at))) });
+  }
+  return days;
+}
+
 // Staff add a booking (phone call, walk-in). The database finds or creates the client by phone and applies the normal rules.
-export async function staffBook(f: FormData) {
+// A problem comes back as a message code, so the form stays open with everything that was typed.
+export async function staffBook(_: { problem: string } | null, f: FormData): Promise<{ problem: string } | null> {
   const service = str(f, "service"), provider = str(f, "provider"), when = str(f, "when");
-  if (!UUID.test(service) || !UUID.test(provider) || Number.isNaN(Date.parse(when)) || str(f, "name").length < 1) back(f, str(f, "name") ? "failed" : "name", true);
+  if (!UUID.test(service) || !UUID.test(provider) || Number.isNaN(Date.parse(when)) || str(f, "name").length < 1) return { problem: str(f, "name") ? "failed" : "name" };
   const hub = await getHub();
-  if (!hub.workspace) back(f, "failed");
+  if (!hub.workspace) return { problem: "failed" };
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc("staff_book", {
-    p_workspace: hub.workspace!.id, p_service: service, p_provider: provider, p_start: new Date(when).toISOString(),
+  const book = (start: Date) => supabase.rpc("staff_book", {
+    p_workspace: hub.workspace!.id, p_service: service, p_provider: provider, p_start: start.toISOString(),
     p_name: str(f, "name"), p_phone: str(f, "phone") || null, p_email: str(f, "email") || null, p_student_name: str(f, "student") || null,
   });
+  const { data, error } = await book(new Date(when));
   if (error) {
     const m = error.message;
-    back(f, /Phone number/.test(m) ? "phone" : /Email/.test(m) ? "email" : /name/i.test(m) ? "name" : /Not allowed/.test(m) ? "denied" : "failed", true);
+    return { problem: /Phone number/.test(m) ? "phone" : /Email/.test(m) ? "email" : /name/i.test(m) ? "name" : /Not allowed/.test(m) ? "denied" : "failed" };
   }
   const row = (data as { booking_id: string; client_on_bot: boolean }[] | null)?.[0];
-  if (!row) back(f, "unavailable", true);
-  redirect(`/dashboard/calendar?v=week&d=${ymdIn(hub.workspace!.timezone, new Date(when))}&b=${row!.booking_id}&m=${row!.client_on_bot ? "created" : "created_off"}`);
+  if (!row) return { problem: "unavailable" };
+  const tz = hub.workspace!.timezone, day = ymdIn(tz, new Date(when));
+  let code = row!.client_on_bot ? "created" : "created_off";
+
+  // Repeat weekly: the same local time on the following weeks, one after another so they all find the same customer.
+  // A week that isn't free is left out and named in the message; the others stay booked.
+  const weeks = REPEATS.find((n) => n === Number(str(f, "repeat"))) ?? 1;
+  if (weeks > 1) {
+    const minute = minutesIn(tz, new Date(when)), missed: string[] = [];
+    for (let i = 1; i < weeks; i++) {
+      const d = addDays(day, i * 7);
+      const next = await book(new Date(midnight(d, tz).getTime() + minute * 60000));
+      if (next.error || !(next.data as unknown[] | null)?.length) missed.push(d);
+    }
+    code = `repeat${row!.client_on_bot ? "" : "_off"}_${weeks}${missed.map((d) => `_${d}`).join("")}`;
+  }
+  redirect(`/dashboard/calendar?v=week&d=${day}&b=${row!.booking_id}&m=${code}`);
 }
