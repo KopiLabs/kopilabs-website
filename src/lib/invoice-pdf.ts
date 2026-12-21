@@ -60,8 +60,8 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
   const bottomOfBiz = block(bizLines, M, nameBottom, 9, { color: SOFT });
   text(isReceipt ? "RECEIPT" : "INVOICE", RIGHT, top, 22, { font: bold, right: true });
   text(d.number, RIGHT, top + 30, 11, { font: bold, right: true });
-  const tone = isReceipt ? "paid" : d.status;
-  text(isReceipt ? "PAID" : d.status.toUpperCase(), RIGHT, top + 48, 9, { font: bold, color: TONE[tone] ?? SOFT, right: true });
+  const tone = isReceipt ? (d.balance > 0 ? "unpaid" : "paid") : d.status;
+  text(isReceipt ? (d.balance > 0 ? "PART PAYMENT" : "PAID") : d.status === "unpaid" && d.paid > 0 ? "PARTLY PAID" : d.status.toUpperCase(), RIGHT, top + 48, 9, { font: bold, color: TONE[tone] ?? SOFT, right: true });
   if (isReceipt) text(`For invoice ${d.invoiceNumber}`, RIGHT, top + 62, 9, { color: SOFT, right: true });
   top = Math.max(bottomOfBiz, top + 78) + 14;
   rule(top); top += 18;
@@ -111,7 +111,7 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
   top += 14;
 
   // totals
-  const need = 120;
+  const need = 120 + (isReceipt ? d.payments.length * 18 : 0);
   if (top + need > H - BOTTOM) { page = pdf.addPage([W, H]); top = M; }
   const row = (label: string, value: string, o: { strong?: boolean; color?: ReturnType<typeof rgb> } = {}) => {
     text(label, xPrice - 40, top, o.strong ? 11 : 10, { font: o.strong ? bold : reg, color: o.color ?? (o.strong ? INK : SOFT), right: true });
@@ -121,11 +121,18 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
   if (d.discount > 0) { row("Subtotal", money(d.subtotal)); row("Discount", `-${money(d.discount)}`); }
   rule(top - 4, INK, 1);
   top += 6;
-  if (isReceipt) row("Amount received", money(d.total), { strong: true });
-  else {
+  if (isReceipt) {
+    row("Invoice total", money(d.total));
+    for (const p of d.payments) row(`Received ${longDay(p.paidOn)} by ${METHODS[p.method] ?? p.method}${p.reference ? ` (${p.reference})` : ""}`, money(p.amount), { color: TONE.paid });
+    row("Total received", money(d.paid), { strong: true });
+    if (d.balance > 0) row("Balance due", money(d.balance), { strong: true, color: TONE.unpaid });
+  } else {
     row("Total", money(d.total), { strong: true });
     if (d.status === "paid") row("Paid in full", money(0), { color: TONE.paid });
-    else if (d.status === "unpaid") row("Amount due", money(d.total), { strong: true, color: TONE.unpaid });
+    else if (d.status === "unpaid") {
+      if (d.paid > 0) row("Paid so far", `-${money(d.paid)}`, { color: TONE.paid });
+      row(d.paid > 0 ? "Balance due" : "Amount due", money(d.balance), { strong: true, color: TONE.unpaid });
+    }
     else row("Void", "", { color: TONE.void });
   }
   top += 10;
@@ -147,7 +154,7 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
       page.drawRectangle({ x: M, y: Y(top + size), width: size, height: size, color: rgb(1, 1, 1), borderColor: LINE, borderWidth: 0.7 });
       d.payQr.forEach((row, yy) => { for (const m of row.matchAll(/1+/g)) page.drawRectangle({ x: M + (m.index! + 4) * cell, y: Y(top + (yy + 5) * cell), width: m[0].length * cell, height: cell, color: rgb(0, 0, 0) }); });
       text("HOW TO PAY", M + size + 16, top + 4, 8, { font: bold, color: SOFT });
-      let t = block(wrap(`Scan with any banking app to pay ${money(d.total)} by PayNow. The amount and invoice number are filled in for you.`, bold, 10, RIGHT - M - size - 16), M + size + 16, top + 18, 10, { font: bold, gap: 4 }) + 6;
+      let t = block(wrap(`Scan with any banking app to pay ${money(d.balance)} by PayNow. The amount and invoice number are filled in for you.`, bold, 10, RIGHT - M - size - 16), M + size + 16, top + 18, 10, { font: bold, gap: 4 }) + 6;
       if (d.payHow.trim()) t = block(wrap(d.payHow, reg, 9, RIGHT - M - size - 16), M + size + 16, t, 9, { color: SOFT, gap: 4 });
       top = Math.max(top + size, t) + 14;
     } else section("How to pay", d.payHow);

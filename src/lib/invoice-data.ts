@@ -13,31 +13,39 @@ export type DocData = {
   customer: { name: string; phone: string; email: string; address: string };
   issuedOn: string; dueOn: string | null; paidOn: string | null; method: string | null; reference: string;
   items: Item[]; subtotal: number; discount: number; total: number;
+  paid: number; balance: number; // money received so far, and what is still owed (an unpaid invoice with paid > 0 is partly paid)
+  payments: { paidOn: string; method: string; reference: string; amount: number }[]; // payments still counted, oldest first
   notes: string; payHow: string; terms: string; closing: string;
   payQr: string[] | null; // rows of 0 and 1: the PayNow QR, only on an unpaid invoice when a PayNow number or UEN is saved
 };
 
+// the label to show for an invoice: unpaid with some money received is "partly paid"
+export const statusLabel = (status: string, paid: number): [string, string] =>
+  status === "unpaid" && paid > 0 ? ["Partly paid", "amber"] : status === "paid" ? ["Paid", "teal"] : status === "void" ? ["Void", ""] : ["Unpaid", "amber"];
+
 export const longDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-SG", { day: "numeric", month: "long", year: "numeric" });
 
 export async function loadDoc(db: SupabaseClient, workspaceId: string, id: string, kind: "invoice" | "receipt"): Promise<DocData | null> {
-  const [inv, items, biz] = await Promise.all([
-    db.from("invoices").select("id,number,receipt_number,customer_name,customer_phone,customer_email,customer_address,reference,issued_on,due_on,status,paid_on,payment_method,notes,subtotal_cents,discount_cents,total_cents")
+  const [inv, items, biz, pays] = await Promise.all([
+    db.from("invoices").select("id,number,receipt_number,customer_name,customer_phone,customer_email,customer_address,reference,issued_on,due_on,status,paid_on,payment_method,notes,subtotal_cents,discount_cents,total_cents,paid_cents")
       .eq("id", id).eq("workspace_id", workspaceId).maybeSingle(),
     db.from("invoice_items").select("description,quantity,unit_price_cents").eq("invoice_id", id).order("sort"),
     db.from("workspaces").select("name,address,phone,settings").eq("id", workspaceId).single(),
+    db.from("invoice_payments").select("paid_on,method,reference,amount_cents").eq("invoice_id", id).is("reversed_at", null).order("recorded_at"),
   ]);
   const i = inv.data;
-  if (!i || (kind === "receipt" && (i.status !== "paid" || !i.receipt_number))) return null;
+  if (!i || (kind === "receipt" && (Number(i.paid_cents) <= 0 || !i.receipt_number))) return null;
   const set = ((biz.data?.settings as { invoice?: InvoiceSettings } | null)?.invoice) ?? {};
   const proxy = paynowProxy(set.paynow_id ?? "");
-  const payQr = kind === "invoice" && i.status === "unpaid" && proxy && Number(i.total_cents) > 0
-    ? qrRows(paynowPayload({ proxy, amountCents: Number(i.total_cents), name: biz.data?.name ?? "", reference: i.number })) : null;
+  const payQr = kind === "invoice" && i.status === "unpaid" && proxy && Number(i.total_cents) - Number(i.paid_cents) > 0
+    ? qrRows(paynowPayload({ proxy, amountCents: Number(i.total_cents) - Number(i.paid_cents), name: biz.data?.name ?? "", reference: i.number })) : null;
   return {
     kind, id: i.id, status: i.status, number: kind === "receipt" ? i.receipt_number : i.number, invoiceNumber: i.number, receiptNumber: i.receipt_number,
     business: { name: biz.data?.name ?? "", address: biz.data?.address ?? "", phone: biz.data?.phone ?? "", email: set.email ?? "", uen: set.uen ?? "" },
     customer: { name: i.customer_name, phone: i.customer_phone, email: i.customer_email, address: i.customer_address },
     issuedOn: i.issued_on, dueOn: i.due_on, paidOn: i.paid_on, method: i.payment_method, reference: i.reference,
-    items: (items.data ?? []) as Item[], subtotal: Number(i.subtotal_cents), discount: Number(i.discount_cents), total: Number(i.total_cents),
+    items: (items.data ?? []) as Item[], subtotal: Number(i.subtotal_cents), discount: Number(i.discount_cents), total: Number(i.total_cents), paid: Number(i.paid_cents), balance: Number(i.total_cents) - Number(i.paid_cents),
+    payments: (pays.data ?? []).map((p) => ({ paidOn: p.paid_on as string, method: p.method as string, reference: (p.reference as string) ?? "", amount: Number(p.amount_cents) })),
     notes: i.notes, payHow: set.paynow ?? "", terms: set.terms ?? "", closing: set.note ?? "", payQr,
   };
 }

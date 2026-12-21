@@ -15,7 +15,7 @@ const WHY: Record<string, string> = {
   not_allowed: "Only the owner and admin can do this.", items: "Check the items: each needs a description, a quantity and a price.",
   customer: "Choose a customer.", due: "The due date cannot be in the past.", status: "That change is not allowed.",
   reference: "That reference is too long (100 characters at most).", proof: "That file does not belong to this invoice.",
-  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", paid_on: "The payment date must be between the invoice date and today.",
+  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", amount: "Enter an amount above $0 and no more than the balance due.", has_payments: "Undo the payments before voiding this invoice.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
 };
 
 async function manager() {
@@ -77,9 +77,29 @@ export async function setInvoiceStatus(f: FormData) {
       proofs.push({ path, name: `${file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "proof"}.${ext}` });
     }
   }
-  const { error } = await db.rpc("set_invoice_status", { p_invoice: id, p_status: status, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proofs: proofs });
+  // "paid" records a payment of the amount typed (blank = the whole balance); a smaller amount makes the invoice partly paid.
+  let amount: number | null = null;
+  if (status === "paid" && str(f, "amount")) {
+    const a = Number(str(f, "amount").replace(/[$,\s]/g, ""));
+    if (!Number.isFinite(a) || a <= 0 || a > 100000000) { if (proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path)); redirect(`/dashboard/invoices/${id}?m=amount`); }
+    amount = Math.round(a * 100);
+  }
+  const { error } = status === "paid"
+    ? await db.rpc("record_payment", { p_invoice: id, p_amount_cents: amount, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proofs: proofs })
+    : await db.rpc("set_invoice_status", { p_invoice: id, p_status: status });
   if (error && proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path)); // nothing was recorded, so the unused uploads are cleaned up
-  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : status}`);
+  let outcome = status;
+  if (!error && status === "paid") outcome = (await db.from("invoices").select("status").eq("id", id).maybeSingle()).data?.status === "paid" ? "paid" : "part";
+  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : outcome}`);
+}
+
+// Undo one payment (a mistake). It stays in the history, marked reversed.
+export async function reversePayment(f: FormData) {
+  const { db } = await manager();
+  const invoice = str(f, "invoice"), payment = str(f, "payment");
+  if (!UUID.test(invoice) || !UUID.test(payment)) redirect("/dashboard/invoices");
+  const { error } = await db.rpc("reverse_payment", { p_payment: payment });
+  redirect(`/dashboard/invoices/${invoice}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "undone"}`);
 }
 
 // Where to pay and a closing line, printed on every invoice. They live in workspaces.settings, next to keys this page doesn't own.

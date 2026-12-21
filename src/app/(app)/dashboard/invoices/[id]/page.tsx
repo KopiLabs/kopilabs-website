@@ -2,24 +2,23 @@ import { notFound, redirect } from "next/navigation";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
-import { METHODS, loadDoc, longDay } from "@/lib/invoice-data";
+import { METHODS, loadDoc, longDay, statusLabel } from "@/lib/invoice-data";
 import { live, loadInvoicePayments, proofLinks } from "@/lib/payments";
 import { RecordPayment } from "./RecordPayment";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
-import { setInvoiceStatus } from "../../invoice-actions";
+import { reversePayment, setInvoiceStatus } from "../../invoice-actions";
 import { PrintButton } from "./PrintButton";
 import { PayQr } from "./PayQr";
 
 export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
-  made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
-  method: ["Choose how it was paid.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
+  made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
+  method: ["Choose how it was paid.", false], amount: ["Enter an amount above $0 and no more than the balance due.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
   proof_type: ["Attach PNG, JPG or PDF files only.", false], proof_big: ["A file is over 5 MB. Choose a smaller one.", false], proof_many: ["Attach up to 5 files.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
 };
-const STATUS: Record<string, [string, string]> = { unpaid: ["Unpaid", "amber"], paid: ["Paid", "teal"], void: ["Void", ""] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string; view?: string }> }) {
@@ -33,9 +32,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   if (!invoice) notFound();
   const history = await loadInvoicePayments(db, w.id, id);
   const proofs = await proofLinks(db, history);
-  const receipt = view === "receipt" && invoice.status === "paid" ? await loadDoc(db, w.id, id, "receipt") : null;
+  const receipt = view === "receipt" && invoice.paid > 0 ? await loadDoc(db, w.id, id, "receipt") : null;
   const d = receipt ?? invoice, isReceipt = !!receipt;
-  const [label, tone] = isReceipt ? STATUS.paid : STATUS[d.status] ?? [d.status, ""];
+  const [label, tone] = isReceipt ? (d.balance > 0 ? ["Part payment", "amber"] : ["Paid", "teal"]) : statusLabel(d.status, d.paid);
   const flash = m ? FLASH[m] : undefined;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
   const hidden = (status: string) => <><input type="hidden" name="id" value={d.id} /><input type="hidden" name="status" value={status} /></>;
@@ -46,13 +45,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       <div className="top"><a className="crumb" href="/dashboard/invoices">Invoices</a><span className="crumb-sep" aria-hidden>›</span><h1>{d.number}</h1>
         <div className="add">
           {invoice.status === "unpaid" && <a className="btn primary" href="#record">Record payment</a>}
-          {invoice.status === "paid" && (
-            <Confirm trigger="Undo payment" triggerClass="btn" title={`Undo the payment on ${invoice.number}?`}>
-              <p className="note">Use this only if it was recorded by mistake. The invoice goes back to unpaid. Its receipt number is kept for when it is paid again.</p>
-              <form action={setInvoiceStatus}>{hidden("unpaid")}<button className="btn danger" type="submit">Yes, undo the payment</button></form>
-            </Confirm>
-          )}
-          {invoice.status === "unpaid" && (
+          {invoice.status === "unpaid" && invoice.paid === 0 && (
             <Confirm trigger="Void" triggerClass="btn danger" title={`Void ${invoice.number}?`}>
               <p className="note">A voided invoice cannot be used again. Its number stays in your records. To bill the customer, create a new invoice.</p>
               <form action={setInvoiceStatus}>{hidden("void")}<button className="btn danger" type="submit">Yes, void it</button></form>
@@ -64,7 +57,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       </div>
       <div className="content">
         {flash && <Flash key={m} text={flash[0]} ok={flash[1]} />}
-        {invoice.status === "paid" && (
+        {invoice.paid > 0 && invoice.receiptNumber && (
           <nav className="invtabs" aria-label="Document">
             <a className={!isReceipt ? "on" : ""} href={base}>Invoice {invoice.invoiceNumber}</a>
             <a className={isReceipt ? "on" : ""} href={`${base}?view=receipt`}>Receipt {invoice.receiptNumber}</a>
@@ -97,7 +90,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <div>
               <span className="note">Issued</span><p>{longDay(d.issuedOn)}</p>
               {isReceipt
-                ? <><span className="note">Paid on</span><p>{d.paidOn ? longDay(d.paidOn) : ""}</p></>
+                ? <><span className="note">{d.balance > 0 ? "Last payment" : "Paid on"}</span><p>{(d.paidOn ?? d.payments[d.payments.length - 1]?.paidOn) ? longDay((d.paidOn ?? d.payments[d.payments.length - 1]?.paidOn) as string) : ""}</p></>
                 : <><span className="note">Due</span><p>{d.dueOn ? longDay(d.dueOn) : "On receipt"}</p></>}
             </div>
             <div>
@@ -116,18 +109,32 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <tfoot>
               {d.discount > 0 && <tr><td colSpan={3} className="r">Subtotal</td><td className="r">{money(d.subtotal)}</td></tr>}
               {d.discount > 0 && <tr><td colSpan={3} className="r">Discount</td><td className="r">-{money(d.discount)}</td></tr>}
-              <tr><td colSpan={3} className="r"><b>{isReceipt ? "Amount received" : "Total"}</b></td><td className="r"><b>{money(d.total)}</b></td></tr>
-              {!isReceipt && d.status === "unpaid" && <tr><td colSpan={3} className="r"><b>Amount due</b></td><td className="r"><b>{money(d.total)}</b></td></tr>}
-              {!isReceipt && d.status === "paid" && <tr className="paid-line"><td colSpan={3} className="r">Paid in full</td><td className="r">{money(0)}</td></tr>}
+              {isReceipt ? (
+                <>
+                  <tr><td colSpan={3} className="r">Invoice total</td><td className="r">{money(d.total)}</td></tr>
+                  {d.payments.map((p, n) => (
+                    <tr key={n} className="paid-line"><td colSpan={3} className="r">Received {longDay(p.paidOn)} by {METHODS[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ""}</td><td className="r">{money(p.amount)}</td></tr>
+                  ))}
+                  <tr><td colSpan={3} className="r"><b>Total received</b></td><td className="r"><b>{money(d.paid)}</b></td></tr>
+                  {d.balance > 0 && <tr><td colSpan={3} className="r"><b>Balance due</b></td><td className="r"><b>{money(d.balance)}</b></td></tr>}
+                </>
+              ) : (
+                <>
+                  <tr><td colSpan={3} className="r"><b>Total</b></td><td className="r"><b>{money(d.total)}</b></td></tr>
+                  {d.status === "unpaid" && d.paid > 0 && <tr className="paid-line"><td colSpan={3} className="r">Paid so far</td><td className="r">-{money(d.paid)}</td></tr>}
+                  {d.status === "unpaid" && <tr><td colSpan={3} className="r"><b>{d.paid > 0 ? "Balance due" : "Amount due"}</b></td><td className="r"><b>{money(d.balance)}</b></td></tr>}
+                  {d.status === "paid" && <tr className="paid-line"><td colSpan={3} className="r">Paid in full</td><td className="r">{money(0)}</td></tr>}
+                </>
+              )}
             </tfoot>
           </table>
           {d.notes && <div><span className="note">Note</span><p className="invnote">{d.notes}</p></div>}
           {!isReceipt && d.status === "unpaid" && (d.payQr || d.payHow) && (
             <div className="paybox">
-              {d.payQr && <PayQr rows={d.payQr} label={`PayNow QR code for ${money(d.total)}`} />}
+              {d.payQr && <PayQr rows={d.payQr} label={`PayNow QR code for ${money(d.balance)}`} />}
               <div>
                 <span className="note">How to pay</span>
-                {d.payQr && <p><b>Scan with any banking app to pay {money(d.total)} by PayNow.</b><br />The amount and invoice number are filled in for you.</p>}
+                {d.payQr && <p><b>Scan with any banking app to pay {money(d.balance)} by PayNow.</b><br />The amount and invoice number are filled in for you.</p>}
                 {d.payHow && <p className="invnote">{d.payHow}</p>}
               </div>
             </div>
@@ -136,16 +143,16 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {d.closing && <footer><p>{d.closing}</p></footer>}
         </article>
         {invoice.status === "unpaid" && (
-          <RecordPayment id={d.id} total={money(invoice.total)} today={today} issuedOn={invoice.issuedOn} customer={invoice.customer.name} methods={Object.entries(METHODS)} />
+          <RecordPayment id={d.id} total={money(invoice.total)} balance={invoice.balance} paid={money(invoice.paid)} today={today} issuedOn={invoice.issuedOn} customer={invoice.customer.name} methods={Object.entries(METHODS)} />
         )}
         {!isReceipt && (
           <section className="panel payhist" aria-label="Payment history">
-            <header><span>Payments on this invoice</span><span className="note">{history.some(live) ? "Paid in full" : invoice.status === "void" ? "Void" : "Nothing received yet"}</span></header>
+            <header><span>Payments on this invoice</span><span className="note">{invoice.status === "paid" ? "Paid in full" : invoice.status === "void" ? "Void" : invoice.paid > 0 ? `${money(invoice.paid)} of ${money(invoice.total)} received` : "Nothing received yet"}</span></header>
             {history.length === 0 ? (
               <div className="empty small"><p>No payment has been recorded. When one is, it stays here for good, even if it is later undone.</p></div>
             ) : (
               <table className="tbl">
-                <thead><tr><th>Paid on</th><th>Method</th><th>Reference</th><th className="r">Amount</th><th>Recorded</th><th>Proof</th><th>Status</th></tr></thead>
+                <thead><tr><th>Paid on</th><th>Method</th><th>Reference</th><th className="r">Amount</th><th>Recorded</th><th>Proof</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   {history.map((p) => (
                     <tr key={p.id} className={live(p) ? undefined : "reversed"}>
@@ -156,6 +163,12 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                       <td className="soft">{new Date(p.recorded_at).toLocaleString("en-SG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.timezone })}{p.recorded_by ? ` by ${p.recorded_by}` : ""}</td>
                       <td>{p.proofs.length ? <span className="proof-links">{p.proofs.map((x, n) => proofs.get(x.path) ? <a key={x.path} href={proofs.get(x.path)} target="_blank" rel="noreferrer">{p.proofs.length > 1 ? `File ${n + 1}` : "View file"}</a> : null)}</span> : <span className="soft">–</span>}</td>
                       <td>{live(p) ? <span className="tag teal">Received</span> : <span className="tag red" title={p.reversed_by ? `Undone by ${p.reversed_by}` : undefined}>Reversed {p.reversed_at ? new Date(p.reversed_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone }) : ""}</span>}</td>
+                      <td className="r">{live(p) && invoice.status !== "void" && (
+                        <Confirm trigger="Undo" triggerClass="btn sm" title={`Undo the ${money(p.total_cents)} payment?`}>
+                          <p className="note">Use this only if it was recorded by mistake. The payment stays in the history marked as reversed, and the balance goes back up.</p>
+                          <form action={reversePayment}><input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="payment" value={p.id} /><button className="btn danger" type="submit">Yes, undo this payment</button></form>
+                        </Confirm>
+                      )}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1062,3 +1062,9 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .rp-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rp-file { cursor: default; }
 .proof-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+
+/* part payments: the amount field, and the balance under an invoice's amount in the list */
+.rp-amount { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.rp-amount .rp-date { max-width: 200px; }
+.rp-amount .note { padding-bottom: 10px; }
+.invlist .amt-sub { display: block; font-weight: 400; font-size: 12px; color: var(--ink3); }

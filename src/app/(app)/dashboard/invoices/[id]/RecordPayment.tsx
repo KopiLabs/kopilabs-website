@@ -16,7 +16,12 @@ const REFERENCE: Record<string, [string, string, string]> = {
 const MAX_FILES = 5;
 const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
-export function RecordPayment({ id, total, today, issuedOn, methods, customer }: { id: string; total: string; today: string; issuedOn: string; methods: [string, string][]; customer: string }) {
+export function RecordPayment({ id, total, balance, paid, today, issuedOn, methods, customer }: { id: string; total: string; balance: number; paid: string; today: string; issuedOn: string; methods: [string, string][]; customer: string }) {
+  const owed = (balance / 100).toFixed(2);
+  const [amount, setAmount] = useState(owed);
+  const typed = Math.round(Number(amount.replace(/[$,\s]/g, "")) * 100);
+  const isPart = Number.isFinite(typed) && typed > 0 && typed < balance;
+  const partly = paid !== "$0.00";
   const [method, setMethod] = useState(methods[0]?.[0] ?? "paynow");
   const [files, setFiles] = useState<File[]>([]);
   const input = useRef<HTMLInputElement>(null);
@@ -33,8 +38,8 @@ export function RecordPayment({ id, total, today, issuedOn, methods, customer }:
     <section className="panel recordpay" id="record" aria-label="Record payment">
       <div className="rp-text">
         <h2>Has {customer} paid?</h2>
-        <p>Record the payment here. The invoice is marked paid, the receipt is created and the payment appears on the Payments page.</p>
-        <p className="rp-due">Amount due <b>{total}</b></p>
+        <p>Record the payment here. It appears on the Payments page and the receipt is created. If they pay in parts, enter the amount received now and record the rest when it comes.</p>
+        <p className="rp-due">{partly ? <>Paid so far <b>{paid}</b> · Balance due <b>${owed}</b></> : <>Amount due <b>{total}</b></>}</p>
       </div>
       <form action={setInvoiceStatus} className="rp-form">
         <input type="hidden" name="id" value={id} /><input type="hidden" name="status" value="paid" />
@@ -44,6 +49,10 @@ export function RecordPayment({ id, total, today, issuedOn, methods, customer }:
             <label key={k}><input type="radio" name="method" value={k} checked={method === k} onChange={() => setMethod(k)} /><span>{n}</span></label>
           ))}
         </fieldset>
+        <div className="rp-amount">
+          <label className="rp-date">Amount received<input className="input" name="amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" /></label>
+          <span className="note">{isPart ? "A part payment. The invoice stays open for the balance." : "The full balance. Enter less if they are paying in parts."}</span>
+        </div>
         <div className="rp-row">
           <label className="rp-date">Date paid<input className="input" type="date" name="paid_on" defaultValue={today} min={issuedOn} max={today} /></label>
           <label className="rp-date">{refLabel}<input className="input" name="reference" maxLength={100} placeholder={refHint} autoComplete="off" /></label>
@@ -73,7 +82,7 @@ export function RecordPayment({ id, total, today, issuedOn, methods, customer }:
           )}
           <span className="note">Kept with the payment for your records. Only the owner and admin can see it.</span>
         </div>
-        <button className="btn primary big" type="submit">Record payment of {total}</button>
+        <button className="btn primary big" type="submit">{isPart ? `Record part payment of $${(typed / 100).toFixed(2)}` : `Record payment of $${owed}`}</button>
       </form>
     </section>
   );

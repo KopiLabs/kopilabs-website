@@ -1,6 +1,6 @@
 -- The payment ledger: tracking is never lost, and Invoices and Payments always agree.
 -- Every payment is a row on its invoice (amount, method, date, who recorded it); undoing marks it reversed instead of erasing it; paying again adds a
--- new row; the app cannot edit or delete rows; and at every step "paid" on the invoice matches exactly one live ledger row (and unpaid/void match none).
+-- new row; the app cannot edit or delete rows; and at every step the invoice's total paid matches its live ledger rows exactly (paid = all of the total).
 -- Rolls back; "PASS" = all held.
 begin;
 insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000a1', 'owner-a@test.invalid'), ('00000000-0000-0000-0000-0000000000a2', 'front-a@test.invalid'),
@@ -15,10 +15,10 @@ insert into public.contacts(id, workspace_id, kind, name) values ('30000000-0000
 -- the same rule the dashboard relies on, as a query: every invoice agrees with its ledger
 create function pg_temp.drift() returns int language sql as $$
   select count(*)::int from public.invoices i where
-    (i.status = 'paid') <> exists (select 1 from public.invoice_payments p where p.invoice_id = i.id and p.reversed_at is null)
-    or (select count(*) from public.invoice_payments p where p.invoice_id = i.id and p.reversed_at is null) > 1
-    or (i.status = 'paid' and not exists (select 1 from public.invoice_payments p where p.invoice_id = i.id and p.reversed_at is null
-                                           and p.amount_cents = i.total_cents and p.method = i.payment_method and p.paid_on = i.paid_on));
+    i.paid_cents <> (select coalesce(sum(p.amount_cents), 0) from public.invoice_payments p where p.invoice_id = i.id and p.reversed_at is null)
+    or (i.status = 'paid' and (i.paid_cents <> i.total_cents or i.paid_on is null))
+    or (i.status <> 'paid' and i.paid_on is not null)
+    or (i.status = 'void' and i.paid_cents <> 0);
 $$;
 
 set local role authenticated;
@@ -62,8 +62,11 @@ begin
   begin update public.invoice_payments set amount_cents = 1 where id = id1; raise exception 'FAIL: edited a reversed payment'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   select id into id1 from public.invoice_payments where reversed_at is null limit 1;
   begin update public.invoice_payments set amount_cents = 1 where id = id1; raise exception 'FAIL: edited a live payment'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  -- a payment added without the invoice's running total following it is refused (the invoice and its payments can never disagree)
+  set constraints all immediate;
   begin insert into public.invoice_payments(workspace_id, invoice_id, amount_cents, method, paid_on) select workspace_id, invoice_id, 5, 'cash', current_date from public.invoice_payments where id = id1;
-    raise exception 'FAIL: two live payments on one invoice'; exception when unique_violation then null; end;
+    raise exception 'FAIL: payment without the invoice following'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  set constraints all deferred;
 end $$;
 
 -- who can read the ledger: owner yes; front desk and another business no
