@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: Inbox sample on for our test business (Rif)
+
+- Jerry's Inbox sample was merged into his booking branch and never reached the live site. It is now on `main`, shown only in our own test business (`rifrif-teach`, list in `src/lib/sample.ts`), on our computers and with `SAMPLE_CHATS=1`. Everyone else, including real businesses, still sees "Inbox" under Coming soon. It is still a sample: made-up parents, nothing saved or sent. No database change.
+
 ## 22 Dec 2026: totals stay right and pages stay fast with thousands of invoices (Rif)
 
 - Found by stress testing with 3,000 invoices and 2,500 payments: the database never returns more than 1,000 rows per request, so the Invoices totals (money owed, invoices this month) and the Payments totals silently stopped counting at 1,000, and the New invoice customer picker stopped at 1,000 customers. Everything that needs a full total now reads in pages until it has all rows.
@@ -14,6 +18,13 @@ What changed on the website, newest first. Add a line here with every pull reque
 ## 22 Dec 2026: Void after a full refund (Rif)
 
 - An invoice whose money was all refunded can now be voided from the invoice page (the Void button only showed when nothing had ever been paid, so a fully refunded invoice stayed open and counted as owed). Found in the first smoke test on live. No database change.
+
+## 21 Dec 2026: Inbox sample for parent chats (Jun Hong)
+
+- **New Inbox page** (`/dashboard/inbox`): chats on the left, the open chat in the middle, the child and next lesson on the right. Reply, take over, close, undo, reopen, search, and choose how long closed chats are kept.
+- **It is a sample.** The parents are made up, nothing is saved to the database and nothing is sent. It is hidden on the live site: `src/lib/sample.ts` shows it only in development, or with `SAMPLE_CHATS=1`. Tutors don't see it.
+- With the sample on, Today shows a short "Waiting for your reply" list that opens the Inbox. The live Today page is unchanged.
+- No database change. The real version needs functions to save a reply and close a chat, and the bot to send replies on Telegram.
 
 ## 21 Dec 2026: New booking asks one question at a time (Jun Hong)
 

@@ -6,6 +6,7 @@ import {
 import { groupLessons, hourLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
+import { sampleChatsFor } from "@/lib/sample";
 import { supabaseServer } from "@/lib/supabase";
 import { createBusiness } from "../actions";
 import { markBooking } from "./booking-actions";
@@ -14,6 +15,7 @@ import { INDUSTRIES } from "@/lib/industries";
 import { Logo } from "../Logo";
 import { DayPick } from "./DayPick";
 import { Flash } from "./Flash";
+import { WaitingBox } from "./inbox/Waiting";
 import { Trend } from "./reports/charts";
 import { Shell } from "./Shell";
 
@@ -294,6 +296,24 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     </section>
   );
 
+  const waitingList = (
+    <ul className="needs">
+      {queue.slice(0, 6).map((x, i) => (
+        <li className="need" key={x.contactId ?? i}>
+          <span className="av" aria-hidden>{x.name.split(/\s+/).map((y) => Array.from(y)[0]).slice(0, 2).join("").toUpperCase()}</span>
+          <div><b>{x.name}</b><p className="said">{x.quote ? `“${x.text}”` : x.text}</p></div>
+          <span className="waited">{x.waitMin < 1 ? "Just now" : `Waiting ${ago(x.waitMin)}`}</span>
+          <span className="acts">
+            {x.phone && <a className="btn sm primary" href={`https://wa.me/${waNumber(x.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${x.name}`}>WhatsApp</a>}
+            {x.phone && <a className="btn sm" href={`tel:${x.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${x.name}`}>Call</a>}
+            <a className="btn sm" href={person(x.contactId)} aria-label={`Open ${x.name}`}>Open</a>
+          </span>
+        </li>
+      ))}
+      {queue.length > 6 && <li><span className="need-more">{queue.length - 6} more waiting</span></li>}
+    </ul>
+  );
+
   return (
     <Shell hub={hub} v={v} waiting={queue.length}>
       <div className="top">
@@ -343,28 +363,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               })}
             </section>
 
-            {lead && !pick && (
+            {lead && !pick && (sampleChatsFor(hub.workspace.slug) ? <WaitingBox real={queue.length}>{queue.length > 0 && waitingList}</WaitingBox> : (
               <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
                 <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply from the alert in your Telegram staff chat" : "All answered"}</span></header>
-                {queue.length === 0 ? <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : (
-                  <ul className="needs">
-                    {queue.slice(0, 6).map((x, i) => (
-                      <li className="need" key={x.contactId ?? i}>
-                        <span className="av" aria-hidden>{x.name.split(/\s+/).map((y) => Array.from(y)[0]).slice(0, 2).join("").toUpperCase()}</span>
-                        <div><b>{x.name}</b><p className="said">{x.quote ? `“${x.text}”` : x.text}</p></div>
-                        <span className="waited">{x.waitMin < 1 ? "Just now" : `Waiting ${ago(x.waitMin)}`}</span>
-                        <span className="acts">
-                          {x.phone && <a className="btn sm primary" href={`https://wa.me/${waNumber(x.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${x.name}`}>WhatsApp</a>}
-                          {x.phone && <a className="btn sm" href={`tel:${x.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${x.name}`}>Call</a>}
-                          <a className="btn sm" href={person(x.contactId)} aria-label={`Open ${x.name}`}>Open</a>
-                        </span>
-                      </li>
-                    ))}
-                    {queue.length > 6 && <li><span className="need-more">{queue.length - 6} more waiting</span></li>}
-                  </ul>
-                )}
+                {queue.length === 0 ? <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
               </section>
-            )}
+            ))}
           </>
         )}
 
