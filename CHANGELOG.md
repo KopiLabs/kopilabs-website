@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: Void after a full refund (Rif)
+
+- An invoice whose money was all refunded can now be voided from the invoice page (the Void button only showed when nothing had ever been paid, so a fully refunded invoice stayed open and counted as owed). Found in the first smoke test on live. No database change.
+
 ## 21 Dec 2026: New booking asks one question at a time (Jun Hong)
 
 - **New booking** no longer has a "Show free times" button. Each answer opens the next question (what for, with who, which day, what time, who is it for) and folds into one line with a Change link.
