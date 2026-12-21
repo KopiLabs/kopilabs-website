@@ -126,14 +126,15 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
     for (const p of d.payments) row(`Received ${longDay(p.paidOn)} by ${METHODS[p.method] ?? p.method}${p.reference ? ` (${p.reference})` : ""}`, money(p.amount), { color: TONE.paid });
     row("Total received", money(d.paid), { strong: true });
     if (d.balance > 0) row("Balance due", money(d.balance), { strong: true, color: TONE.unpaid });
+    if (d.refunded > 0) row("Refunded to the customer", `-${money(d.refunded)}`);
   } else {
     row("Total", money(d.total), { strong: true });
     if (d.status === "paid") row("Paid in full", money(0), { color: TONE.paid });
     else if (d.status === "unpaid") {
       if (d.paid > 0) row("Paid so far", `-${money(d.paid)}`, { color: TONE.paid });
       row(d.paid > 0 ? "Balance due" : "Amount due", money(d.balance), { strong: true, color: TONE.unpaid });
-    }
-    else row("Void", "", { color: TONE.void });
+    } else row("Void", "", { color: TONE.void });
+    if (d.refunded > 0) row("Refunded to the customer", money(d.refunded));
   }
   top += 10;
 

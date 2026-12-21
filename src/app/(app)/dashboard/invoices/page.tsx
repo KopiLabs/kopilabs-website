@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], pkgadded: ["Package added.", true], pkgsaved: ["Saved.", true], pkgdup: ["A package with that name already exists.", false], pkgbad: ["Enter a name, how many are included (1 to 200) and a price.", false], payid: ["That PayNow number or UEN looks wrong. Use a Singapore mobile number or your UEN.", false], failed: ["Something went wrong. Please try again.", false] };
 type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string };
-type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; paid_on: string | null; source: string; planNote?: string; overdueCents?: number };
+type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; refunded_cents: number; paid_on: string | null; source: string; planNote?: string; overdueCents?: number };
 type Pkg = { id: string; name: string; sessions: number; price_cents: number; active: boolean };
 
 const ms = (d: string) => new Date(`${d}T00:00:00`).getTime();
@@ -27,11 +27,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const w = hub.workspace, v = vocab(w);
   const db = await supabaseServer();
   const [inv, ws, pk, openInv, monthInv, steps] = await Promise.all([
-    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).order("seq", { ascending: false }).limit(300),
+    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source").eq("workspace_id", w.id).order("seq", { ascending: false }).limit(300),
     db.from("workspaces").select("settings").eq("id", w.id).single(),
     db.from("packages").select("id,name,sessions,price_cents,active").eq("workspace_id", w.id).order("active", { ascending: false }).order("name"),
-    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).eq("status", "unpaid").order("seq", { ascending: false }).limit(5000),
-    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).gte("issued_on", `${ymdIn(w.timezone, new Date()).slice(0, 7)}-01`).order("seq", { ascending: false }).limit(5000),
+    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source").eq("workspace_id", w.id).eq("status", "unpaid").order("seq", { ascending: false }).limit(5000),
+    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source").eq("workspace_id", w.id).gte("issued_on", `${ymdIn(w.timezone, new Date()).slice(0, 7)}-01`).order("seq", { ascending: false }).limit(5000),
     db.from("invoice_instalments").select("invoice_id,seq,due_on,amount_cents").eq("workspace_id", w.id).limit(5000),
   ]);
   const packages = (pk.data ?? []) as Pkg[];
@@ -129,7 +129,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                               : <><div>{day(r.due_on)}</div><div className={`sub${lateBy ? " late" : ""}`}>{lateBy ? `${plural(lateBy, "day", "days")} late` : left === 0 ? "due today" : `in ${plural(left as number, "day", "days")}`}</div>{r.planNote && <div className="sub">{r.planNote}</div>}</>}
                           </td>
                           <td className={`r amt${r.status === "void" ? " struck" : ""}`}>{money(Number(r.total_cents))}{r.status === "unpaid" && Number(r.paid_cents) > 0 && <small className="amt-sub">{money(Number(r.total_cents) - Number(r.paid_cents))} left</small>}</td>
-                          <td className="statuscell">{lateBy ? <span className="tag red">Overdue</span> : <span className={`tag ${statusLabel(r.status, Number(r.paid_cents))[1]}`}>{statusLabel(r.status, Number(r.paid_cents))[0]}</span>}{r.status === "unpaid" && <a className="btn sm primary" href={`/dashboard/invoices/${r.id}#record`}>Record payment</a>}</td>
+                          <td className="statuscell">{lateBy ? <span className="tag red">Overdue</span> : <span className={`tag ${statusLabel(r.status, Number(r.paid_cents), Number(r.refunded_cents))[1]}`}>{statusLabel(r.status, Number(r.paid_cents), Number(r.refunded_cents))[0]}</span>}{r.status === "unpaid" && <a className="btn sm primary" href={`/dashboard/invoices/${r.id}#record`}>Record payment</a>}</td>
                         </tr>
                       );
                     })}

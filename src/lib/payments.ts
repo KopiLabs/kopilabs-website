@@ -73,3 +73,29 @@ export function weekStart(ymd: string): string {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d.toISOString().slice(0, 10);
 }
+
+// Refunds: money given back. Each is its own permanent entry on the invoice (never an edit of the payment); reversing one keeps it, marked reversed.
+export const REFUND_REASONS: Record<string, string> = { cancelled: "Customer cancelled", not_provided: "Service not provided", overpaid: "Customer overpaid", goodwill: "Goodwill", other: "Other" };
+export type Refund = {
+  id: string; invoice_id: string; amount_cents: number; method: string; refunded_on: string; reason: string; note: string; reference: string; removed_credits: boolean;
+  recorded_at: string; recorded_by_email: string; reversed_at: string | null; reversed_by_email: string; reversed_note: string;
+};
+export const liveRefund = (r: { reversed_at: string | null }) => !r.reversed_at;
+export async function loadInvoiceRefunds(db: SupabaseClient, workspaceId: string, invoiceId: string): Promise<Refund[]> {
+  const { data } = await db.from("invoice_refunds")
+    .select("id,invoice_id,amount_cents,method,refunded_on,reason,note,reference,removed_credits,recorded_at,recorded_by_email,reversed_at,reversed_by_email,reversed_note")
+    .eq("workspace_id", workspaceId).eq("invoice_id", invoiceId).order("recorded_at");
+  return ((data ?? []) as Refund[]).map((r) => ({ ...r, amount_cents: Number(r.amount_cents) }));
+}
+
+// the refunds given in a range of days, for the Payments page and the CSV (reversed ones are kept in the list but never counted)
+export type RefundRow = Refund & { number: string; customer_name: string };
+export async function loadRefunds(db: SupabaseClient, workspaceId: string, range: { from: string; to: string }): Promise<RefundRow[]> {
+  const { data } = await db.from("invoice_refunds")
+    .select("id,invoice_id,amount_cents,method,refunded_on,reason,note,reference,removed_credits,recorded_at,recorded_by_email,reversed_at,reversed_by_email,reversed_note,invoice:invoices(number,customer_name)")
+    .eq("workspace_id", workspaceId).gte("refunded_on", range.from).lte("refunded_on", range.to).order("refunded_on", { ascending: false }).limit(20000);
+  return ((data ?? []) as unknown as (Refund & { invoice: { number: string; customer_name: string } | { number: string; customer_name: string }[] | null })[]).map((r) => {
+    const inv = Array.isArray(r.invoice) ? r.invoice[0] : r.invoice;
+    return { ...r, amount_cents: Number(r.amount_cents), number: inv?.number ?? "", customer_name: inv?.customer_name ?? "" };
+  });
+}

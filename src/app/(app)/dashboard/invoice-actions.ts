@@ -15,7 +15,7 @@ const WHY: Record<string, string> = {
   not_allowed: "Only the owner and admin can do this.", items: "Check the items: each needs a description, a quantity and a price.",
   customer: "Choose a customer.", due: "The due date cannot be in the past.", status: "That change is not allowed.",
   reference: "That reference is too long (100 characters at most).", proof: "That file does not belong to this invoice.",
-  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", duplicate: "This looks like a payment that was already recorded. Check the payment history before recording it again.", reason: "Say why the payment is being undone.", note: "Add a short note explaining why.", has_payments: "Undo the payments before voiding this invoice.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
+  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", duplicate: "This looks like a payment that was already recorded. Check the payment history before recording it again.", reason: "Say why the payment is being undone.", note: "Add a short note explaining why.", has_payments: "Refund or undo the money received before voiding this invoice.", refund_amount: "Enter an amount above $0 and no more than the money received, after earlier refunds.", refund_reason: "Say why the refund is being made.", refund_none: "There is no money received to refund on this invoice.", refunded: "Part of this money has been refunded. Undo the refund first.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
 };
 
 async function manager() {
@@ -111,6 +111,29 @@ export async function reversePayment(f: FormData) {
   if (!UUID.test(invoice) || !UUID.test(payment)) redirect("/dashboard/invoices");
   const { error } = await db.rpc("reverse_payment", { p_payment: payment, p_reason: reason || null, p_note: note });
   redirect(`/dashboard/invoices/${invoice}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "undone"}`);
+}
+
+// Money given back to the customer. Its own entry on the invoice; the payment it relates to is never changed. Can also take back lessons not yet used.
+export async function recordRefund(f: FormData) {
+  const { db } = await manager();
+  const invoice = str(f, "invoice"), method = str(f, "method"), reason = str(f, "reason"), on = str(f, "refunded_on");
+  if (!UUID.test(invoice)) redirect("/dashboard/invoices");
+  const typed = Number(str(f, "amount").replace(/[$,\s]/g, ""));
+  if (!Number.isFinite(typed) || typed <= 0 || typed > 100000000) redirect(`/dashboard/invoices/${invoice}?m=refund_amount`);
+  const amount = Math.round(typed * 100);
+  if (on && !/^\d{4}-\d{2}-\d{2}$/.test(on)) redirect(`/dashboard/invoices/${invoice}?m=paid_on`);
+  const { error } = await db.rpc("record_refund", { p_invoice: invoice, p_amount_cents: amount, p_method: method || null, p_refunded_on: on || null, p_reason: reason || null,
+    p_note: str(f, "note").slice(0, 200), p_reference: str(f, "reference").slice(0, 100), p_remove_credits: f.get("remove_credits") === "on" });
+  redirect(`/dashboard/invoices/${invoice}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "refunded"}`);
+}
+
+// A refund entered by mistake: it stays in the history marked reversed, with a note; lessons it took back are put back.
+export async function reverseRefund(f: FormData) {
+  const { db } = await manager();
+  const invoice = str(f, "invoice"), refund = str(f, "refund");
+  if (!UUID.test(invoice) || !UUID.test(refund)) redirect("/dashboard/invoices");
+  const { error } = await db.rpc("reverse_refund", { p_refund: refund, p_note: str(f, "note").slice(0, 200) });
+  redirect(`/dashboard/invoices/${invoice}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "refund_undone"}`);
 }
 
 // Where to pay and a closing line, printed on every invoice. They live in workspaces.settings, next to keys this page doesn't own.

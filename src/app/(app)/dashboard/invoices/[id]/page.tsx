@@ -1,14 +1,14 @@
 import { notFound, redirect } from "next/navigation";
-import { getHub, vocab } from "@/lib/hub";
+import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS, loadDoc, longDay, statusLabel } from "@/lib/invoice-data";
-import { REASONS, enteredLate, live, loadInvoicePayments, proofLinks } from "@/lib/payments";
+import { REASONS, REFUND_REASONS, enteredLate, live, liveRefund, loadInvoicePayments, loadInvoiceRefunds, proofLinks } from "@/lib/payments";
 import { RecordPayment } from "./RecordPayment";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
-import { reversePayment, setInvoicePlan, setInvoiceStatus } from "../../invoice-actions";
+import { recordRefund, reversePayment, reverseRefund, setInvoicePlan, setInvoiceStatus } from "../../invoice-actions";
 import { PrintButton } from "./PrintButton";
 import { PayQr } from "./PayQr";
 
@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
   made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], plan: ["Payment plan saved.", true], plan_removed: ["Payment plan removed.", true], months: ["Choose between 2 and 24 monthly payments, and make sure the total is large enough to split.", false], first_due: ["The first payment cannot be due before the invoice date.", false], plan_locked: ["The plan cannot be changed once a payment has been recorded.", false], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
-  method: ["Choose how it was paid.", false], amount: ["Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", false], duplicate: ["This looks like a payment that was already recorded. Check the payment history before recording it again.", false], reason: ["Say why the payment is being undone.", false], note: ["Add a short note explaining why.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
+  method: ["Choose how it was paid.", false], refunded: ["Refund recorded. It is kept in the history below.", true], refund_undone: ["The refund was reversed and stays in the history.", true], refund_amount: ["Enter an amount above $0 and no more than the money received, after earlier refunds.", false], refund_reason: ["Say why the refund is being made.", false], refund_none: ["There is no money received to refund on this invoice.", false],
+  amount: ["Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", false], duplicate: ["This looks like a payment that was already recorded. Check the payment history before recording it again.", false], reason: ["Say why the payment is being undone.", false], note: ["Add a short note explaining why.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
   proof_type: ["Attach PNG, JPG or PDF files only.", false], proof_big: ["A file is over 5 MB. Choose a smaller one.", false], proof_many: ["Attach up to 5 files.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,10 +32,11 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const invoice = await loadDoc(db, w.id, id, "invoice");
   if (!invoice) notFound();
   const history = await loadInvoicePayments(db, w.id, id);
+  const refunds = await loadInvoiceRefunds(db, w.id, id);
   const proofs = await proofLinks(db, history);
   const receipt = view === "receipt" && invoice.paid > 0 ? await loadDoc(db, w.id, id, "receipt") : null;
   const d = receipt ?? invoice, isReceipt = !!receipt;
-  const [label, tone] = isReceipt ? (d.balance > 0 ? ["Part payment", "amber"] : ["Paid", "teal"]) : statusLabel(d.status, d.paid);
+  const [label, tone] = isReceipt ? (d.balance > 0 ? ["Part payment", "amber"] : ["Paid", "teal"]) : statusLabel(d.status, d.paid, d.refunded);
   const flash = m ? FLASH[m] : undefined;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
   const hidden = (status: string) => <><input type="hidden" name="id" value={d.id} /><input type="hidden" name="status" value={status} /></>;
@@ -124,6 +126,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                   {d.status === "unpaid" && d.paid > 0 && <tr className="paid-line"><td colSpan={3} className="r">Paid so far</td><td className="r">-{money(d.paid)}</td></tr>}
                   {d.status === "unpaid" && <tr><td colSpan={3} className="r"><b>{d.paid > 0 ? "Balance due" : "Amount due"}</b></td><td className="r"><b>{money(d.balance)}</b></td></tr>}
                   {d.status === "paid" && <tr className="paid-line"><td colSpan={3} className="r">Paid in full</td><td className="r">{money(0)}</td></tr>}
+                  {d.refunded > 0 && <tr className="paid-line"><td colSpan={3} className="r">Refunded to the customer</td><td className="r">{money(d.refunded)}</td></tr>}
                 </>
               )}
             </tfoot>
@@ -209,6 +212,52 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               </table>
             )}
             <p className="note payfoot">See all money received on the <a href="/dashboard/payments">Payments</a> page.</p>
+          </section>
+        )}
+        {!isReceipt && (invoice.paid > 0 || refunds.length > 0) && (
+          <section className="panel payhist" aria-label="Refunds">
+            <header><span>Refunds</span><span className="note">{invoice.refunded > 0 ? `${money(invoice.refunded)} refunded · ${money(invoice.paid - invoice.refunded)} kept` : "Nothing refunded"}</span></header>
+            {refunds.length > 0 && (
+              <table className="tbl">
+                <thead><tr><th>Refunded on</th><th>Method</th><th>Why</th><th className="r">Amount</th><th>Recorded</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                  {refunds.map((r) => (
+                    <tr key={r.id} className={liveRefund(r) ? undefined : "reversed"}>
+                      <td>{longDay(r.refunded_on)}</td>
+                      <td>{METHODS[r.method] ?? r.method}{r.reference ? <div className="sub">{r.reference}</div> : null}</td>
+                      <td>{REFUND_REASONS[r.reason] ?? r.reason}{r.note ? <div className="sub">{r.note}</div> : null}{r.removed_credits && <div className="sub">Unused lessons taken back</div>}</td>
+                      <td className={`r amt${liveRefund(r) ? "" : " struck"}`}>{money(r.amount_cents)}</td>
+                      <td className="soft">{new Date(r.recorded_at).toLocaleString("en-SG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.timezone })}{r.recorded_by_email ? ` by ${r.recorded_by_email}` : ""}</td>
+                      <td>{liveRefund(r) ? <span className="tag amber">Refunded</span> : <span className="tag red" title={`${r.reversed_by_email ? `Reversed by ${r.reversed_by_email}` : "Reversed"}${r.reversed_note ? `: ${r.reversed_note}` : ""}`}>Reversed</span>}</td>
+                      <td className="r">{liveRefund(r) && invoice.status !== "void" && (
+                        <Confirm trigger="Reverse" triggerClass="btn sm" title={`Reverse the ${money(r.amount_cents)} refund?`}>
+                          <p className="note">Use this if the refund was entered by mistake or never sent. It stays in the history marked as reversed. Lessons it took back are put back.</p>
+                          <form action={reverseRefund} className="undoform"><input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="refund" value={r.id} />
+                            <label>Note (required)<input className="input" name="note" required minLength={3} maxLength={200} autoComplete="off" /></label>
+                            <button className="btn danger" type="submit">Yes, reverse this refund</button></form>
+                        </Confirm>
+                      )}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {invoice.status !== "void" && invoice.paid - invoice.refunded > 0 && (
+              <div className="refundbox">
+                <Confirm trigger="Refund money to the customer" triggerClass="btn" title="Refund money to the customer">
+                  <p className="note">Up to {money(invoice.paid - invoice.refunded)} can be refunded. The original payment is never changed: the refund is recorded next to it, so both stay on the books.</p>
+                  <form action={recordRefund} className="undoform"><input type="hidden" name="invoice" value={d.id} />
+                    <label>Amount refunded<input className="input" name="amount" inputMode="decimal" required defaultValue={((invoice.paid - invoice.refunded) / 100).toFixed(2)} /></label>
+                    <label>How it was refunded<select className="input" name="method" required defaultValue=""><option value="" disabled>Choose a method</option>{Object.entries(METHODS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+                    <label>Why<select className="input" name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{Object.entries(REFUND_REASONS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+                    <label>Note (needed for Other)<input className="input" name="note" maxLength={200} autoComplete="off" /></label>
+                    <label>Transaction reference (optional)<input className="input" name="reference" maxLength={100} autoComplete="off" /></label>
+                    <label>Date refunded<input className="input" type="date" name="refunded_on" defaultValue={ymdIn(w.timezone, new Date())} min={invoice.issuedOn} max={ymdIn(w.timezone, new Date())} /></label>
+                    <label className="check"><input type="checkbox" name="remove_credits" /> Also take back the lessons this customer has not used yet</label>
+                    <button className="btn danger" type="submit">Record refund</button></form>
+                </Confirm>
+              </div>
+            )}
           </section>
         )}
       </div>

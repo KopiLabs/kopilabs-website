@@ -3,7 +3,7 @@ import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
 import { METHODS } from "@/lib/invoice-data";
-import { REASONS, enteredLate, firstPaymentMonth, isMonth, live, loadPayments, monthRange, proofLinks, weekStart } from "@/lib/payments";
+import { REASONS, REFUND_REASONS, enteredLate, loadRefunds, liveRefund, firstPaymentMonth, isMonth, live, loadPayments, monthRange, proofLinks, weekStart } from "@/lib/payments";
 import { Shell } from "../Shell";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +28,9 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const all = everything.filter(live); // money received: reversed payments are listed below but never counted
   const firstMonth = await firstPaymentMonth(db, hub.workspace.id);
   const method = q.method && METHODS[q.method] ? q.method : "";
+  const refundsAll = await loadRefunds(db, hub.workspace.id, mr);
+  const refundsShown = refundsAll.filter((r) => liveRefund(r) && (!method || r.method === method));
+  const refundedSum = refundsShown.reduce((s, r) => s + r.amount_cents, 0);
   const sum = (rs: { total_cents: number }[]) => rs.reduce((s, r) => s + r.total_cents, 0);
 
   const monthsBetween: string[] = [];
@@ -108,6 +111,26 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             </table>
           )}
         </section>
+        {refundsAll.length > 0 && (
+          <section className="panel" aria-label="Refunds">
+            <header><span>Refunds in this month</span><span className="note">{money(refundedSum)} given back · {money(sum(shown) - refundedSum)} kept after refunds</span></header>
+            <table className="tbl invlist">
+              <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Method</th><th>Why</th><th className="r">Amount</th></tr></thead>
+              <tbody>
+                {refundsAll.map((r) => (
+                  <tr key={r.id} className={liveRefund(r) ? undefined : "reversed"}>
+                    <td className="soft">{day(r.refunded_on)}</td>
+                    <td><b>{r.customer_name}</b></td>
+                    <td><a className="invno" href={`/dashboard/invoices/${r.invoice_id}`}>{r.number}</a></td>
+                    <td><span className="tag">{METHODS[r.method] ?? "–"}</span></td>
+                    <td>{REFUND_REASONS[r.reason] ?? r.reason}{liveRefund(r) ? null : <> <span className="tag red">Reversed</span></>}</td>
+                    <td className={`r amt${liveRefund(r) ? "" : " struck"}`}>{money(r.amount_cents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </div>
     </Shell>
   );

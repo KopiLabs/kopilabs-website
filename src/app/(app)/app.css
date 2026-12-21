@@ -1083,3 +1083,6 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 /* undoing a payment asks why */
 .undoform { display: grid; gap: 12px; margin-top: 10px; }
 .undoform label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+
+.refundbox { padding: 12px 16px 16px; }
+.undoform .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }

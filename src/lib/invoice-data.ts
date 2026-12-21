@@ -13,7 +13,7 @@ export type DocData = {
   customer: { name: string; phone: string; email: string; address: string };
   issuedOn: string; dueOn: string | null; paidOn: string | null; method: string | null; reference: string;
   items: Item[]; subtotal: number; discount: number; total: number;
-  paid: number; balance: number; // money received so far, and what is still owed (an unpaid invoice with paid > 0 is partly paid)
+  paid: number; refunded: number; balance: number; // money received so far, and what is still owed (an unpaid invoice with paid > 0 is partly paid)
   payments: { paidOn: string; method: string; reference: string; amount: number }[]; // payments still counted, oldest first
   plan: Instalment[]; next: Instalment | null; // a monthly payment plan, if the business set one up, and the instalment that is due next
   notes: string; payHow: string; terms: string; closing: string;
@@ -21,8 +21,8 @@ export type DocData = {
 };
 
 // the label to show for an invoice: unpaid with some money received is "partly paid"
-export const statusLabel = (status: string, paid: number): [string, string] =>
-  status === "unpaid" && paid > 0 ? ["Partly paid", "amber"] : status === "paid" ? ["Paid", "teal"] : status === "void" ? ["Void", ""] : ["Unpaid", "amber"];
+export const statusLabel = (status: string, paid: number, refunded = 0): [string, string] =>
+  status === "paid" && refunded > 0 ? (refunded >= paid ? ["Refunded", "red"] : ["Part refunded", "amber"]) : status === "void" && refunded > 0 ? ["Void (refunded)", ""] : status === "unpaid" && paid > 0 ? ["Partly paid", "amber"] : status === "paid" ? ["Paid", "teal"] : status === "void" ? ["Void", ""] : ["Unpaid", "amber"];
 
 export type Instalment = { seq: number; of: number; dueOn: string; amount: number; covered: number; state: "paid" | "part" | "overdue" | "due" };
 // Instalments are paid oldest first: the money received so far fills the first, then the second, and so on. Nothing per instalment is stored,
@@ -42,7 +42,7 @@ export const longDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateStri
 
 export async function loadDoc(db: SupabaseClient, workspaceId: string, id: string, kind: "invoice" | "receipt"): Promise<DocData | null> {
   const [inv, items, biz, pays, steps] = await Promise.all([
-    db.from("invoices").select("id,number,receipt_number,customer_name,customer_phone,customer_email,customer_address,reference,issued_on,due_on,status,paid_on,payment_method,notes,subtotal_cents,discount_cents,total_cents,paid_cents")
+    db.from("invoices").select("id,number,receipt_number,customer_name,customer_phone,customer_email,customer_address,reference,issued_on,due_on,status,paid_on,payment_method,notes,subtotal_cents,discount_cents,total_cents,paid_cents,refunded_cents")
       .eq("id", id).eq("workspace_id", workspaceId).maybeSingle(),
     db.from("invoice_items").select("description,quantity,unit_price_cents").eq("invoice_id", id).order("sort"),
     db.from("workspaces").select("name,address,phone,settings").eq("id", workspaceId).single(),
@@ -64,7 +64,7 @@ export async function loadDoc(db: SupabaseClient, workspaceId: string, id: strin
     business: { name: biz.data?.name ?? "", address: biz.data?.address ?? "", phone: biz.data?.phone ?? "", email: set.email ?? "", uen: set.uen ?? "" },
     customer: { name: i.customer_name, phone: i.customer_phone, email: i.customer_email, address: i.customer_address },
     issuedOn: i.issued_on, dueOn: i.due_on, paidOn: i.paid_on, method: i.payment_method, reference: i.reference,
-    items: (items.data ?? []) as Item[], subtotal: Number(i.subtotal_cents), discount: Number(i.discount_cents), total: Number(i.total_cents), paid: Number(i.paid_cents), balance: Number(i.total_cents) - Number(i.paid_cents),
+    items: (items.data ?? []) as Item[], subtotal: Number(i.subtotal_cents), discount: Number(i.discount_cents), total: Number(i.total_cents), paid: Number(i.paid_cents), refunded: Number(i.refunded_cents ?? 0), balance: Number(i.total_cents) - Number(i.paid_cents),
     plan, next,
     payments: (pays.data ?? []).map((p) => ({ paidOn: p.paid_on as string, method: p.method as string, reference: (p.reference as string) ?? "", amount: Number(p.amount_cents) })),
     notes: i.notes, payHow: set.paynow ?? "", terms: set.terms ?? "", closing: set.note ?? "", payQr,
