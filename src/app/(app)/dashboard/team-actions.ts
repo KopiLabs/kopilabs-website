@@ -13,7 +13,7 @@ const done = (code: string): never => redirect(`/dashboard/team?m=${code}`);
 export type InviteState = { link?: string; email?: string; error?: string } | null;
 const INVITE_ERRORS: Record<string, string> = {
   bad_email: "That email doesn't look right.", already_member: "That person is already on your team.",
-  owner_only: "Only the owner can invite an admin.", bad_role: "Pick a role first.", bad_provider: "That tutor profile already has a login, or it no longer exists.",
+  owner_only: "Only the owner can invite an admin.", bad_role: "Pick a role first.", bad_provider: "That staff profile already has a login, or it no longer exists.",
   too_many: "You have too many open invites. Cancel some first.", not_allowed: "Only the owner or an admin can invite people.", solo: "A solo business has no team.",
 };
 

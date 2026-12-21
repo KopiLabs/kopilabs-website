@@ -10,7 +10,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const { c } = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) redirect("/dashboard");
-  // owner, admin and front desk only; not on the live site while it is a sample
+  // owner, admin and front desk only; lib/sample.ts turns the sample off
   if (hub.role === "provider" || !sampleChats) redirect("/dashboard");
   return (
     <Shell hub={hub} v={vocab(hub.workspace)} active="inbox">

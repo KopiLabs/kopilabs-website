@@ -2,11 +2,24 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: totals stay right and pages stay fast with thousands of invoices (Rif)
+
+- Found by stress testing with 3,000 invoices and 2,500 payments: the database never returns more than 1,000 rows per request, so the Invoices totals (money owed, invoices this month) and the Payments totals silently stopped counting at 1,000, and the New invoice customer picker stopped at 1,000 customers. Everything that needs a full total now reads in pages until it has all rows.
+- The Invoices and Payments pages draw at most 300 rows (with a note and search), so they stay fast: Invoices went from 7.7 s and 4.9 MB to 1.1 s and 0.5 MB, Payments from 8.6 s and 5.3 MB to 2.1 s and 0.9 MB. Search and the Paid / Void tabs now ask the database, and their counts are exact. The CSV still has every payment and refund. No database change.
+
+## 22 Dec 2026: faster dashboard, server moved next to the database (Rif)
+
+- The database is in Singapore but the website's server ran in the US East by default, so every database call crossed the world: dashboard pages took 2 to 4.5 seconds with almost no data, and saving a customer or invoice took 20 to 30 seconds. The server is now pinned to Singapore (`vercel.json` regions). No database change.
+
+## 22 Dec 2026: Void after a full refund (Rif)
+
+- An invoice whose money was all refunded can now be voided from the invoice page (the Void button only showed when nothing had ever been paid, so a fully refunded invoice stayed open and counted as owed). Found in the first smoke test on live. No database change.
+
 ## 21 Dec 2026: Inbox sample for parent chats (Jun Hong)
 
 - **New Inbox page** (`/dashboard/inbox`): chats on the left, the open chat in the middle, the child and next lesson on the right. Reply, take over, close, undo, reopen, search, and choose how long closed chats are kept.
-- **It is a sample.** The parents are made up, nothing is saved to the database and nothing is sent. It is hidden on the live site: `src/lib/sample.ts` shows it only in development, or with `SAMPLE_CHATS=1`. Tutors don't see it.
-- With the sample on, Today shows a short "Waiting for your reply" list that opens the Inbox. The live Today page is unchanged.
+- **It is a sample.** The parents are made up, nothing is saved to the database and nothing is sent. It shows on the live site too while we are testing. Before real customers use the site, set `sampleChats` to `false` in `src/lib/sample.ts`, or remove the sample. Tutors don't see it.
+- With the sample on, Today shows a short "Waiting for your reply" list that opens the Inbox. Real parents who are waiting are still listed there.
 - No database change. The real version needs functions to save a reply and close a chat, and the bot to send replies on Telegram.
 
 ## 21 Dec 2026: New booking asks one question at a time (Jun Hong)
@@ -23,6 +36,31 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Activity log** redesigned: wider, grouped by day, with coloured Added / Changed / Deleted labels. Four filter buttons match its columns (When, Who, What happened, Fields changed) and apply on click, beside a search by name.
 - **Landing page:** the Kopi and Kopi Gao cards list what is built (team logins, booking rules, import, follow-ups, reports, activity log). Several branches says "coming soon".
 - No database change.
+
+## 21 Dec 2026: packages, PayNow QR, bot hooks and one simple word list (Rif)
+
+- Packages: sell a bundle ("10 sessions, $600") on an invoice; once paid the customer holds the credits ("7 of 10 left") and the team ticks one off. Packages and the invoice details now live on tabs of the Invoices page, which also shows a money summary, overdue invoices, search and status tabs.
+- Unpaid invoices carry a PayNow QR (PDF and page) when a PayNow number or UEN is saved. New dependencies `qrcode` and `pdf-lib`.
+- For the bot (Darell): four new add-only functions `bot_list_packages`, `bot_my_packages`, `bot_my_invoices`, `bot_request_package`, and two new alert kinds, `package_requested` and `invoice_paid`. Documented in `docs/BOT_CONTRACT.md` section 8b. Migrations `20261221140000_packages` and `20261221150000_bot_packages`, tests `packages` and `bot_packages`.
+- One fixed word list on every screen: booking, customer, staff member (and attendee / account holder where people book for others). The "Your words" box in Settings is gone; saved labels are untouched because the bot reads them.
+- Wording fixes in permissions text, staff profiles and customer pages.
+- Payment history is never lost: every payment is a permanent ledger row on its invoice (amount, method, date, who recorded it). Undoing a payment keeps the row, marked reversed with who and when, and paying again adds a new row. Each invoice shows its payment history, and the Payments page and CSV read the same ledger (reversed payments are listed but not counted). New table `invoice_payments` with test `invoice_payments`.
+- Record payment is now a large panel below every unpaid invoice (and a button on each unpaid row in the list); the header button scrolls to it. Each payment can carry an optional reference (cash: the number on your own paper receipt; PayNow or bank: the transaction reference) and optional proof files (up to 5 photos, screenshots or PDFs, 5 MB each). Proofs sit in a private `payment-proofs` bucket that only the owner and admin can read, are shown in the invoice's payment history and on the Payments page, and cannot be changed or deleted once recorded.
+- Part payments: an invoice can be paid in several payments (a deposit, then the rest). Record payment has an Amount received field (default: the whole balance); a smaller amount makes the invoice Partly paid with a balance due, and each payment can be undone on its own. The receipt lists every payment received and the balance. Package credits are given when it is fully paid. Only the business sets this up; customers never choose it. For the bot: `bot_my_invoices` gains `paid_cents` and `balance_cents`, and a new alert `invoice_part_paid`.
+- Monthly payment plans: on an unpaid invoice, "Customer wants to pay monthly?" splits it into 2 to 24 equal monthly payments from a first due date. The invoice, its PDF and the list show the schedule and the next payment; Record payment starts at what is due next (with a link to pay the full balance instead); the PayNow QR is for the next payment; Overdue counts only the late instalments. The plan is locked after the first payment. For the bot: `bot_my_invoices` gains `next_due_cents` and `next_due_on`.
+- Refunds: owner and admin can give money back on an invoice (any amount up to what is still held, how it was sent, why, date, optional reference) and can take back the lessons the customer has not used. A refund is its own permanent entry beside the payment, never an edit of it; a wrong one is reversed with a note and stays in the history. The invoice shows Refunded or Part refunded, the PDF and receipt show the refund, the Payments page lists refunds with net kept, and the CSV has refund rows. A payment cannot be undone while that would leave less held than was refunded. An invoice whose money was all refunded can be voided.
+- Safety found by testing against common invoicing-software failures: the same payment keyed in twice (same reference, or same amount and method within 2 minutes) is refused; undoing a payment now needs a reason (mistake, refunded, cheque bounced, other with a note) kept with the payment for good, and shown in the history, the Payments page and the CSV; payments entered more than a week after the day paid are tagged "Entered late" and the CSV has a Recorded on column; invoices can never be deleted (void them), so numbers stay in order; the chat's service key can no longer write to invoices, payments, plans or package credits; the Invoices totals count every unpaid invoice and the whole month, and the Payments page reads by month, so the numbers stay right however many records there are.
+- Records are kept: payments and invoices with payments cannot be deleted, even by a script, and a paid invoice cannot be flipped back by editing its status. Asking for a package several times at once in the chat now makes one invoice (found by the chaos run).
+- Invoices shows what is billed and owed (unpaid, overdue, invoiced this month, time to get paid); money received lives only on Payments, so the two pages do not overlap. Reports calls its estimate "Value of attended bookings" so it is not mistaken for money received.
+- Payments page (owner and admin): money received today, this week and this month, a split by method (PayNow, cash, bank transfer, card), every payment with its invoice and receipt, filter by month and method, and a CSV download for the accountant. It reads the paid invoices, so there is no database change and no bot impact.
+
+## 21 Dec 2026: invoices and receipts (Rif)
+
+- Owner and admin can create an invoice from a customer page (or Invoices > New invoice) with the customer's billing address, a reference, a due date and a discount. Numbered INV-0001, INV-0002 per business. No GST.
+- Record a payment (how it was paid and when) to mark an invoice paid and create its receipt, REC-0001, REC-0002. Undo a payment, or void an unpaid invoice, from the invoice page.
+- Download an invoice or receipt as an A4 PDF, or print it. Names in other scripts (for example Chinese) show as ? in the PDF only.
+- The Invoices page holds what is printed on every invoice: UEN, business email, how to pay, terms and a closing line.
+- New tables `invoices` and `invoice_items`, written only through `create_invoice` and `set_invoice_status`. Front desk and tutors cannot see them. Migration `20261221130000_invoices` and test `invoices`. Needs `db push` after merge. New dependency: `pdf-lib`.
 
 ## 20 Dec 2026: professional wording (Rif)
 

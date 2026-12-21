@@ -182,11 +182,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {provider && <input type="hidden" name="id" value={provider.id} />}
             <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={provider?.name} /></label>
             <div className="two">
-              <label className="fl">Subjects (optional)<input className="input" name="subjects" maxLength={300} defaultValue={(provider?.subjects ?? []).join(", ")} placeholder="Maths, Science" /></label>
-              <label className="fl">Levels (optional)<input className="input" name="levels" maxLength={300} defaultValue={(provider?.levels ?? []).join(", ")} placeholder="P5, P6, Sec 1" /></label>
+              <label className="fl">Specialities (optional)<input className="input" name="subjects" maxLength={300} defaultValue={(provider?.subjects ?? []).join(", ")} placeholder="e.g. Maths, Science" /></label>
+              {v.guardian && <label className="fl">Levels (optional)<input className="input" name="levels" maxLength={300} defaultValue={(provider?.levels ?? []).join(", ")} placeholder="P5, P6, Sec 1" /></label>}
             </div>
-            <p className="note">Separate with commas. Write levels the same way as on your {v.clients.toLowerCase()}&apos; records. Leave empty if it doesn&apos;t apply.</p>
-            <label className="fl">One line about them (optional)<input className="input" name="bot_line" maxLength={100} defaultValue={provider?.bot_line} placeholder="e.g. 8 years of PSLE Maths" /></label>
+            <p className="note">Separate with commas.{v.guardian ? ` Write levels the same way as on your ${v.clients.toLowerCase()}' records.` : ""} Leave empty if it doesn&apos;t apply.</p>
+            <label className="fl">One line about them (optional)<input className="input" name="bot_line" maxLength={100} defaultValue={provider?.bot_line} placeholder="e.g. 8 years of experience" /></label>
             <label className="chk"><input type="checkbox" name="show_in_bot" defaultChecked={provider?.show_in_bot} /> Show this line to people booking. Check they are happy with it first.</label>
             <fieldset>
               <legend>{solo ? "Which services do you do?" : "Which services do they do?"}</legend>

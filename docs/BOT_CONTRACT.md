@@ -110,6 +110,10 @@ All take `p_workspace` (from `route_chat`). `contact` = the parent contact id fr
 | `bot_set_student_level(p_workspace, p_contact, p_student, p_level)` | text | `saved` or `not_found` (not this parent's child in this business). The parent changed the level (Change level) or confirmed it ("Ben, P5: still right?" -> Yes). Saves `level` and `custom.level_set_at`. Errors: `Level is required` (empty or over 40 characters), `Consent is required`. Send one of the business's own level values. |
 | `bot_create_lead(p_workspace, p_contact, p_parent_name, p_student_name, p_phone, p_level?, p_subject?, p_preferred_time?)` | lead id | Free-trial sign-up. Errors: `Parent name and phone are required`, `Unknown contact`. |
 | `bot_send_staff_message(p_workspace, p_contact, p_body)` | message id | "Talk to staff". Trims; 1–2000 chars else `Message must be 1 to 2000 characters`. Admin chats are alerted automatically (see §6). |
+| `bot_list_packages(p_workspace)` | `[{id, name, sessions, price_cents}]` | Prepaid packages on sale (for example "10 sessions", $600). Active ones only. `sessions` = how many bookings it includes. |
+| `bot_my_packages(p_workspace, p_contact)` | `[{id, name, sessions_total, sessions_used, sessions_left, bought_on}]` | The credits this customer holds that are not used up. Answers "how many do I have left?". Empty = none. Credits are added when the business records the payment and ticked off by the team in the dashboard (the bot does not use them up yet). |
+| `bot_request_package(p_workspace, p_contact, p_package)` | `[{invoice_id, number, total_cents, due_on, already_requested}]` | The customer asks to buy a package. Makes an ordinary unpaid invoice (due in 7 days) that shows in the dashboard as "Asked in the chat", and alerts the admin chats (`package_requested`). Asking again while that invoice is unpaid returns the same one with `already_requested = true`. Needs consent (`consent_required`). Refusals: `unknown_contact`, `unknown_package` (also a hidden or other business's package). |
+| `bot_my_invoices(p_workspace, p_contact)` | `[{id, number, status, total_cents, issued_on, due_on, paid_on, receipt_number, how_to_pay, paynow_id, paid_cents, balance_cents, next_due_cents, next_due_on, refunded_cents}]` | Unpaid invoices first, then payments from the last 30 days. `how_to_pay` = the business's own payment instructions (free text, may be empty); `paynow_id` = their PayNow number or UEN (may be empty). `total_cents` is in cents. |
 
 ## 5. Tutor functions (chat role `tutor`)
 
@@ -138,6 +142,9 @@ Bookings are made from several places (this bot, the web booking page, the CRM),
 | `booking_created`, `booking_cancelled`, `booking_rescheduled` | `booking_id, service, provider_id, provider, student, parent_name, parent_phone, start_at, end_at, mode, actor`; rescheduled also `old_start` |
 | `lead_created` | `lead_id, parent_name, student_name, phone, level, subject, preferred_time, source` |
 | `message_from_parent` | `message_id, contact_id, parent_name, phone, body` |
+| `package_requested` | `invoice_id, number, total_cents, package, contact_id, parent_name, phone` (audience `admin`: tell the team a customer asked, so they can confirm and follow up) |
+| `invoice_paid` | `invoice_id, number, receipt_number, total_cents, amount_cents, paid_cents, balance_cents (0), paid_on, contact_id, parent_name, credits` (audience `admin`: "Paid". Audience `parent`: thank them, say how many credits they now hold when `credits` > 0 and offer `bot_my_packages`) |
+| `invoice_part_paid` | `invoice_id, number, receipt_number, total_cents, amount_cents, paid_cents, balance_cents, paid_on, contact_id, parent_name` (the business recorded a part payment; audience `admin`: "Received $X on INV-n, $Y still to pay". Audience `parent`: thank them for the payment of `amount_cents` and say the balance `balance_cents`. It is not paid in full, so do not say paid and do not offer credits) |
 
 Replying to a parent: when the admin answers a `message_from_parent`, call `bot_reply_to_contact(p_workspace, p_contact, p_body, p_admin_chat?)` (`p_contact` = `payload.contact_id`). It logs the reply and returns `[{channel_id, channel_type, chat_id}]`: send the text to those chats. Errors: `Unknown contact`, `Message must be 1 to 2000 characters`.
 
@@ -186,8 +193,19 @@ When the bot runs as short web requests instead of one long process, use these i
 ## Refusal codes (GitHub #58)
 Refusals carry a stable code in `hint` (PostgREST returns it next to `message`). Read `hint` first, fall back to the message.
 `consent_required`, `not_eligible`, `trial_used`, `unknown_contact`, `name_required`, `too_many_attempts`, `already_admin`,
-`link_used`, `not_admin_chat`, `unknown_provider`, `too_many_invites`, `cannot_remove_self`, `not_allowed`.
+`link_used`, `not_admin_chat`, `unknown_provider`, `unknown_package`, `too_many_invites`, `cannot_remove_self`, `not_allowed`.
 `name_required` also covers a name that is too long. Result words (`not_found`, `too_late`, ...) are unchanged.
+
+## 8b. Packages and invoices (bot and dashboard together)
+
+One source of truth: the team's dashboard (Invoices, Packages tab, the customer's page) and these functions read and write the same rows, so what the customer sees in the chat always matches what the team sees.
+
+1. "What packages do you have?" -> `bot_list_packages`. If empty, say the business has none.
+2. "I want the 10-pack" -> `bot_request_package`. Reply with the invoice number, the total (cents / 100), the due date and `how_to_pay` from `bot_my_invoices` (plus the PayNow number or UEN if present). If `already_requested`, say "you already have INV-0007 waiting" and repeat how to pay. The team is alerted automatically (`package_requested`), so do not send a staff message yourself.
+3. The customer pays by PayNow or bank transfer. The team records it in the dashboard; the database then raises `invoice_paid` for the admin chats and the customer's chat. Send the customer a thank-you (receipt number, credits).
+4. "How many do I have left?" -> `bot_my_packages`. "What do I owe?" -> `bot_my_invoices`: the amount owed is `balance_cents` (not `total_cents`) when `paid_cents` > 0; say "you have paid $X, $Y to go". Part payments are set up only by the business in the dashboard; the customer never chooses them. `next_due_cents` and `next_due_on` are set when the business put the invoice on a monthly payment plan: say "your next payment is $X, due D" (instalments are paid oldest first, and `next_due_cents` is what is left on the current one); both are null without a plan, so use `balance_cents` and `due_on`. `refunded_cents` is money the business gave back: the invoice stays `paid`, so if it is above 0 you can say "$X of this was refunded". Refunds are recorded only by the business; never promise one, pass a refund request to `bot_send_staff_message`. If a customer asks to pay in parts or monthly, pass the message to the team (`bot_send_staff_message`) and do not offer or promise it.
+
+Wording: the dashboard uses one fixed word list for every business ("booking", "customer", "staff member"). The bot is free to keep the business's own labels in chat, but should not promise anything the dashboard does not do (for example it cannot use up a credit yet).
 
 ## 9. Things the bot must handle
 
@@ -196,7 +214,7 @@ Refusals carry a stable code in `hint` (PostgREST returns it next to `message`).
 - **Never put the service role key in any browser code.** Never call a function for a workspace other than the one `route_chat` returned for that chat.
 - **Spam / rate limiting** is not enforced in the database (except code attempts). Add basic limits in the bot (messages per minute per chat).
 - **Privacy**: show the privacy notice on the first message and call `bot_record_consent` when accepted; do not discuss health details (clinic template rule).
-- **Not available to the bot (yet)**: payments, packages, inbox assignment, automations beyond the above, AI answers, WhatsApp/Instagram specifics, matching ("find me a tutor", planned for January).
+- **Not available to the bot (yet)**: taking payment inside the chat (the customer pays by PayNow or bank transfer and the team records it in the dashboard), using up a package credit when a booking is attended, sending the invoice as a PDF or link (see issue #30), inbox assignment, automations beyond the above, AI answers, WhatsApp/Instagram specifics, matching ("find me a tutor", planned for January).
 
 ## 10. Do not use
 

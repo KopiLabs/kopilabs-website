@@ -954,6 +954,156 @@ a.blk { text-decoration: none; }
 .ask-in { display: grid; gap: 10px; padding: 20px; }
 .ask-in h3, .ask-in p { margin: 0; overflow-wrap: anywhere; }
 .ask-in form, .ask-in .btn { display: grid; justify-content: stretch; text-align: center; width: 100%; }
+
+/* invoices: the form row, the printable sheet, and print rules (menu and buttons stay off the paper) */
+.invrow { display: grid; grid-template-columns: 1fr 90px 120px auto; gap: 0 10px; align-items: end; }
+.invrow > .btn { margin-bottom: 16px; }
+.invbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.invbar .input.sm { width: auto; height: 28px; font-size: 13px; }
+.invtotal { margin-left: auto; font-size: 16px; }
+.invoice { max-width: 780px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 40px; display: grid; gap: 28px; }
+.invoice > header { display: flex; justify-content: space-between; gap: 24px; }
+.invoice h2 { margin: 0 0 6px; font-size: 20px; }
+.invoice p { margin: 0 0 4px; }
+.invoice .r { text-align: right; }
+.invmeta { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 24px; }
+.invoice .tbl tfoot td { border-top: 2px solid var(--line); padding: 14px var(--pad); }
+.invoice > footer { border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink2); }
+.invnote { color: var(--ink2); white-space: pre-line; }
+@media (max-width: 700px) { .invoice { padding: 20px; } .invrow { grid-template-columns: 1fr 70px 100px; } .invrow > .btn { grid-column: 1 / -1; justify-self: start; margin-bottom: 8px; } .invmeta { grid-template-columns: 1fr 1fr; } }
+@media print {
+  .side, .top, .ok-bar, .alert-bar, .menu-btn { display: none !important; }
+  .shell { display: block; } .main { margin: 0; }
+  .content { padding: 0; } .invoice { border: 0; padding: 0; max-width: none; }
+}
+.invsum { display: grid; gap: 4px; align-content: start; justify-items: end; }
+.invsum p { margin: 0; display: flex; gap: 24px; min-width: 200px; justify-content: space-between; }
+.invsum p:last-child { font-size: 16px; }
+.invoice .paid-line { color: var(--teal); }
+.invtabs { display: flex; gap: 6px; max-width: 780px; width: 100%; margin: 0 auto; }
+.invtabs a { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink2); text-decoration: none; font-size: 13px; }
+.invtabs a.on { background: var(--espresso); border-color: var(--espresso); color: #fff; }
+@media print { .invtabs { display: none; } }
+.paybox { display: flex; gap: 20px; align-items: flex-start; }
+.paybox .payqr { width: 132px; height: 132px; flex: none; border: 1px solid var(--line); border-radius: 8px; }
+.paybox p { margin: 6px 0 0; }
+@media print { .paybox .payqr { border: 0; } }
+.pkgrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pkgrow p { margin: 2px 0 0; }
+.pkgnums { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.kidchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.credit { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.credit p { margin: 2px 0 0; }
+.credit .left { font-size: 18px; font-weight: 600; }
+.credit form { display: inline; }
+
+/* invoices list */
+.count { color: var(--ink3); font-size: 14px; font-weight: 500; margin-left: 6px; }
+.invtabs2 { margin-top: 20px; }
+.invtabs2 a.gap { margin-left: auto; }
+.invtabs2 a.gap ~ a.gap { margin-left: 0; }
+.invfind { display: flex; gap: 8px; margin-bottom: 14px; }
+.invfind .grow { flex: 1; min-width: 0; }
+.invlist td { vertical-align: middle; }
+.invlist tbody tr:hover { background: #fcfaf7; }
+.invlist .invno { font-weight: 600; text-decoration: none; color: var(--ink); }
+.invlist .invno:hover { text-decoration: underline; }
+.invlist .sub { color: var(--ink3); font-size: 13px; margin-top: 2px; }
+.invlist .sub.late { color: var(--red); font-weight: 500; }
+.invlist .who { display: flex; align-items: center; gap: 10px; }
+.invlist .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.invlist .amt.struck { color: var(--ink3); text-decoration: line-through; font-weight: 400; }
+.pkglist .pkgrow:first-child { padding-top: 0; }
+.pkglist .pkgrow:last-child { border-bottom: 0; padding-bottom: 0; }
+.pkgrow.off b { color: var(--ink3); }
+.invlist .asked { margin-left: 8px; }
+
+/* payments */
+.payfilter { margin-top: 20px; }
+.payfilter .input { max-width: 220px; }
+.paysplit { display: grid; grid-template-columns: 130px minmax(0, 1fr) 110px 110px; align-items: center; gap: 14px; }
+.paysplit .bar { height: 8px; border-radius: 999px; background: #f3efea; overflow: hidden; }
+.paysplit .bar i { display: block; height: 100%; background: var(--espresso); border-radius: 999px; }
+.paysplit b { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl tfoot td { border-top: 1px solid var(--line); padding: 14px var(--pad); background: #fcfaf7; }
+.panel + .panel, .payfilter + .panel { margin-top: 14px; }
+.crosslink { margin: 0 0 12px; }
+
+/* payment history and reversed payments */
+tr.reversed td { color: var(--ink3); }
+.amt.struck { color: var(--ink3); text-decoration: line-through; font-weight: 400; }
+.payhist { margin-top: 16px; }
+.payhist .payfoot { padding: 12px var(--pad); margin: 0; border-top: 1px solid var(--line); }
+@media print { .payhist { display: none; } }
+
+/* record payment: impossible to miss */
+.recordpay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; padding: 24px; margin-top: 18px; border: 2px solid var(--espresso); background: #fffdf9; scroll-margin-top: 80px; }
+.recordpay h2 { margin: 0 0 6px; font-size: 20px; }
+.recordpay p { margin: 0 0 8px; color: var(--ink2); }
+.recordpay .rp-due { color: var(--ink); font-size: 15px; }
+.recordpay .rp-form { display: grid; gap: 14px; align-content: start; }
+.methodpick { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.methodpick legend { font-weight: 600; font-size: 13px; margin-bottom: 8px; padding: 0; }
+.methodpick label { cursor: pointer; }
+.methodpick input { position: absolute; opacity: 0; pointer-events: none; }
+.methodpick span { display: inline-block; padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-weight: 500; }
+.methodpick input:checked + span { background: var(--espresso); color: #fff; border-color: var(--espresso); }
+.methodpick input:focus-visible + span { outline: 2px solid var(--espresso); outline-offset: 2px; }
+.rp-date { display: grid; gap: 6px; font-weight: 600; font-size: 13px; max-width: 220px; }
+.btn.big { padding: 14px 22px; font-size: 16px; justify-self: start; }
+.statuscell { white-space: nowrap; }
+.statuscell .btn { margin-left: 10px; }
+@media (max-width: 800px) { .recordpay { grid-template-columns: 1fr; } }
+@media print { .recordpay { display: none; } }
+
+/* the Record payment button glides down to the panel under the invoice */
+html:has(.recordpay) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.recordpay) { scroll-behavior: auto; } }
+
+.rp-row { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: start; }
+.rp-date.wide { max-width: none; }
+.rp-date .note { font-weight: 400; }
+@media (max-width: 800px) { .rp-row { grid-template-columns: 1fr; } }
+.rp-row .rp-date:last-child { max-width: none; }
+
+.rp-proof { display: grid; gap: 6px; }
+.rp-proof .lbl { font-weight: 600; font-size: 13px; }
+.rp-proof .drop { flex: none; }
+
+.drop-remove { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+.drop-remove svg { width: 13px; height: 13px; }
+.drop-remove:hover, .drop-remove:focus-visible { border-color: #f3cfc6; background: var(--red-bg); color: var(--red); }
+
+/* several proof files: the chosen files list, and the links in payment history */
+.rp-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.rp-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rp-file { cursor: default; }
+.proof-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+
+/* part payments: the amount field, and the balance under an invoice's amount in the list */
+.rp-amount { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.rp-amount .rp-date { max-width: 200px; }
+.rp-amount .note { padding-bottom: 10px; }
+.invlist .amt-sub { display: block; font-weight: 400; font-size: 12px; color: var(--ink3); }
+
+/* monthly payment plan: the schedule on the invoice and the setup form */
+.planbox { display: grid; gap: 6px; }
+.plantbl td, .plantbl th { padding: 8px 10px; }
+.planform { padding: 0; }
+.planform summary { cursor: pointer; padding: 14px 18px; font-weight: 600; }
+.planform[open] summary { border-bottom: 1px solid var(--line); }
+.planform .planrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; padding: 16px 18px 6px; }
+.planform .planrow label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.planform .note { padding: 0 18px 16px; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--teal); text-decoration: underline; cursor: pointer; }
+
+/* undoing a payment asks why */
+.undoform { display: grid; gap: 12px; margin-top: 10px; }
+.undoform label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+
+.refundbox { padding: 12px 16px 16px; }
+.undoform .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+
 /* Activity log: a slim row of filters, then a list grouped by day */
 .setwrap.wide { max-width: 1240px; }
 .setbody:has(.logbar) { overflow: visible; } /* the filter lists drop out of the panel */

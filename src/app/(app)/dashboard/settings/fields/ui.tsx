@@ -33,7 +33,7 @@ export function AddBox({ template, used }: { template: string; used: string[] })
         </div>
       )}
       <label className="q"><b>1. What do you want to remember about your customers?</b>
-        <input className="input" name="label" value={label} maxLength={40} required placeholder="e.g. School" onChange={(e) => setLabel(e.target.value)} />
+        <input className="input" name="label" value={label} maxLength={40} required placeholder="e.g. Birthday" onChange={(e) => setLabel(e.target.value)} />
         {taken && <span className="warn">A field called {label.trim()} already exists.</span>}
       </label>
       <fieldset className="q"><legend><b>2. How will you fill it in?</b></legend>
