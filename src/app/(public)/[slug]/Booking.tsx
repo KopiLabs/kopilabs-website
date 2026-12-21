@@ -65,7 +65,7 @@ export default function Booking({ slug }: { slug: string }) {
     );
 
   const L = info.business.labels ?? {};
-  const who = (L.provider || "team member").toLowerCase(), thing = (L.booking || "appointment").toLowerCase(), guardian = L.guardian || "";
+  const who = "team member", thing = "booking", guardian = L.guardian ? "account holder" : "";
   return (
     <main>
       <h1>{info.business.name}</h1>

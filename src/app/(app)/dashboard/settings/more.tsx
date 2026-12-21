@@ -14,10 +14,6 @@ const choices = (usual: number[], now: number) => [...new Set([...usual, now])].
 const hrs = (h: number) => (h === 0 ? "Off" : h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"} before` : `${h} hour${h === 1 ? "" : "s"} before`);
 
 export function Business({ biz, owner, clients }: { biz: Biz; owner: boolean; clients: string }) {
-  const l = biz.labels ?? {};
-  const word = (name: string, key: string, label: string, hint: string) => (
-    <label className="fl">{label}<input className="input" name={name} maxLength={30} defaultValue={l[key] ?? ""} placeholder={hint} /></label>
-  );
   return (
     <>
       <Head sign="business" title="Business" line={<>{clients} see this when they book, on your booking page and in the bot.</>} />
@@ -36,14 +32,6 @@ export function Business({ biz, owner, clients }: { biz: Biz; owner: boolean; cl
             <span className="prefix"><span>/</span><input className="input" name="slug" minLength={3} maxLength={40} required pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" defaultValue={biz.slug} /></span>
             <span className="note">Small letters, numbers and dashes. If you change it, old links and QR codes stop working. <a href={`/${biz.slug}`} target="_blank" rel="noreferrer">Open your page</a></span>
           </label>
-          </div>
-          <div className="setbox">
-          <h3>Your words</h3>
-          <p className="note">What you call people and bookings. Leave one empty to use the normal word.</p>
-          <div className="two">{word("w_provider", "provider", "One staff member is a", "Tutor")}{word("w_providers", "providers", "Many are", "Tutors")}</div>
-          <div className="two">{word("w_client", "contact", "One person attending is a", "Student")}{word("w_clients", "clients", "Many are", "Students")}</div>
-          <div className="two">{word("w_booking", "booking", "One booking is a", "Lesson")}{word("w_sessions", "sessions", "Many are", "Lessons")}</div>
-          {word("w_guardian", "guardian", "Who books for them (leave empty if people book for themselves)", "Parent")}
           </div>
         </fieldset>
         {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}

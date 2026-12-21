@@ -29,7 +29,7 @@ export function FollowUpForm({ action, id, quick, team }: {
     <form action={action} className="fu-form">
       <input type="hidden" name="id" value={id} />
       <label>What needs doing?
-        <input className="input" name="title" maxLength={200} placeholder="e.g. Call about the trial class" required />
+        <input className="input" name="title" maxLength={200} placeholder="e.g. Call back about pricing" required />
       </label>
       <div className="fu-when">
         <span className="lbl">When?</span>

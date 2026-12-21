@@ -54,7 +54,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     { label: "Turned up", big: cur.turnUp === null ? "–" : `${cur.turnUp}%`, sub: cur.turnUp === null || prev.turnUp === null ? null : change(cur.turnUp, prev.turnUp, " pts") },
     { label: `New ${v.contacts.toLowerCase()}`, big: String(cur.newOnes), sub: change(cur.newOnes, prev.newOnes, "%") },
     value > 0
-      ? { label: "Value attended", big: money(value), sub: change(value, worth(prev.attended), "%") }
+      ? { label: "Value of attended bookings", big: money(value), sub: change(value, worth(prev.attended), "%") }
       : { label: "Cancelled", big: String(cur.cancelled.length), sub: null },
   ];
 
@@ -133,7 +133,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 <header><span>{v.provider} scorecard <small className="what">(performance by {v.provider.toLowerCase()})</small></span></header>
                 <div className="scroll">
                   <table className="tbl score">
-                    <thead><tr><th>Name</th><th>{v.sessions}</th><th>Turned up</th><th>Cancelled</th>{value > 0 && <th>Value attended</th>}</tr></thead>
+                    <thead><tr><th>Name</th><th>{v.sessions}</th><th>Turned up</th><th>Cancelled</th>{value > 0 && <th>Value of attended</th>}</tr></thead>
                     <tbody>{staff.map((s) => (
                       <tr key={s.name}><td><b>{s.name}</b></td><td>{s.taught}</td><td>{s.turnUp === null ? "–" : `${s.turnUp}%`}</td><td>{s.cancelled}</td>{value > 0 && <td>{money(s.value)}</td>}</tr>
                     ))}</tbody>

@@ -15,9 +15,11 @@ const ICONS: Record<string, string> = {
   reports: "M4 20h16M7 16v-5M12 16V5M17 16V9",
   settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
   account: "M4 7h9M19 7h1M4 17h1M11 17h9M16 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  invoices: "M6 3h9l4 4v14H6V3ZM14 3v5h5M9 12h7M9 16h7",
   Leads: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
   Matches: "M3 4h18l-7 9v6l-4 2v-8L3 4Z",
   Inbox: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
+  payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
   Payments: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM2 10h20M6 15h4",
 };
 const Icon = ({ of }: { of: string }) => (
@@ -26,7 +28,7 @@ const Icon = ({ of }: { of: string }) => (
 
 // Rendered by each dashboard page (not a layout), because layouts are reused after a redirect and would show a stale menu.
 // The menu follows the design: a tutor sees less than an owner, a solo practice has Matches, all words come from the vocab.
-export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub: Ready; v: Vocab; waiting?: number; active?: "today" | "calendar" | "contacts" | "settings" | "account" | "team" | "reports"; children: ReactNode }) {
+export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub: Ready; v: Vocab; waiting?: number; active?: "today" | "calendar" | "contacts" | "settings" | "account" | "team" | "reports" | "invoices" | "payments"; children: ReactNode }) {
   const solo = hub.workspace.type === "solo";
   const tutor = hub.role === "provider";
   const deskOnly = hub.role === "front_desk"; // sees every customer and booking, but not settings, team or money
@@ -34,7 +36,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
 
   const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
-  const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox", "Payments"] : ["Leads", "Inbox", "Payments"];
+  const later = tutor ? ["Inbox"] : solo ? ["Matches", "Inbox"] : ["Leads", "Inbox"]; // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
     <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
   );
@@ -65,6 +67,8 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
           </>
         )}
         <h4>Business</h4>
+        {manager && link("invoices", "/dashboard/invoices", "Invoices")}
+        {manager && link("payments", "/dashboard/payments", "Payments")}
         {manager ? link("settings", "/dashboard/settings", "Settings") : link("account", "/dashboard/account", "My settings")}
         <h4>Coming soon</h4>
         {later.map((l) => (

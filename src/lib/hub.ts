@@ -38,23 +38,23 @@ export const getHub = cache(async (): Promise<Hub> => {
   return { userId: user.id, email: user.email ?? "", role: row.role, workspace: row.workspace };
 });
 
-// One word list for every kind of business. Every word comes from the business's own labels (set by its template, editable later),
-// so nothing here knows about tuition, salons or clinics. Missing labels fall back to neutral words.
+// One fixed word list for every kind of business, so the product reads the same everywhere and we never have to guess what a business
+// calls things. A business's own labels (workspaces.labels) are left alone, because the bot reads them, but they no longer change this
+// screen's wording. The only thing taken from them is whether people book on behalf of others (a guardian), which turns on the
+// "who attends" rows for a parent and their children.
 export type Vocab = {
   provider: string; providers: string; client: string; clients: string; session: string; sessions: string;
   contacts: string; guardian: string | null; newLabel: string;
 };
-const plural = (w: string) => (/[^aeiou]y$/i.test(w) ? w.slice(0, -1) + "ies" : /(s|x|ch|sh)$/i.test(w) ? w + "es" : w + "s");
 export function vocab(w: Workspace): Vocab {
-  const l = w.labels ?? {};
-  const provider = l.provider || "Team member", client = l.contact || "Client", session = l.booking || "Appointment";
+  const onBehalf = !!(w.labels ?? {}).guardian;
   return {
-    provider, providers: l.providers || plural(provider), client, clients: l.clients || plural(client), session, sessions: l.sessions || plural(session),
-    // The page and menu say "Customers" for every business, whatever the template's old "group" label was (tuition said "Families").
-    // A solo practice just lists its own clients.
-    contacts: w.type === "business" ? "Customers" : l.clients || plural(client),
-    guardian: l.guardian || null,
-    newLabel: `New ${session.toLowerCase()}`,
+    provider: "Staff member", providers: "Staff",
+    client: onBehalf ? "Attendee" : "Customer", clients: onBehalf ? "Attendees" : "Customers",
+    session: "Booking", sessions: "Bookings",
+    contacts: "Customers",
+    guardian: onBehalf ? "Account holder" : null,
+    newLabel: "New booking",
   };
 }
 

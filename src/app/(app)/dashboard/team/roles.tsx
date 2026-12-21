@@ -19,7 +19,7 @@ const ROLES = [
     art: <><path d="M24 8l13 5v10c0 9-6 15-13 17-7-2-13-8-13-17V13z" /><path d="M18 24l4 4 8-8" /></> },
   { id: "front_desk", name: "Front desk", tone: "amber", line: "Looks after customers and bookings.",
     art: <><path d="M10 32h28M13 32a11 11 0 0122 0M24 21v-5M20 16h8" /><path d="M8 38h32" /></> },
-  { id: "provider", name: "Staff", tone: "stone", line: "Sees only their own customers and lessons.",
+  { id: "provider", name: "Staff", tone: "stone", line: "Sees only their own customers and bookings.",
     art: <><circle cx="24" cy="17" r="7" /><path d="M11 39c1-8 6-12 13-12s12 4 13 12" /></> },
 ];
 
