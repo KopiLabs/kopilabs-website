@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
+import { REPEATS, TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
 import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, setupSteps, servicesOf, vocab, ymdIn } from "@/lib/hub";
@@ -265,7 +265,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     failed: ["That didn't work. Refresh and try again.", false],
   };
   const warn = /^closed_(?:part_)?warn(\d+)$/.exec(q.m ?? "");
-  const flash = warn
+  // repeat_8_2026-12-29: booked weekly for 8 weeks, except the days listed
+  const rpt = /^repeat(_off)?_(\d+)((?:_\d{4}-\d{2}-\d{2})*)$/.exec(q.m ?? "");
+  const repeated = (): [string, boolean] => {
+    const missed = rpt![3].split("_").filter(validYmd), all = Number(rpt![2]);
+    return [`Booked ${all - missed.length} of ${all} weeks.${missed.length ? ` Not booked (not free, or outside working hours): ${missed.map((d) => fmtDay(d, { weekday: "short", day: "numeric", month: "short" })).join(", ")}.` : ""}${rpt![1] ? ` This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message.` : ""}`, true];
+  };
+  const flash = rpt ? repeated() : warn
     ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. See below.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
@@ -383,6 +389,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               {times(newSlots)}
             </select>
           </label>
+          {!chosenService.is_trial && newSlots.length > 0 && (
+            <label className="fl">Repeat
+              <select className="input" name="repeat" defaultValue="1">
+                <option value="1">Just this once</option>
+                {REPEATS.map((n) => <option key={n} value={n}>Every week, {n} weeks</option>)}
+              </select>
+              <span className="note">Weeks that aren&apos;t free are left out, and we tell you which. Each {v.session.toLowerCase()} sends its own message.</span>
+            </label>
+          )}
           {!newSlots.length && <p className="note">Check that {newProvider.name} does {chosenService.name} and has working hours{tutor ? "" : <>, in <a href="/dashboard/settings?s=team">Settings</a></>}.</p>}
           <WhoFields key={forWho?.id ?? "new"} people={saved} start={forWho?.id} guardian={v.guardian} client={v.client} />
           <p className="note">If this {v.client.toLowerCase()} is already on the bot, they get a message. If not, your team is told and nobody can message them.</p>

@@ -3,8 +3,8 @@
 // decides who may do what and writes the notifications itself (client, provider and staff chat; never the person who acted).
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
-import { getHub, ymdIn } from "@/lib/hub";
-
+import { REPEATS } from "@/lib/calendar";
+import { addDays, getHub, midnight, minutesIn, ymdIn } from "@/lib/hub";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,15 +54,31 @@ export async function staffBook(f: FormData) {
   const hub = await getHub();
   if (!hub.workspace) back(f, "failed");
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc("staff_book", {
-    p_workspace: hub.workspace!.id, p_service: service, p_provider: provider, p_start: new Date(when).toISOString(),
+  const book = (start: Date) => supabase.rpc("staff_book", {
+    p_workspace: hub.workspace!.id, p_service: service, p_provider: provider, p_start: start.toISOString(),
     p_name: str(f, "name"), p_phone: str(f, "phone") || null, p_email: str(f, "email") || null, p_student_name: str(f, "student") || null,
   });
+  const { data, error } = await book(new Date(when));
   if (error) {
     const m = error.message;
     back(f, /Phone number/.test(m) ? "phone" : /Email/.test(m) ? "email" : /name/i.test(m) ? "name" : /Not allowed/.test(m) ? "denied" : "failed", true);
   }
   const row = (data as { booking_id: string; client_on_bot: boolean }[] | null)?.[0];
   if (!row) back(f, "unavailable", true);
-  redirect(`/dashboard/calendar?v=week&d=${ymdIn(hub.workspace!.timezone, new Date(when))}&b=${row!.booking_id}&m=${row!.client_on_bot ? "created" : "created_off"}`);
+  const tz = hub.workspace!.timezone, day = ymdIn(tz, new Date(when));
+  let code = row!.client_on_bot ? "created" : "created_off";
+
+  // Repeat weekly: the same local time on the following weeks, one after another so they all find the same customer.
+  // A week that isn't free is left out and named in the message; the others stay booked.
+  const weeks = REPEATS.find((n) => n === Number(str(f, "repeat"))) ?? 1;
+  if (weeks > 1) {
+    const minute = minutesIn(tz, new Date(when)), missed: string[] = [];
+    for (let i = 1; i < weeks; i++) {
+      const d = addDays(day, i * 7);
+      const next = await book(new Date(midnight(d, tz).getTime() + minute * 60000));
+      if (next.error || !(next.data as unknown[] | null)?.length) missed.push(d);
+    }
+    code = `repeat${row!.client_on_bot ? "" : "_off"}_${weeks}${missed.map((d) => `_${d}`).join("")}`;
+  }
+  redirect(`/dashboard/calendar?v=week&d=${day}&b=${row!.booking_id}&m=${code}`);
 }

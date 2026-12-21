@@ -12,6 +12,7 @@ export const TINTS = [
   { bg: "#fbe9f0", bd: "#c9558a", tx: "#85294f", so: "#b03a6e" },
   { bg: "#e9edf1", bd: "#64748b", tx: "#37424f", so: "#55606e" },
 ];
+export const REPEATS = [4, 8, 12]; // how many weeks a new booking can repeat for
 // minutes from midnight: hourLabel(540) = "9 am", timeLabel(555) = "9:15 am"
 export const hourLabel = (m: number) => { const h = Math.floor(m / 60) % 24; return `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`; };
 export const timeLabel = (m: number) => hourLabel(m).replace(" ", `:${String(m % 60).padStart(2, "0")} `);
