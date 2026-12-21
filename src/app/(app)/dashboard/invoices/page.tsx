@@ -1,3 +1,4 @@
+import { pageAll } from "@/lib/page-all";
 import { nextInstalment, planWithState, statusLabel } from "@/lib/invoice-data";
 import { redirect } from "next/navigation";
 import { getHub, vocab, ymdIn } from "@/lib/hub";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], pkgadded: ["Package added.", true], pkgsaved: ["Saved.", true], pkgdup: ["A package with that name already exists.", false], pkgbad: ["Enter a name, how many are included (1 to 200) and a price.", false], payid: ["That PayNow number or UEN looks wrong. Use a Singapore mobile number or your UEN.", false], failed: ["Something went wrong. Please try again.", false] };
 type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string };
+const COLS = "id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source";
 type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; refunded_cents: number; paid_on: string | null; source: string; planNote?: string; overdueCents?: number };
 type Pkg = { id: string; name: string; sessions: number; price_cents: number; active: boolean };
 
@@ -26,13 +28,26 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) redirect("/dashboard");
   const w = hub.workspace, v = vocab(w);
   const db = await supabaseServer();
-  const [inv, ws, pk, openInv, monthInv, steps] = await Promise.all([
-    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source").eq("workspace_id", w.id).order("seq", { ascending: false }).limit(300),
+  // search and the Paid / Void lists are read from the database (the page only holds the latest 300, every unpaid invoice and this month for its totals)
+  const wantTab = ["paid", "void"].includes(asked ?? "") ? (asked as string) : "";
+  const term = (q ?? "").trim().toLowerCase().replace(/[,()%*\\]/g, " ").trim();
+  const count = (status?: string) => { let c = db.from("invoices").select("id", { count: "exact", head: true }).eq("workspace_id", w.id); if (status) c = c.eq("status", status); return c; };
+  const [inv, ws, pk, openInv, monthInv, steps, nAll, nPaid, nVoid, found] = await Promise.all([
+    db.from("invoices").select(COLS).eq("workspace_id", w.id).order("seq", { ascending: false }).limit(300),
     db.from("workspaces").select("settings").eq("id", w.id).single(),
     db.from("packages").select("id,name,sessions,price_cents,active").eq("workspace_id", w.id).order("active", { ascending: false }).order("name"),
-    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source").eq("workspace_id", w.id).eq("status", "unpaid").order("seq", { ascending: false }).limit(5000),
-    db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source").eq("workspace_id", w.id).gte("issued_on", `${ymdIn(w.timezone, new Date()).slice(0, 7)}-01`).order("seq", { ascending: false }).limit(5000),
-    db.from("invoice_instalments").select("invoice_id,seq,due_on,amount_cents").eq("workspace_id", w.id).limit(5000),
+    pageAll<Row>((a, b) => db.from("invoices").select(COLS).eq("workspace_id", w.id).eq("status", "unpaid").order("seq", { ascending: false }).range(a, b)),
+    pageAll<Row>((a, b) => db.from("invoices").select(COLS).eq("workspace_id", w.id).gte("issued_on", `${ymdIn(w.timezone, new Date()).slice(0, 7)}-01`).order("seq", { ascending: false }).range(a, b)),
+    pageAll<{ invoice_id: string; seq: number; due_on: string; amount_cents: number }>((a, b) => db.from("invoice_instalments").select("invoice_id,seq,due_on,amount_cents").eq("workspace_id", w.id).order("invoice_id").order("seq").range(a, b)),
+    count(), count("paid"), count("void"),
+    term || wantTab
+      ? (() => {
+          let f = db.from("invoices").select(COLS).eq("workspace_id", w.id);
+          if (wantTab) f = f.eq("status", wantTab);
+          if (term) f = f.or(`number.ilike.%${term}%,customer_name.ilike.%${term}%`);
+          return f.order("seq", { ascending: false }).limit(300);
+        })()
+      : Promise.resolve({ data: [] as Row[] }),
   ]);
   const packages = (pk.data ?? []) as Pkg[];
   const today = ymdIn(w.timezone, new Date());
@@ -41,11 +56,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const recent = (inv.data ?? []) as Row[];
   const byId = new Map<string, Row>();
   for (const r of [...recent, ...((openInv.data ?? []) as Row[]), ...((monthInv.data ?? []) as Row[])]) byId.set(r.id, r);
-  const all = [...byId.values()].sort((a, b) => b.number.length - a.number.length || (a.number < b.number ? 1 : -1));
+  const byNumber = (a: Row, b: Row) => b.number.length - a.number.length || (a.number < b.number ? 1 : -1);
+  const all = [...byId.values()].sort(byNumber); // what the totals above are worked out from
+  const pool = new Map(byId); // plus whatever search or the Paid / Void tab found, so those rows get their plan details too
+  for (const r of (found.data ?? []) as Row[]) if (!pool.has(r.id)) pool.set(r.id, r);
   // an invoice on a monthly plan is due on its next instalment's date, not on the last one
   const stepsBy = new Map<string, { seq: number; due_on: string; amount_cents: number }[]>();
   for (const s of (steps.data ?? []) as { invoice_id: string; seq: number; due_on: string; amount_cents: number }[]) stepsBy.set(s.invoice_id, [...(stepsBy.get(s.invoice_id) ?? []), s]);
-  for (const r of all) {
+  for (const r of pool.values()) {
     const rows = stepsBy.get(r.id);
     const plan = r.status === "unpaid" && rows ? planWithState(rows, Number(r.paid_cents), today) : [];
     const nx = nextInstalment(plan);
@@ -65,21 +83,22 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const monthName = new Date(`${today}T00:00:00`).toLocaleDateString("en-SG", { month: "long" });
 
   const TABS: [string, string, number | null][] = [
-    ["all", "All", all.length], ["unpaid", "Unpaid", unpaid.length], ["overdue", "Overdue", late.length],
-    ["paid", "Paid", all.filter((r) => r.status === "paid").length], ["void", "Void", all.filter((r) => r.status === "void").length],
+    ["all", "All", nAll.count ?? all.length], ["unpaid", "Unpaid", unpaid.length], ["overdue", "Overdue", late.length],
+    ["paid", "Paid", nPaid.count ?? 0], ["void", "Void", nVoid.count ?? 0],
     ["packages", "Packages", packages.filter((p) => p.active).length], ["details", "Invoice details", null],
   ];
   const tab = TABS.some(([id]) => id === asked) ? (asked as string) : "all";
   const href = (id: string) => (id === "all" ? "/dashboard/invoices" : `/dashboard/invoices?tab=${id}`);
-  const term = (q ?? "").trim().toLowerCase();
-  const shown = all
+  const matching = [...pool.values()]
     .filter((r) => tab === "all" || (tab === "overdue" ? isLate(r) : r.status === tab))
-    .filter((r) => !term || r.number.toLowerCase().includes(term) || r.customer_name.toLowerCase().includes(term));
+    .filter((r) => !term || r.number.toLowerCase().includes(term) || r.customer_name.toLowerCase().includes(term))
+    .sort(byNumber);
+  const shown = matching.slice(0, 300); // the page never draws more than 300 rows, so it stays fast however many invoices there are
   const listing = !["packages", "details"].includes(tab);
 
   return (
     <Shell hub={hub} v={v} active="invoices">
-      <div className="top"><h1>Invoices <span className="count">{all.length}</span></h1><div className="add"><a className="btn primary" href="/dashboard/invoices/new">New invoice</a></div></div>
+      <div className="top"><h1>Invoices <span className="count">{nAll.count ?? all.length}</span></h1><div className="add"><a className="btn primary" href="/dashboard/invoices/new">New invoice</a></div></div>
       <div className="content">
         {flash && <Flash key={m} text={flash[0]} ok={flash[1]} />}
 
@@ -98,7 +117,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
         {listing && (
           <>
-            {recent.length >= 300 && <p className="note crosslink">The list shows your latest 300 invoices plus every unpaid one; the totals above count all of them.</p>}
+            {matching.length > shown.length && <p className="note crosslink">Showing the latest 300 of {matching.length}. Search by invoice number or customer to find older ones. The totals above count every invoice.</p>}
             {tab === "paid" && <p className="note crosslink">Money received, by month and method, is on the <a href="/dashboard/payments">Payments</a> page.</p>}
             <form className="invfind" action="/dashboard/invoices" method="get">
               {tab !== "all" && <input type="hidden" name="tab" value={tab} />}

@@ -1,6 +1,7 @@
 // Payments come from the payment ledger (invoice_payments): one permanent row per payment recorded on an invoice. Undoing a payment keeps its row and
 // marks it reversed, so the Payments page, the CSV and each invoice's own history always agree and nothing is ever lost.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { pageAll } from "@/lib/page-all";
 
 export type Payment = {
   id: string; invoice_id: string; number: string; receipt_number: string | null; customer_name: string;
@@ -31,10 +32,12 @@ const shape = (r: Raw): Payment => {
 // the payments of the business, newest first, including reversed ones (shown as reversed and never counted as money received).
 // With a range (YYYY-MM-DD) only those days are read, so a month's totals are right however many payments there are in all.
 export async function loadPayments(db: SupabaseClient, workspaceId: string, range?: { from: string; to: string }): Promise<Payment[]> {
-  let q = db.from("invoice_payments").select(COLS).eq("workspace_id", workspaceId);
-  if (range) q = q.gte("paid_on", range.from).lte("paid_on", range.to);
-  const { data } = await q.order("paid_on", { ascending: false }).order("recorded_at", { ascending: false }).limit(range ? 20000 : 3000);
-  return ((data ?? []) as unknown as Raw[]).map(shape);
+  const { data } = await pageAll<Raw>((a, b) => {
+    let q = db.from("invoice_payments").select(COLS).eq("workspace_id", workspaceId);
+    if (range) q = q.gte("paid_on", range.from).lte("paid_on", range.to);
+    return q.order("paid_on", { ascending: false }).order("recorded_at", { ascending: false }).order("id").range(a, b);
+  }, range ? 100000 : 3000);
+  return data.map(shape);
 }
 
 // the first month that has any payment, so the month picker covers every month without reading every payment
@@ -91,10 +94,10 @@ export async function loadInvoiceRefunds(db: SupabaseClient, workspaceId: string
 // the refunds given in a range of days, for the Payments page and the CSV (reversed ones are kept in the list but never counted)
 export type RefundRow = Refund & { number: string; customer_name: string };
 export async function loadRefunds(db: SupabaseClient, workspaceId: string, range: { from: string; to: string }): Promise<RefundRow[]> {
-  const { data } = await db.from("invoice_refunds")
+  const { data } = await pageAll<unknown>((a, b) => db.from("invoice_refunds")
     .select("id,invoice_id,amount_cents,method,refunded_on,reason,note,reference,removed_credits,recorded_at,recorded_by_email,reversed_at,reversed_by_email,reversed_note,invoice:invoices(number,customer_name)")
-    .eq("workspace_id", workspaceId).gte("refunded_on", range.from).lte("refunded_on", range.to).order("refunded_on", { ascending: false }).limit(20000);
-  return ((data ?? []) as unknown as (Refund & { invoice: { number: string; customer_name: string } | { number: string; customer_name: string }[] | null })[]).map((r) => {
+    .eq("workspace_id", workspaceId).gte("refunded_on", range.from).lte("refunded_on", range.to).order("refunded_on", { ascending: false }).order("id").range(a, b));
+  return (data as unknown as (Refund & { invoice: { number: string; customer_name: string } | { number: string; customer_name: string }[] | null })[]).map((r) => {
     const inv = Array.isArray(r.invoice) ? r.invoice[0] : r.invoice;
     return { ...r, amount_cents: Number(r.amount_cents), number: inv?.number ?? "", customer_name: inv?.customer_name ?? "" };
   });

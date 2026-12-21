@@ -40,7 +40,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const shown = inMonth.filter((p) => !method || p.payment_method === method);
   const listed = everything.filter((p) => p.paid_on.startsWith(month) && (!method || p.payment_method === method));
   const reversedCount = listed.length - shown.length;
-  const proofs = await proofLinks(db, listed);
+  const drawn = listed.slice(0, 300); // only 300 rows are drawn so the page stays fast; the totals and the CSV cover every payment of the month
+  const proofs = await proofLinks(db, drawn);
   const monday = weekStart(today);
   const todays = all.filter((p) => p.paid_on === today), week = all.filter((p) => p.paid_on >= monday && p.paid_on <= today);
   const split = Object.keys(METHODS).map((m) => ({ m, total: sum(inMonth.filter((p) => p.payment_method === m)), n: inMonth.filter((p) => p.payment_method === m).length })).filter((x) => x.n > 0).sort((a, b) => b.total - a.total);
@@ -91,10 +92,12 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               {all.length === 0 && <p><a className="btn" href="/dashboard/invoices">Go to Invoices</a></p>}
             </div>
           ) : (
+            <>
+            {listed.length > drawn.length && <p className="note crosslink">Showing the latest {drawn.length} of {listed.length} payments this month. The totals count all of them, and Download CSV has every one.</p>}
             <table className="tbl invlist">
               <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Receipt</th><th>Method</th><th>Reference</th><th>Proof</th><th className="r">Amount</th></tr></thead>
               <tbody>
-                {listed.map((p) => (
+                {drawn.map((p) => (
                   <tr key={p.id} className={live(p) ? undefined : "reversed"}>
                     <td className="soft">{day(p.paid_on)}{live(p) && enteredLate(p, hub.workspace!.timezone) && <div><span className="tag amber" title={`Recorded on ${new Date(p.recorded_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", year: "numeric", timeZone: hub.workspace!.timezone })}, well after the day it was paid`}>Entered late</span></div>}</td>
                     <td><div className="who"><span className="av">{initials(p.customer_name)}</span><b>{p.customer_name}</b></div></td>
@@ -109,6 +112,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               </tbody>
               <tfoot><tr><td colSpan={7} className="r"><b>Total received, {plural(shown.length, "payment", "payments")}</b>{reversedCount > 0 && <span className="note"> ({reversedCount} reversed not counted)</span>}</td><td className="r amt">{money(sum(shown))}</td></tr></tfoot>
             </table>
+            </>
           )}
         </section>
         {refundsAll.length > 0 && (
@@ -117,7 +121,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             <table className="tbl invlist">
               <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Method</th><th>Why</th><th className="r">Amount</th></tr></thead>
               <tbody>
-                {refundsAll.map((r) => (
+                {refundsAll.slice(0, 300).map((r) => (
                   <tr key={r.id} className={liveRefund(r) ? undefined : "reversed"}>
                     <td className="soft">{day(r.refunded_on)}</td>
                     <td><b>{r.customer_name}</b></td>

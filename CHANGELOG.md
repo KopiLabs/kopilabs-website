@@ -2,6 +2,11 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: totals stay right and pages stay fast with thousands of invoices (Rif)
+
+- Found by stress testing with 3,000 invoices and 2,500 payments: the database never returns more than 1,000 rows per request, so the Invoices totals (money owed, invoices this month) and the Payments totals silently stopped counting at 1,000, and the New invoice customer picker stopped at 1,000 customers. Everything that needs a full total now reads in pages until it has all rows.
+- The Invoices and Payments pages draw at most 300 rows (with a note and search), so they stay fast: Invoices went from 7.7 s and 4.9 MB to 1.1 s and 0.5 MB, Payments from 8.6 s and 5.3 MB to 2.1 s and 0.9 MB. Search and the Paid / Void tabs now ask the database, and their counts are exact. The CSV still has every payment and refund. No database change.
+
 ## 22 Dec 2026: faster dashboard, server moved next to the database (Rif)
 
 - The database is in Singapore but the website's server ran in the US East by default, so every database call crossed the world: dashboard pages took 2 to 4.5 seconds with almost no data, and saving a customer or invoice took 20 to 30 seconds. The server is now pinned to Singapore (`vercel.json` regions). No database change.
