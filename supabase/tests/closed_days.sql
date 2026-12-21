@@ -18,40 +18,40 @@ insert into public.providers(id, workspace_id, name, active) values
   ('20000000-0000-0000-0000-00000000000d', '10000000-0000-0000-0000-00000000000b', 'B1', true);
 -- P2 already has their own leave on that day
 insert into public.availability_exceptions(workspace_id, provider_id, day, kind)
-values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-00000000000b', current_date + 10, 'off');
+values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-00000000000b', (now() at time zone 'Asia/Singapore')::date + 10, 'off');
 insert into public.bookings(workspace_id, provider_id, status, source, mode, start_at, end_at, student_name)
 values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-00000000000a', 'confirmed', 'crm', 'centre',
-        (current_date + 10)::timestamp at time zone 'Asia/Singapore' + interval '10 hours', (current_date + 10)::timestamp at time zone 'Asia/Singapore' + interval '11 hours', 'X');
+        ((now() at time zone 'Asia/Singapore')::date + 10)::timestamp at time zone 'Asia/Singapore' + interval '10 hours', ((now() at time zone 'Asia/Singapore')::date + 10)::timestamp at time zone 'Asia/Singapore' + interval '11 hours', 'X');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
 do $$
 declare w uuid := '10000000-0000-0000-0000-00000000000a'; n int;
 begin
-  n := public.close_day(w, current_date + 10, '  Chinese New Year ');
+  n := public.close_day(w, (now() at time zone 'Asia/Singapore')::date + 10, '  Chinese New Year ');
   if n <> 1 then raise exception 'FAIL: should report the 1 booking already that day, got %', n; end if;
-  if (select reason from public.closed_days where workspace_id = w and day = current_date + 10) <> 'Chinese New Year' then raise exception 'FAIL: reason not trimmed'; end if;
-  if (select count(*) from public.availability_exceptions where workspace_id = w and day = current_date + 10 and kind = 'off') <> 3 then
+  if (select reason from public.closed_days where workspace_id = w and day = (now() at time zone 'Asia/Singapore')::date + 10) <> 'Chinese New Year' then raise exception 'FAIL: reason not trimmed'; end if;
+  if (select count(*) from public.availability_exceptions where workspace_id = w and day = (now() at time zone 'Asia/Singapore')::date + 10 and kind = 'off') <> 3 then
     raise exception 'FAIL: P1 and P2 get the closed day, P2 keeps their own, the retired tutor gets none';
   end if;
   if (select count(*) from public.availability_exceptions where closed_day_id is not null) <> 2 then raise exception 'FAIL: both active tutors should be tagged'; end if;
   if (select status from public.bookings where workspace_id = w) <> 'confirmed' then raise exception 'FAIL: booking should be left alone'; end if;
-  begin perform public.close_day(w, current_date + 10); raise exception 'FAIL: closed twice';
+  begin perform public.close_day(w, (now() at time zone 'Asia/Singapore')::date + 10); raise exception 'FAIL: closed twice';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.close_day(w, current_date - 1); raise exception 'FAIL: closed a past day';
+  begin perform public.close_day(w, (now() at time zone 'Asia/Singapore')::date - 1); raise exception 'FAIL: closed a past day';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.close_day(w, current_date + 800); raise exception 'FAIL: closed too far ahead';
+  begin perform public.close_day(w, (now() at time zone 'Asia/Singapore')::date + 800); raise exception 'FAIL: closed too far ahead';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.close_day('10000000-0000-0000-0000-00000000000b', current_date + 5); raise exception 'FAIL: closed another business';
+  begin perform public.close_day('10000000-0000-0000-0000-00000000000b', (now() at time zone 'Asia/Singapore')::date + 5); raise exception 'FAIL: closed another business';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  perform public.close_day(w, current_date);      -- today is allowed
+  perform public.close_day(w, (now() at time zone 'Asia/Singapore')::date);      -- today is allowed
 end $$;
 
 -- the booking engine refuses P1 on the closed day (the existing engine, untouched)
 do $$
 declare w uuid := '10000000-0000-0000-0000-00000000000a';
 begin
-  if not exists (select 1 from public.availability_exceptions e where e.provider_id = '20000000-0000-0000-0000-00000000000a' and e.day = current_date + 10 and e.kind = 'off' and e.start_time is null) then
+  if not exists (select 1 from public.availability_exceptions e where e.provider_id = '20000000-0000-0000-0000-00000000000a' and e.day = (now() at time zone 'Asia/Singapore')::date + 10 and e.kind = 'off' and e.start_time is null) then
     raise exception 'FAIL: the full-day off the engine reads is missing';
   end if;
 end $$;
@@ -61,11 +61,11 @@ reset role;
 do $$
 declare w uuid := '10000000-0000-0000-0000-00000000000a';
 begin
-  if public.bot_tutor_remove_exceptions(w, '20000000-0000-0000-0000-00000000000b', current_date + 10) <> 1 then raise exception 'FAIL: only their own leave should be removed'; end if;
-  if (select count(*) from public.availability_exceptions where provider_id = '20000000-0000-0000-0000-00000000000b' and day = current_date + 10 and closed_day_id is not null) <> 1 then
+  if public.bot_tutor_remove_exceptions(w, '20000000-0000-0000-0000-00000000000b', (now() at time zone 'Asia/Singapore')::date + 10) <> 1 then raise exception 'FAIL: only their own leave should be removed'; end if;
+  if (select count(*) from public.availability_exceptions where provider_id = '20000000-0000-0000-0000-00000000000b' and day = (now() at time zone 'Asia/Singapore')::date + 10 and closed_day_id is not null) <> 1 then
     raise exception 'FAIL: the closed day was removed by the bot';
   end if;
-  insert into public.availability_exceptions(workspace_id, provider_id, day, kind) values (w, '20000000-0000-0000-0000-00000000000b', current_date + 10, 'off');
+  insert into public.availability_exceptions(workspace_id, provider_id, day, kind) values (w, '20000000-0000-0000-0000-00000000000b', (now() at time zone 'Asia/Singapore')::date + 10, 'off');
 end $$;
 set local role authenticated;
 
@@ -74,9 +74,9 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2"}';
 do $$
 begin
   if (select count(*) from public.closed_days) <> 2 then raise exception 'FAIL: front desk should read both closed days'; end if;
-  begin perform public.close_day('10000000-0000-0000-0000-00000000000a', current_date + 20); raise exception 'FAIL: front desk closed a day';
+  begin perform public.close_day('10000000-0000-0000-0000-00000000000a', (now() at time zone 'Asia/Singapore')::date + 20); raise exception 'FAIL: front desk closed a day';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.reopen_day('10000000-0000-0000-0000-00000000000a', current_date + 10); raise exception 'FAIL: front desk reopened a day';
+  begin perform public.reopen_day('10000000-0000-0000-0000-00000000000a', (now() at time zone 'Asia/Singapore')::date + 10); raise exception 'FAIL: front desk reopened a day';
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 end $$;
 -- the other business sees nothing
@@ -91,9 +91,9 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
 do $$
 declare w uuid := '10000000-0000-0000-0000-00000000000a';
 begin
-  perform public.reopen_day(w, current_date + 10);
-  if exists (select 1 from public.closed_days where day = current_date + 10) then raise exception 'FAIL: still closed'; end if;
-  if (select count(*) from public.availability_exceptions where workspace_id = w and day = current_date + 10) <> 1 then raise exception 'FAIL: only P2''s own leave should remain'; end if;
+  perform public.reopen_day(w, (now() at time zone 'Asia/Singapore')::date + 10);
+  if exists (select 1 from public.closed_days where day = (now() at time zone 'Asia/Singapore')::date + 10) then raise exception 'FAIL: still closed'; end if;
+  if (select count(*) from public.availability_exceptions where workspace_id = w and day = (now() at time zone 'Asia/Singapore')::date + 10) <> 1 then raise exception 'FAIL: only P2''s own leave should remain'; end if;
 end $$;
 reset role;
 -- deleting a tutor, then the business, still cleans everything up
