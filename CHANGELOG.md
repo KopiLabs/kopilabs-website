@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 21 Dec 2026: Inbox sample for parent chats (Jun Hong)
+
+- **New Inbox page** (`/dashboard/inbox`): chats on the left, the open chat in the middle, the child and next lesson on the right. Reply, take over, close, undo, reopen, search, and choose how long closed chats are kept.
+- **It is a sample.** The parents are made up, nothing is saved to the database and nothing is sent. It is hidden on the live site: `src/lib/sample.ts` shows it only in development, or with `SAMPLE_CHATS=1`. Tutors don't see it.
+- With the sample on, Today shows a short "Waiting for your reply" list that opens the Inbox. The live Today page is unchanged.
+- No database change. The real version needs functions to save a reply and close a chat, and the bot to send replies on Telegram.
+
 ## 21 Dec 2026: New booking asks one question at a time (Jun Hong)
 
 - **New booking** no longer has a "Show free times" button. Each answer opens the next question (what for, with who, which day, what time, who is it for) and folds into one line with a Change link.
