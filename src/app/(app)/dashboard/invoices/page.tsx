@@ -1,4 +1,4 @@
-import { statusLabel } from "@/lib/invoice-data";
+import { nextInstalment, planWithState, statusLabel } from "@/lib/invoice-data";
 import { redirect } from "next/navigation";
 import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], pkgadded: ["Package added.", true], pkgsaved: ["Saved.", true], pkgdup: ["A package with that name already exists.", false], pkgbad: ["Enter a name, how many are included (1 to 200) and a price.", false], payid: ["That PayNow number or UEN looks wrong. Use a Singapore mobile number or your UEN.", false], failed: ["Something went wrong. Please try again.", false] };
 type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string };
-type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; paid_on: string | null; source: string };
+type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; paid_on: string | null; source: string; planNote?: string; overdueCents?: number };
 type Pkg = { id: string; name: string; sessions: number; price_cents: number; active: boolean };
 
 const ms = (d: string) => new Date(`${d}T00:00:00`).getTime();
@@ -26,15 +26,25 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) redirect("/dashboard");
   const w = hub.workspace, v = vocab(w);
   const db = await supabaseServer();
-  const [inv, ws, pk] = await Promise.all([
+  const [inv, ws, pk, steps] = await Promise.all([
     db.from("invoices").select("id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,paid_on,source").eq("workspace_id", w.id).order("seq", { ascending: false }).limit(300),
     db.from("workspaces").select("settings").eq("id", w.id).single(),
     db.from("packages").select("id,name,sessions,price_cents,active").eq("workspace_id", w.id).order("active", { ascending: false }).order("name"),
+    db.from("invoice_instalments").select("invoice_id,seq,due_on,amount_cents").eq("workspace_id", w.id).limit(5000),
   ]);
   const packages = (pk.data ?? []) as Pkg[];
   const today = ymdIn(w.timezone, new Date());
   const month = today.slice(0, 7);
   const all = (inv.data ?? []) as Row[];
+  // an invoice on a monthly plan is due on its next instalment's date, not on the last one
+  const stepsBy = new Map<string, { seq: number; due_on: string; amount_cents: number }[]>();
+  for (const s of (steps.data ?? []) as { invoice_id: string; seq: number; due_on: string; amount_cents: number }[]) stepsBy.set(s.invoice_id, [...(stepsBy.get(s.invoice_id) ?? []), s]);
+  for (const r of all) {
+    const rows = stepsBy.get(r.id);
+    const plan = r.status === "unpaid" && rows ? planWithState(rows, Number(r.paid_cents), today) : [];
+    const nx = nextInstalment(plan);
+    if (nx) { r.overdueCents = plan.filter((p) => p.state === "overdue").reduce((s, p) => s + p.amount - p.covered, 0); r.due_on = nx.dueOn; r.planNote = `Payment ${nx.seq} of ${nx.of}: ${money(nx.amount - nx.covered)}`; }
+  }
   const isLate = (r: Row) => r.status === "unpaid" && !!r.due_on && r.due_on < today;
   const unpaid = all.filter((r) => r.status === "unpaid");
   const late = all.filter(isLate);
@@ -69,7 +79,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
         {listing && <section className="kpis" aria-label="Money at a glance">
           <div className="kpi"><small>Unpaid</small><strong>{money(owing(unpaid))}</strong><span>{plural(unpaid.length, "invoice", "invoices")} waiting</span></div>
-          <div className="kpi"><small>Overdue</small><strong className={late.length ? "red" : undefined}>{money(owing(late))}</strong><span>{late.length ? `${plural(late.length, "invoice", "invoices")} past the due date` : "nothing late"}</span></div>
+          <div className="kpi"><small>Overdue</small><strong className={late.length ? "red" : undefined}>{money(late.reduce((s, r) => s + (r.overdueCents ?? Number(r.total_cents) - Number(r.paid_cents)), 0))}</strong><span>{late.length ? `${plural(late.length, "invoice", "invoices")} past the due date` : "nothing late"}</span></div>
           <div className="kpi"><small>Invoiced in {monthName}</small><strong>{money(sum(billedNow))}</strong><span>{plural(billedNow.length, "invoice", "invoices")} issued</span></div>
           <div className="kpi"><small>Time to get paid</small><strong>{avgDays === null ? "–" : plural(avgDays, "day", "days")}</strong><span>on average, from issue to payment</span></div>
         </section>}
@@ -109,7 +119,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                           <td>
                             {r.status === "paid" ? <span className="soft">Paid {r.paid_on ? day(r.paid_on) : ""}</span>
                               : r.status === "void" || !r.due_on ? <span className="soft">–</span>
-                              : <><div>{day(r.due_on)}</div><div className={`sub${lateBy ? " late" : ""}`}>{lateBy ? `${plural(lateBy, "day", "days")} late` : left === 0 ? "due today" : `in ${plural(left as number, "day", "days")}`}</div></>}
+                              : <><div>{day(r.due_on)}</div><div className={`sub${lateBy ? " late" : ""}`}>{lateBy ? `${plural(lateBy, "day", "days")} late` : left === 0 ? "due today" : `in ${plural(left as number, "day", "days")}`}</div>{r.planNote && <div className="sub">{r.planNote}</div>}</>}
                           </td>
                           <td className={`r amt${r.status === "void" ? " struck" : ""}`}>{money(Number(r.total_cents))}{r.status === "unpaid" && Number(r.paid_cents) > 0 && <small className="amt-sub">{money(Number(r.total_cents) - Number(r.paid_cents))} left</small>}</td>
                           <td className="statuscell">{lateBy ? <span className="tag red">Overdue</span> : <span className={`tag ${statusLabel(r.status, Number(r.paid_cents))[1]}`}>{statusLabel(r.status, Number(r.paid_cents))[0]}</span>}{r.status === "unpaid" && <a className="btn sm primary" href={`/dashboard/invoices/${r.id}#record`}>Record payment</a>}</td>

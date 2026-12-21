@@ -15,7 +15,7 @@ const WHY: Record<string, string> = {
   not_allowed: "Only the owner and admin can do this.", items: "Check the items: each needs a description, a quantity and a price.",
   customer: "Choose a customer.", due: "The due date cannot be in the past.", status: "That change is not allowed.",
   reference: "That reference is too long (100 characters at most).", proof: "That file does not belong to this invoice.",
-  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", amount: "Enter an amount above $0 and no more than the balance due.", has_payments: "Undo the payments before voiding this invoice.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
+  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due.", has_payments: "Undo the payments before voiding this invoice.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
 };
 
 async function manager() {
@@ -91,6 +91,17 @@ export async function setInvoiceStatus(f: FormData) {
   let outcome = status;
   if (!error && status === "paid") outcome = (await db.from("invoices").select("status").eq("id", id).maybeSingle()).data?.status === "paid" ? "paid" : "part";
   redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : outcome}`);
+}
+
+// Split an invoice into equal monthly payments (2 to 24), or remove the plan (1). Only before the first payment; the database enforces it.
+export async function setInvoicePlan(f: FormData) {
+  const { db } = await manager();
+  const id = str(f, "id"), months = Number(str(f, "months")), first = str(f, "first_due");
+  if (!UUID.test(id)) redirect("/dashboard/invoices");
+  if (!Number.isInteger(months) || months < 1 || months > 24) redirect(`/dashboard/invoices/${id}?m=months`);
+  if (first && !/^\d{4}-\d{2}-\d{2}$/.test(first)) redirect(`/dashboard/invoices/${id}?m=first_due`);
+  const { error } = await db.rpc("set_invoice_plan", { p_invoice: id, p_months: months, p_first_due: first || null });
+  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : months === 1 ? "plan_removed" : "plan"}`);
 }
 
 // Undo one payment (a mistake). It stays in the history, marked reversed.

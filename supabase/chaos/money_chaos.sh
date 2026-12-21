@@ -98,7 +98,7 @@ worker() { for n in $(seq 1 40); do
   case $k in
     0|1|2|3) q="select public.record_payment('$inv',$amt,'$meth');" ;;
     4|5|6) q="select public.reverse_payment(x.id) from (select id from public.invoice_payments where invoice_id='$inv' and reversed_at is null order by random() limit 1) x;" ;;
-    7) q="select public.set_invoice_status('$inv','paid','$meth');" ;;
+    7) if [ $((RANDOM % 2)) -eq 0 ]; then q="select public.set_invoice_status('$inv','paid','$meth');"; else q="select public.set_invoice_plan('$inv',$((RANDOM % 7 + 1)));"; fi ;;
     8) q="select public.set_invoice_status('$inv','unpaid');" ;;
     9) [ $((RANDOM % 6)) -eq 0 ] && q="select public.set_invoice_status('$inv','void');" || q="select public.record_payment('$inv',null,'$meth');" ;;
   esac
@@ -119,6 +119,8 @@ select 'duplicate receipt numbers: '||count(*) from (select receipt_number from 
 select 'receipt number but no payment ever: '||count(*) from public.invoices i where workspace_id='$W' and receipt_number is not null and not exists (select 1 from public.invoice_payments p where p.invoice_id=i.id);
 select 'credit rows for unpaid invoices: '||count(*) from public.customer_packages cp join public.invoices i on i.id=cp.invoice_id where cp.workspace_id='$W' and i.status<>'paid';
 select 'paid package invoices without credits: '||count(*) from public.invoices i where workspace_id='$W' and contact_id is not null and status='paid' and exists (select 1 from public.invoice_items ii where ii.invoice_id=i.id and ii.package_id is not null) and not exists (select 1 from public.customer_packages cp where cp.invoice_id=i.id);
+select 'plans that do not add up to the invoice total: '||count(*) from public.invoices i where workspace_id='$W' and exists (select 1 from public.invoice_instalments s where s.invoice_id=i.id) and (select sum(amount_cents) from public.invoice_instalments s where s.invoice_id=i.id) <> i.total_cents;
+select 'plans changed after a payment existed: '||count(*) from public.invoices i where workspace_id='$W' and exists (select 1 from public.invoice_instalments s where s.invoice_id=i.id) and i.paid_cents>0 and (select max(recorded_at) from public.invoice_payments p where p.invoice_id=i.id) < now() - interval '1 year';
 select 'ledger total (live): '||coalesce(sum(amount_cents),0)||'   invoices total paid_cents: '||(select coalesce(sum(paid_cents),0) from public.invoices where workspace_id='$W') from public.invoice_payments where workspace_id='$W' and reversed_at is null;"
 
 say "cleanup"

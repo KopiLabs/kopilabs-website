@@ -8,14 +8,14 @@ import { RecordPayment } from "./RecordPayment";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
-import { reversePayment, setInvoiceStatus } from "../../invoice-actions";
+import { reversePayment, setInvoicePlan, setInvoiceStatus } from "../../invoice-actions";
 import { PrintButton } from "./PrintButton";
 import { PayQr } from "./PayQr";
 
 export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
-  made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
+  made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], plan: ["Payment plan saved.", true], plan_removed: ["Payment plan removed.", true], months: ["Choose between 2 and 24 monthly payments, and make sure the total is large enough to split.", false], first_due: ["The first payment cannot be due before the invoice date.", false], plan_locked: ["The plan cannot be changed once a payment has been recorded.", false], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
   method: ["Choose how it was paid.", false], amount: ["Enter an amount above $0 and no more than the balance due.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
   proof_type: ["Attach PNG, JPG or PDF files only.", false], proof_big: ["A file is over 5 MB. Choose a smaller one.", false], proof_many: ["Attach up to 5 files.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
 };
@@ -128,6 +128,22 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               )}
             </tfoot>
           </table>
+          {!isReceipt && d.plan.length > 0 && (
+            <div className="planbox">
+              <span className="note">Payment plan</span>
+              <table className="tbl plantbl">
+                <thead><tr><th>Payment</th><th>Due</th><th className="r">Amount</th><th className="r">Status</th></tr></thead>
+                <tbody>
+                  {d.plan.map((s) => (
+                    <tr key={s.seq}>
+                      <td>{s.seq} of {s.of}</td><td>{longDay(s.dueOn)}</td><td className="r">{money(s.amount)}</td>
+                      <td className="r">{s.state === "paid" ? <span className="tag teal">Paid</span> : s.state === "overdue" ? <span className="tag red">Overdue{s.covered > 0 ? `, ${money(s.amount - s.covered)} left` : ""}</span> : s.state === "part" ? <span className="tag amber">{money(s.amount - s.covered)} left</span> : <span className="soft">Due</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {d.notes && <div><span className="note">Note</span><p className="invnote">{d.notes}</p></div>}
           {!isReceipt && d.status === "unpaid" && (d.payQr || d.payHow) && (
             <div className="paybox">
@@ -143,7 +159,22 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {d.closing && <footer><p>{d.closing}</p></footer>}
         </article>
         {invoice.status === "unpaid" && (
-          <RecordPayment id={d.id} total={money(invoice.total)} balance={invoice.balance} paid={money(invoice.paid)} today={today} issuedOn={invoice.issuedOn} customer={invoice.customer.name} methods={Object.entries(METHODS)} />
+          <RecordPayment id={d.id} total={money(invoice.total)} balance={invoice.balance} paid={money(invoice.paid)} next={invoice.next ? { seq: invoice.next.seq, of: invoice.next.of, due: longDay(invoice.next.dueOn), left: invoice.next.amount - invoice.next.covered } : null} today={today} issuedOn={invoice.issuedOn} customer={invoice.customer.name} methods={Object.entries(METHODS)} />
+        )}
+        {invoice.status === "unpaid" && invoice.paid === 0 && (
+          <details className="panel planform">
+            <summary>{invoice.plan.length ? "Change or remove the monthly payment plan" : "Customer wants to pay monthly? Set up a payment plan"}</summary>
+            <form action={setInvoicePlan} className="planrow">
+              <input type="hidden" name="id" value={d.id} />
+              <label>Split into<select className="input" name="months" defaultValue={invoice.plan.length || 3}>
+                {[2, 3, 4, 5, 6, 8, 10, 12, 18, 24].map((n) => <option key={n} value={n}>{n} monthly payments</option>)}
+                {invoice.plan.length > 0 && <option value="1">No plan (pay in one go)</option>}
+              </select></label>
+              <label>First payment due<input className="input" type="date" name="first_due" defaultValue={invoice.plan[0]?.dueOn ?? today} min={invoice.issuedOn} /></label>
+              <button className="btn" type="submit">Save plan</button>
+            </form>
+            <p className="note">The total is split equally, one payment a month on the same day. You record each payment as it arrives, and the invoice follows the plan. The plan is locked once the first payment is recorded.</p>
+          </details>
         )}
         {!isReceipt && (
           <section className="panel payhist" aria-label="Payment history">

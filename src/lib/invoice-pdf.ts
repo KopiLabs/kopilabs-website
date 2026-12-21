@@ -137,6 +137,20 @@ export async function invoicePdf(d: DocData): Promise<Uint8Array> {
   }
   top += 10;
 
+  // a monthly payment plan, if there is one
+  if (!isReceipt && d.plan.length > 0) {
+    if (top + 30 + d.plan.length * 18 > H - BOTTOM) { page = pdf.addPage([W, H]); top = M; }
+    text("PAYMENT PLAN", M, top, 8, { font: bold, color: SOFT });
+    top += 16;
+    for (const st of d.plan) {
+      const state = st.state === "paid" ? "Paid" : st.state === "overdue" ? "Overdue" : st.state === "part" ? `${money(st.amount - st.covered)} left` : "";
+      text(`${st.seq} of ${st.of}   due ${longDay(st.dueOn)}${state ? `   ${state}` : ""}`, M, top, 10, { color: st.state === "paid" ? TONE.paid : st.state === "overdue" ? TONE.unpaid : INK });
+      text(money(st.amount), xAmt - 8, top, 10, { right: true });
+      top += 18;
+    }
+    top += 10;
+  }
+
   // notes, how to pay, terms
   const section = (title: string, body: string) => {
     if (!body.trim()) return;
