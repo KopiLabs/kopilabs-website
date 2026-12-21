@@ -76,8 +76,7 @@ create table public.invoice_payments (
   recorded_by    uuid default auth.uid() references auth.users(id) on delete set null,
   recorded_by_email text not null default '',
   reference      text not null default '' check (length(reference) <= 100), -- cash: the number on their own paper receipt; PayNow or bank: the transaction reference; cheque: the cheque number
-  proof_path     text,   -- optional photo or slip, in the private bucket 'payment-proofs' (first folder = business, second = invoice)
-  proof_name     text check (length(proof_name) <= 100),
+  proofs         jsonb not null default '[]' check (jsonb_typeof(proofs) = 'array' and jsonb_array_length(proofs) <= 5), -- optional photos, slips or PDFs: [{"path": ..., "name": ...}], files in the private bucket 'payment-proofs' (first folder = business, second = invoice)
   reversed_at    timestamptz,
   reversed_by    uuid references auth.users(id) on delete set null,
   reversed_by_email text not null default '',
@@ -95,8 +94,8 @@ create policy invoice_payments_read on public.invoice_payments for select using 
 create function public._invoice_payments_guard() returns trigger language plpgsql as $$
 begin
   if old.reversed_at is not null
-     or (new.id, new.workspace_id, new.invoice_id, new.amount_cents, new.method, new.paid_on, new.recorded_at, new.recorded_by, new.recorded_by_email, new.reference, new.proof_path, new.proof_name)
-        is distinct from (old.id, old.workspace_id, old.invoice_id, old.amount_cents, old.method, old.paid_on, old.recorded_at, old.recorded_by, old.recorded_by_email, old.reference, old.proof_path, old.proof_name) then
+     or (new.id, new.workspace_id, new.invoice_id, new.amount_cents, new.method, new.paid_on, new.recorded_at, new.recorded_by, new.recorded_by_email, new.reference, new.proofs)
+        is distinct from (old.id, old.workspace_id, old.invoice_id, old.amount_cents, old.method, old.paid_on, old.recorded_at, old.recorded_by, old.recorded_by_email, old.reference, old.proofs) then
     raise exception 'A recorded payment cannot be changed' using hint = 'immutable';
   end if;
   return new;
@@ -188,4 +187,4 @@ create policy payment_proofs_upload on storage.objects for insert to authenticat
   with check (bucket_id = 'payment-proofs' and public.is_staff_path(name));
 create policy payment_proofs_remove_unused on storage.objects for delete to authenticated
   using (bucket_id = 'payment-proofs' and public.is_staff_path(name)
-         and not exists (select 1 from public.invoice_payments p where p.proof_path = storage.objects.name));
+         and not exists (select 1 from public.invoice_payments p where p.proofs @> jsonb_build_array(jsonb_build_object('path', storage.objects.name))));

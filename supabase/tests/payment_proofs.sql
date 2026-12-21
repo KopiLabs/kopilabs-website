@@ -21,22 +21,24 @@ begin
 
   -- a bad reference or a proof from somewhere else is refused, and the invoice stays unpaid
   begin perform public.set_invoice_status(inv, 'paid', 'cash', null, repeat('x', 101)); raise exception 'FAIL: long reference'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.set_invoice_status(inv, 'paid', 'paynow', null, 'T1', w || '/' || inv2 || '/slip.jpg', 'slip.jpg'); raise exception 'FAIL: proof from another invoice'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin perform public.set_invoice_status(inv, 'paid', 'paynow', null, 'T1', '10000000-0000-0000-0000-00000000000b/' || inv || '/slip.jpg', 'slip.jpg'); raise exception 'FAIL: proof in another business'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.set_invoice_status(inv, 'paid', 'paynow', null, 'T1', jsonb_build_array(jsonb_build_object('path', w || '/' || inv2 || '/slip.jpg', 'name', 'slip.jpg'))); raise exception 'FAIL: proof from another invoice'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.set_invoice_status(inv, 'paid', 'paynow', null, 'T1', jsonb_build_array(jsonb_build_object('path', '10000000-0000-0000-0000-00000000000b/' || inv || '/slip.jpg', 'name', 'slip.jpg'))); raise exception 'FAIL: proof in another business'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin perform public.set_invoice_status(inv, 'paid', 'paynow', null, 'T1', (select jsonb_agg(jsonb_build_object('path', w || '/' || inv || '/' || g || '.jpg', 'name', 'f')) from generate_series(1, 6) g)); raise exception 'FAIL: six files'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
   if (select status from public.invoices where id = inv) <> 'unpaid' then raise exception 'FAIL: refused payment changed the invoice'; end if;
 
   -- cash with the number from their paper receipt, no file; then PayNow with a reference and a proof
   perform public.set_invoice_status(inv, 'paid', 'cash', null, '  No. 00231 ');
   select * into r from public.invoice_payments where invoice_id = inv;
-  if r.reference <> 'No. 00231' or r.proof_path is not null then raise exception 'FAIL: cash reference %', r; end if;
-  perform public.set_invoice_status(inv2, 'paid', 'paynow', null, 'DBS-889', w || '/' || inv2 || '/abc.jpg', 'slip.jpg');
+  if r.reference <> 'No. 00231' or jsonb_array_length(r.proofs) <> 0 then raise exception 'FAIL: cash reference %', r; end if;
+  perform public.set_invoice_status(inv2, 'paid', 'paynow', null, 'DBS-889', jsonb_build_array(
+    jsonb_build_object('path', w || '/' || inv2 || '/abc.jpg', 'name', 'slip.jpg'), jsonb_build_object('path', w || '/' || inv2 || '/def.pdf', 'name', 'statement.pdf')));
   select * into r from public.invoice_payments where invoice_id = inv2;
-  if r.reference <> 'DBS-889' or r.proof_path <> w || '/' || inv2 || '/abc.jpg' or r.proof_name <> 'slip.jpg' then raise exception 'FAIL: proof stored %', r; end if;
+  if r.reference <> 'DBS-889' or jsonb_array_length(r.proofs) <> 2 or r.proofs->0->>'path' <> w || '/' || inv2 || '/abc.jpg' or r.proofs->1->>'name' <> 'statement.pdf' then raise exception 'FAIL: proofs stored %', r; end if;
 
   -- undoing keeps the reference and the proof in the history
   perform public.set_invoice_status(inv2, 'unpaid');
   select * into r from public.invoice_payments where invoice_id = inv2;
-  if r.reversed_at is null or r.reference <> 'DBS-889' or r.proof_path is null then raise exception 'FAIL: reversed payment lost its proof'; end if;
+  if r.reversed_at is null or r.reference <> 'DBS-889' or jsonb_array_length(r.proofs) <> 2 then raise exception 'FAIL: reversed payment lost its proofs'; end if;
 
   -- the owner (and admin) can add and read proof files in their own business's folder
   insert into storage.objects(bucket_id, name) values ('payment-proofs', w || '/' || inv2 || '/abc.jpg');
@@ -50,7 +52,7 @@ reset role;
 do $$
 begin
   begin update public.invoice_payments set reference = 'changed' where reference = 'DBS-889'; raise exception 'FAIL: edited a reference'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
-  begin update public.invoice_payments set proof_path = null where reference = 'DBS-889'; raise exception 'FAIL: removed a proof'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin update public.invoice_payments set proofs = '[]' where reference = 'DBS-889'; raise exception 'FAIL: removed the proofs'; exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
 end $$;
 
 -- front desk and other businesses see no proofs, and cannot add any

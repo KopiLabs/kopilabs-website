@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const FLASH: Record<string, [string, boolean]> = {
   made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
   method: ["Choose how it was paid.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
-  proof_type: ["Attach a PNG, JPG or PDF.", false], proof_big: ["That file is over 5 MB. Choose a smaller one.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
+  proof_type: ["Attach PNG, JPG or PDF files only.", false], proof_big: ["A file is over 5 MB. Choose a smaller one.", false], proof_many: ["Attach up to 5 files.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
 };
 const STATUS: Record<string, [string, string]> = { unpaid: ["Unpaid", "amber"], paid: ["Paid", "teal"], void: ["Void", ""] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -154,7 +154,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                       <td>{p.reference || <span className="soft">–</span>}</td>
                       <td className={`r amt${live(p) ? "" : " struck"}`}>{money(p.total_cents)}</td>
                       <td className="soft">{new Date(p.recorded_at).toLocaleString("en-SG", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: w.timezone })}{p.recorded_by ? ` by ${p.recorded_by}` : ""}</td>
-                      <td>{p.proof_path && proofs.get(p.proof_path) ? <a href={proofs.get(p.proof_path)} target="_blank" rel="noreferrer">View file</a> : <span className="soft">–</span>}</td>
+                      <td>{p.proofs.length ? <span className="proof-links">{p.proofs.map((x, n) => proofs.get(x.path) ? <a key={x.path} href={proofs.get(x.path)} target="_blank" rel="noreferrer">{p.proofs.length > 1 ? `File ${n + 1}` : "View file"}</a> : null)}</span> : <span className="soft">–</span>}</td>
                       <td>{live(p) ? <span className="tag teal">Received</span> : <span className="tag red" title={p.reversed_by ? `Undone by ${p.reversed_by}` : undefined}>Reversed {p.reversed_at ? new Date(p.reversed_at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone }) : ""}</span>}</td>
                     </tr>
                   ))}

@@ -13,11 +13,22 @@ const REFERENCE: Record<string, [string, string, string]> = {
   other: ["Reference (optional)", "Anything that identifies this payment", "Proof of payment (optional)"],
 };
 
+const MAX_FILES = 5;
+const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
 export function RecordPayment({ id, total, today, issuedOn, methods, customer }: { id: string; total: string; today: string; issuedOn: string; methods: [string, string][]; customer: string }) {
   const [method, setMethod] = useState(methods[0]?.[0] ?? "paynow");
-  const [file, setFile] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const [refLabel, refHint, proofLabel] = REFERENCE[method] ?? REFERENCE.other;
+  // The browser keeps one list per file input, so the chosen files are kept here and written back to the input after every change.
+  const keep = (list: File[]) => {
+    const dt = new DataTransfer();
+    list.forEach((f) => dt.items.add(f));
+    if (input.current) input.current.files = dt.files;
+    setFiles(list);
+  };
+  const add = (picked: File[]) => keep([...files, ...picked.filter((p) => !files.some((f) => f.name === p.name && f.size === p.size))].slice(0, MAX_FILES));
   return (
     <section className="panel recordpay" id="record" aria-label="Record payment">
       <div className="rp-text">
@@ -39,15 +50,27 @@ export function RecordPayment({ id, total, today, issuedOn, methods, customer }:
         </div>
         <div className="rp-proof">
           <span className="lbl">{proofLabel}</span>
-          <label className={`drop${file ? " has" : ""}`}>
-            <input ref={input} type="file" name="proof" accept="application/pdf,image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")} />
-            <span className="drop-ico"><Icon name="upload" /></span>
-            <span className="drop-text">
-              <b>{file || "Choose a file"}</b>
-              <small>{file ? "Will be saved with the payment" : "PNG, JPG or PDF, up to 5 MB"}</small>
-            </span>
-            {file && <button type="button" className="drop-remove" aria-label="Remove file" onClick={(e) => { e.preventDefault(); if (input.current) input.current.value = ""; setFile(""); }}><Icon name="x" /><span>Remove</span></button>}
-          </label>
+          <input ref={input} id="proof-input" className="rp-input" type="file" name="proof" multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => add(Array.from(e.target.files ?? []))} />
+          {files.length > 0 && (
+            <ul className="rp-files">
+              {files.map((f, n) => (
+                <li key={`${f.name}-${f.size}`} className="drop has rp-file">
+                  <span className="drop-ico"><Icon name="upload" /></span>
+                  <span className="drop-text"><b>{f.name}</b><small>{size(f.size)}</small></span>
+                  <button type="button" className="drop-remove" aria-label={`Remove ${f.name}`} onClick={() => keep(files.filter((_, k) => k !== n))}><Icon name="x" /><span>Remove</span></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {files.length < MAX_FILES && (
+            <label className="drop" htmlFor="proof-input">
+              <span className="drop-ico"><Icon name="upload" /></span>
+              <span className="drop-text">
+                <b>{files.length ? "Add another file" : "Choose files"}</b>
+                <small>PNG, JPG or PDF, up to 5 MB each. Up to {MAX_FILES} files.</small>
+              </span>
+            </label>
+          )}
           <span className="note">Kept with the payment for your records. Only the owner and admin can see it.</span>
         </div>
         <button className="btn primary big" type="submit">Record payment of {total}</button>

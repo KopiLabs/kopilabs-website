@@ -1056,3 +1056,9 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .drop-remove { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
 .drop-remove svg { width: 13px; height: 13px; }
 .drop-remove:hover, .drop-remove:focus-visible { border-color: #f3cfc6; background: var(--red-bg); color: var(--red); }
+
+/* several proof files: the chosen files list, and the links in payment history */
+.rp-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.rp-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rp-file { cursor: default; }
+.proof-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }

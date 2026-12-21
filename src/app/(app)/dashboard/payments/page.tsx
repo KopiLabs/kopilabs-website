@@ -94,7 +94,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     <td>{live(p) ? <a href={`/dashboard/invoices/${p.invoice_id}?view=receipt`}>{p.receipt_number ?? "–"}</a> : <span className="tag red">Reversed</span>}</td>
                     <td><span className="tag">{METHODS[p.payment_method] ?? "–"}</span></td>
                     <td>{p.reference || <span className="soft">–</span>}</td>
-                    <td>{p.proof_path && proofs.get(p.proof_path) ? <a href={proofs.get(p.proof_path)} target="_blank" rel="noreferrer">View</a> : <span className="soft">–</span>}</td>
+                    <td>{p.proofs.length ? <span className="proof-links">{p.proofs.map((x, n) => proofs.get(x.path) ? <a key={x.path} href={proofs.get(x.path)} target="_blank" rel="noreferrer">{p.proofs.length > 1 ? `File ${n + 1}` : "View"}</a> : null)}</span> : <span className="soft">–</span>}</td>
                     <td className={`r amt${live(p) ? "" : " struck"}`}>{money(p.total_cents)}</td>
                   </tr>
                 ))}

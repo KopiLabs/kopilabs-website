@@ -56,20 +56,29 @@ export async function setInvoiceStatus(f: FormData) {
   if (!UUID.test(id) || !["paid", "unpaid", "void"].includes(status)) redirect("/dashboard/invoices");
   const paidOn = str(f, "paid_on");
   if (paidOn && !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) redirect(`/dashboard/invoices/${id}?m=paid_on`);
-  // An optional proof (photo, screenshot or PDF) is stored first in the private bucket, then the payment points at it. The database checks the path.
-  let proofPath: string | null = null, proofName: string | null = null;
-  const proof = f.get("proof");
-  if (status === "paid" && proof instanceof File && proof.size > 0) {
-    const ext = PROOF_TYPES[proof.type];
-    if (!ext) redirect(`/dashboard/invoices/${id}?m=proof_type`);
-    if (proof.size > 5 * 1024 * 1024) redirect(`/dashboard/invoices/${id}?m=proof_big`);
-    proofPath = `${w.id}/${id}/${randomUUID()}.${ext}`;
-    proofName = `${proof.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "proof"}.${ext}`;
-    const put = await db.storage.from("payment-proofs").upload(proofPath, proof, { contentType: proof.type, upsert: false });
-    if (put.error) redirect(`/dashboard/invoices/${id}?m=proof_failed`);
+  // Optional proof files (photos, screenshots or PDFs; up to 5) are stored first in the private bucket, then the payment points at them. The database checks the paths.
+  const files = f.getAll("proof").filter((x): x is File => x instanceof File && x.size > 0);
+  if (status === "paid" && files.length > 5) redirect(`/dashboard/invoices/${id}?m=proof_many`);
+  const proofs: { path: string; name: string }[] = [];
+  if (status === "paid") {
+    for (const file of files) {
+      const ext = PROOF_TYPES[file.type];
+      if (!ext) redirect(`/dashboard/invoices/${id}?m=proof_type`);
+      if (file.size > 5 * 1024 * 1024) redirect(`/dashboard/invoices/${id}?m=proof_big`);
+    }
+    for (const file of files) {
+      const ext = PROOF_TYPES[file.type];
+      const path = `${w.id}/${id}/${randomUUID()}.${ext}`;
+      const put = await db.storage.from("payment-proofs").upload(path, file, { contentType: file.type, upsert: false });
+      if (put.error) {
+        if (proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path));
+        redirect(`/dashboard/invoices/${id}?m=proof_failed`);
+      }
+      proofs.push({ path, name: `${file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "proof"}.${ext}` });
+    }
   }
-  const { error } = await db.rpc("set_invoice_status", { p_invoice: id, p_status: status, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proof_path: proofPath, p_proof_name: proofName });
-  if (error && proofPath) await db.storage.from("payment-proofs").remove([proofPath]); // nothing was recorded, so the unused upload is cleaned up
+  const { error } = await db.rpc("set_invoice_status", { p_invoice: id, p_status: status, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proofs: proofs });
+  if (error && proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path)); // nothing was recorded, so the unused uploads are cleaned up
   redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : status}`);
 }
 

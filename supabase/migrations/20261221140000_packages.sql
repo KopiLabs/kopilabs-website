@@ -105,9 +105,9 @@ end $$;
 -- same as before, plus: an optional reference and proof file are kept with the payment
 drop function public.set_invoice_status(uuid, text, text, date);
 create function public.set_invoice_status(p_invoice uuid, p_status text, p_method text default null, p_paid_on date default null,
-                                          p_reference text default '', p_proof_path text default null, p_proof_name text default null)
+                                          p_reference text default '', p_proofs jsonb default '[]')
 returns void language plpgsql security definer set search_path = public as $$
-declare r record; tz text; today date; n int; ref text := left(trim(coalesce(p_reference, '')), 101);
+declare r record; tz text; today date; n int; ref text := left(trim(coalesce(p_reference, '')), 101); pr jsonb := coalesce(p_proofs, '[]'); f jsonb;
 begin
   select i.workspace_id, i.status, i.issued_on, i.receipt_seq, i.contact_id into r from public.invoices i where i.id = p_invoice for update;
   if not found or not public.is_staff(r.workspace_id) then raise exception 'Not allowed' using hint = 'not_allowed'; end if;
@@ -120,13 +120,17 @@ begin
     if p_method is null or p_method not in ('paynow', 'cash', 'bank_transfer', 'card', 'cheque', 'other') then raise exception 'Choose how it was paid' using hint = 'method'; end if;
     if coalesce(p_paid_on, today) > today or coalesce(p_paid_on, today) < r.issued_on then raise exception 'The payment date must be between the invoice date and today' using hint = 'paid_on'; end if;
     if length(ref) > 100 then raise exception 'The reference is too long' using hint = 'reference'; end if;
-    if p_proof_path is not null and p_proof_path not like r.workspace_id::text || '/' || p_invoice::text || '/%' then raise exception 'That proof file does not belong to this invoice' using hint = 'proof'; end if;
+    if jsonb_typeof(pr) <> 'array' or jsonb_array_length(pr) > 5 then raise exception 'Attach up to 5 files' using hint = 'proof'; end if;
+    for f in select * from jsonb_array_elements(pr) loop
+      if jsonb_typeof(f) <> 'object' or coalesce(f->>'path', '') not like r.workspace_id::text || '/' || p_invoice::text || '/%' then raise exception 'That proof file does not belong to this invoice' using hint = 'proof'; end if;
+    end loop;
+    select coalesce(jsonb_agg(jsonb_build_object('path', e->>'path', 'name', left(coalesce(e->>'name', 'proof'), 100))), '[]') into pr from jsonb_array_elements(pr) e;
     n := r.receipt_seq;
     if n is null then select coalesce(max(receipt_seq), 0) + 1 into n from public.invoices where workspace_id = r.workspace_id; end if;
     update public.invoices set status = 'paid', paid_on = coalesce(p_paid_on, today), payment_method = p_method, receipt_seq = n, receipt_number = 'REC-' || lpad(n::text, 4, '0') where id = p_invoice;
     -- the permanent record of this payment (who recorded it and when); see invoice_payments
-    insert into public.invoice_payments(workspace_id, invoice_id, amount_cents, method, paid_on, recorded_by_email, reference, proof_path, proof_name)
-    select i.workspace_id, i.id, i.total_cents, p_method, i.paid_on, coalesce((select u.email from auth.users u where u.id = auth.uid()), ''), ref, p_proof_path, left(p_proof_name, 100)
+    insert into public.invoice_payments(workspace_id, invoice_id, amount_cents, method, paid_on, recorded_by_email, reference, proofs)
+    select i.workspace_id, i.id, i.total_cents, p_method, i.paid_on, coalesce((select u.email from auth.users u where u.id = auth.uid()), ''), ref, pr
     from public.invoices i where i.id = p_invoice;
     -- the first payment on an invoice tells the team and, if they are in the chat, the customer (picked up by the bot from the alert inbox)
     if r.receipt_seq is null then
@@ -155,8 +159,8 @@ begin
     update public.invoices set status = p_status, paid_on = null, payment_method = null where id = p_invoice;
   end if;
 end $$;
-revoke execute on function public.set_invoice_status(uuid, text, text, date, text, text, text) from public, anon;
-grant execute on function public.set_invoice_status(uuid, text, text, date, text, text, text) to authenticated, service_role;
+revoke execute on function public.set_invoice_status(uuid, text, text, date, text, jsonb) from public, anon;
+grant execute on function public.set_invoice_status(uuid, text, text, date, text, jsonb) to authenticated, service_role;
 
 -- the team ticks a lesson off (p_delta = 1) or puts one back (-1); never below 0 or above the total
 create function public.use_package_session(p_package uuid, p_delta int)
