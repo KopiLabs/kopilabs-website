@@ -1,5 +1,6 @@
 -- The Inbox (kopilabs-website#51, chats.ts): staff_send_reply, staff_close_chat, bot_parent_wrote, staff_keep_open,
--- staff_reopen_chat, staff_set_inbox_keep_days, inbox_finish_handovers, bot_mark_notification_failed, inbox_is_bye.
+-- staff_reopen_chat, staff_set_inbox_keep_days, inbox_finish_handovers, bot_inbox_finishing, bot_mark_notification_failed,
+-- inbox_is_bye.
 -- Owner, admin and front desk can send, finish, keep open and reopen; a provider, another business's owner, anon and the
 -- bot's service role (no login) can't; every refusal has its hint; one send = one 'out' message + one 'staff_reply'
 -- notification + the chat taken; someone else's chat needs p_take_over. "Finished" starts a 600 s countdown (one
@@ -313,7 +314,8 @@ begin
     'select public.staff_reopen_chat(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a2'')',
     'select public.staff_set_inbox_keep_days(''10000000-0000-0000-0000-00000000000a'', 7)',
     'select public.inbox_finish_handovers()',
-    'select public.bot_mark_notification_failed(gen_random_uuid(), ''blocked'')',
+    'select public.bot_mark_notification_failed(''10000000-0000-0000-0000-00000000000a'', gen_random_uuid(), ''blocked'')',
+    'select public.bot_inbox_finishing(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'', now())',
     'select public.inbox_is_bye(''ok'')'] loop
     r := public._t_inbox(q);
     if r <> 'denied' then raise exception 'FAIL: anon got % for %', r, q; end if;
@@ -328,7 +330,8 @@ begin
   foreach q in array array[
     'select public.bot_parent_wrote(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'')',
     'select public.inbox_finish_handovers()',
-    'select public.bot_mark_notification_failed(gen_random_uuid(), ''blocked'')',
+    'select public.bot_mark_notification_failed(''10000000-0000-0000-0000-00000000000a'', gen_random_uuid(), ''blocked'')',
+    'select public.bot_inbox_finishing(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'', now())',
     'select public._inbox_staff_name(''10000000-0000-0000-0000-00000000000a'', ''00000000-0000-0000-0000-0000000000a1'')',
     'select public._inbox_user(''web:00000000-0000-0000-0000-0000000000a1'')',
     'select public.inbox_is_bye(''ok'')'] loop
@@ -352,16 +355,17 @@ begin
   if r <> 'not_allowed' then raise exception 'FAIL: service role reopened as staff: %', r; end if;
   r := public._t_inbox('select public.staff_set_inbox_keep_days(''10000000-0000-0000-0000-00000000000a'', 7)');
   if r <> 'not_allowed' then raise exception 'FAIL: service role set the keep days: %', r; end if;
-  -- 9. The bot marks one failed: once only, with a short code.
-  r := public._t_inbox('select public.bot_mark_notification_failed(''' || n || ''', '''')');
+  -- 9. The bot marks one failed: only that business's, once only, with a short code.
+  r := public._t_inbox('select public.bot_mark_notification_failed(''10000000-0000-0000-0000-00000000000a'', ''' || n || ''', '''')');
   if r <> 'bad_reason' then raise exception 'FAIL: empty reason: %', r; end if;
-  r := public._t_inbox('select public.bot_mark_notification_failed(''' || n || ''', ''Blocked by them!'')');
+  r := public._t_inbox('select public.bot_mark_notification_failed(''10000000-0000-0000-0000-00000000000a'', ''' || n || ''', ''Blocked by them!'')');
   if r <> 'bad_reason' then raise exception 'FAIL: bad reason: %', r; end if;
-  r := public._t_inbox('select public.bot_mark_notification_failed(''' || n || ''', repeat(''x'', 41))');
+  r := public._t_inbox('select public.bot_mark_notification_failed(''10000000-0000-0000-0000-00000000000a'', ''' || n || ''', repeat(''x'', 41))');
   if r <> 'bad_reason' then raise exception 'FAIL: long reason: %', r; end if;
-  if not public.bot_mark_notification_failed(n, ' Blocked ') then raise exception 'FAIL: not marked'; end if;
-  if public.bot_mark_notification_failed(n, 'no_chat') then raise exception 'FAIL: marked twice'; end if;
-  if public.bot_mark_notification_failed(gen_random_uuid(), 'blocked') then raise exception 'FAIL: unknown id marked'; end if;
+  if public.bot_mark_notification_failed('10000000-0000-0000-0000-00000000000b', n, 'blocked') then raise exception 'FAIL: marked A''s through B'; end if;
+  if not public.bot_mark_notification_failed('10000000-0000-0000-0000-00000000000a', n, ' Blocked ') then raise exception 'FAIL: not marked'; end if;
+  if public.bot_mark_notification_failed('10000000-0000-0000-0000-00000000000a', n, 'no_chat') then raise exception 'FAIL: marked twice'; end if;
+  if public.bot_mark_notification_failed('10000000-0000-0000-0000-00000000000a', gen_random_uuid(), 'blocked') then raise exception 'FAIL: unknown id marked'; end if;
 end $$;
 reset role;
 do $$ begin
@@ -374,7 +378,8 @@ do $$ begin
   exception when check_violation then null; end;
 end $$;
 
--- 10. The goodbye rule gives the same answers as chats.ts isBye (each case also run through isBye in Node), and null is no goodbye.
+-- 10. The goodbye rule (the one place for it): the cases chats.ts isBye was checked on (run through it in Node), the Singlish
+--     and "that's all" added on 23 Dec, and null is no goodbye; "no thanks" isn't one.
 do $$
 declare r record; bad text := '';
 begin
@@ -387,10 +392,14 @@ begin
     (chr(128077) || chr(128077), true), ('Ok ' || chr(128077), true), ('Thanks!!! ' || chr(128522), true),
     ('Ok, but what time?', false), ('ok?', false), ('Thanks Ms Tan', false), ('ok ok ok ok ok ok ok', false),
     (chr(128522), false), ('', false), ('   ', false), ('Can Ben switch to Saturdays?', false), ('no thanks', false),
-    ('Ok, but how much is the trial?', false), (null, false)) v(said, bye) loop
+    ('Ok, but how much is the trial?', false), (null, false),
+    ('tq', true), ('Ok tq', true), ('tks', true), ('ok tks!', true), ('ok noted', true), ('That''s all', true),
+    ('that''s all, thanks', true), ('Thats all', true), ('That is all', true), ('that' || chr(8217) || 's all ' || chr(128077), true),
+    ('Thanks, that''s all', true), ('that''s all?', false), ('that''s all for now', false), ('No thanks', false),
+    ('Thanks, all good', false)) v(said, bye) loop
     if public.inbox_is_bye(r.said) is distinct from r.bye then bad := bad || format(' %L', r.said); end if;
   end loop;
-  if bad <> '' then raise exception 'FAIL: the goodbye rule differs from chats.ts for%', bad; end if;
+  if bad <> '' then raise exception 'FAIL: the goodbye rule is wrong for%', bad; end if;
 end $$;
 
 -- 11. Their goodbye after a staff reply starts the same 600 s countdown (handover_by 'parent'; nothing is sent to them);
@@ -742,6 +751,38 @@ begin
   select * into t from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9';
   if t.status <> 'staff' or t.handed_off_at <> now() or t.chat_began_at is not null
     then raise exception 'FAIL: a new handover kept an old start: %', t.chat_began_at; end if;
+end $$;
+
+-- 17. "Finished" still counting down (bot_inbox_finishing, right before the customer is told): true only for that
+--     business, that chat and that countdown; false once kept open (Undo).
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
+do $$ begin
+  if not public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9') then raise exception 'FAIL: a9 finished'; end if;
+end $$;
+reset role;
+set local role service_role;
+set local request.jwt.claims = '';
+do $$ begin
+  if not public.bot_inbox_finishing('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9', now() + interval '600 seconds')
+    then raise exception 'FAIL: not seen as finishing'; end if;
+  if public.bot_inbox_finishing('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000a9', now() + interval '600 seconds')
+    then raise exception 'FAIL: finishing through B'; end if;
+  if public.bot_inbox_finishing('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9', now() + interval '601 seconds')
+    then raise exception 'FAIL: another countdown counted'; end if;
+  if public.bot_inbox_finishing('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a5', now() + interval '600 seconds')
+    then raise exception 'FAIL: another chat counted'; end if;
+end $$;
+reset role;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
+do $$ begin
+  if not public.staff_keep_open('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9') then raise exception 'FAIL: a9 kept open'; end if;
+end $$;
+reset role;
+do $$ begin
+  if public.bot_inbox_finishing('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9', now() + interval '600 seconds')
+    then raise exception 'FAIL: still finishing after Undo'; end if;
 end $$;
 
 select 'PASS' as result;

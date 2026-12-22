@@ -25,8 +25,11 @@
 --   inbox_finish_handovers  cron (kopi-bot-handover), every minute: each chat whose countdown is over goes back to the bot
 --                         (closed_at, closed_by, a 'resumed' event, or 'parent_ended' after their goodbye) and
 --                         'chat_handed_back' is queued to the customer and the admin chats.
---   bot_mark_notification_failed  the bot (service role only): a notification it could not deliver, with a short reason
---                         (notifications have no read policy, so showing "not delivered" in the Inbox needs a read later).
+--   bot_inbox_finishing   the bot (service role only): is this "Finished" still counting down? Checked right before the
+--                         customer is told, so an Undo just after it sends nothing.
+--   bot_mark_notification_failed  the bot (service role only): a notification of that business it could not deliver, with
+--                         a short reason (notifications have no read policy, so showing "not delivered" in the Inbox
+--                         needs a read later).
 -- Any other change of a chat's status (the customer ends it, a Telegram Resume, a new handoff, a reopen) clears a pending
 -- countdown and keep_open, so an old timer never closes a newer chat (trigger staff_threads_handover_reset). A new
 -- handover (handed_off_at changes) also clears chat_began_at: a new chat; only a reopen sets it again.
@@ -74,18 +77,21 @@ language sql immutable set search_path = public as $$
 $$;
 revoke execute on function public._inbox_user(text) from public, anon, authenticated;
 
--- The Inbox's goodbye rule, word for word as chats.ts isBye: no "?"; then only these words, 6 at most ("Ok thanks" yes,
--- "Ok, but what time?" no); with no words at all, a thumbs up, folded hands or ok hand.
+-- The Inbox's goodbye rule, the one place for it (the page shows what this decides): no "?"; then only these words, 6 at
+-- most ("Ok thanks" yes, "Ok, but what time?" no; Singlish "tq", "tks"; "that's all" / "that is all" as one word); with no
+-- words at all, a thumbs up, folded hands or ok hand. Not "no thanks" (it can answer an offer, not end the chat).
 create function public.inbox_is_bye(p_text text) returns boolean
 language sql immutable set search_path = public as $$
   select case
     when strpos(coalesce(p_text, ''), '?') > 0 then false
     when cardinality(w) > 0 then cardinality(w) <= 6 and w <@ array['ok', 'okay', 'okie', 'k', 'thanks', 'thank', 'you',
-      'thx', 'ty', 'noted', 'got', 'it', 'great', 'good', 'perfect', 'sure', 'alright', 'cool', 'bye', 'so', 'much', 'very']
+      'thx', 'ty', 'tq', 'tks', 'noted', 'got', 'it', 'great', 'good', 'perfect', 'sure', 'alright', 'cool', 'bye', 'so',
+      'much', 'very', 'thatsall']
     else coalesce(p_text, '') ~ ('[' || chr(128077) || chr(128591) || chr(128076) || ']')
   end
-  from (select array_remove(regexp_split_to_array(regexp_replace(lower(coalesce(p_text, '')), '[^a-z[:space:]]', ' ', 'g'),
-                                                  '[[:space:]]+'), '') as w) words
+  from (select array_remove(regexp_split_to_array(regexp_replace(
+                 regexp_replace(lower(coalesce(p_text, '')), 'that([''' || chr(8217) || ']?s| is) all', 'thatsall', 'g'),
+                 '[^a-z[:space:]]', ' ', 'g'), '[[:space:]]+'), '') as w) words
 $$;
 revoke execute on function public.inbox_is_bye(text) from public, anon, authenticated;
 
@@ -255,16 +261,28 @@ grant execute on function public.inbox_finish_handovers(timestamptz) to service_
 -- the name starts with kopi-bot- so the daily kopi-bot-cron-cleanup also clears its run history
 select cron.schedule('kopi-bot-handover', '* * * * *', $cron$select public.inbox_finish_handovers()$cron$);
 
+-- "Finished" still counting down, for the customer's "has finished" message: the chat is with staff and its countdown is
+-- the one in the notice (p_handover_at, from the chat_closed payload). False after Keep open / Undo, a newer "Finished",
+-- or the chat going back to the bot, so the bot sends nothing.
+create function public.bot_inbox_finishing(p_workspace uuid, p_contact uuid, p_handover_at timestamptz) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from staff_threads where workspace_id = p_workspace and contact_id = p_contact
+                    and status = 'staff' and handover_at = p_handover_at)
+$$;
+revoke execute on function public.bot_inbox_finishing(uuid, uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.bot_inbox_finishing(uuid, uuid, timestamptz) to service_role;
+
 -- The bot could not deliver it: marked delivered (no retry) and failed, with a short code (blocked, no_chat,
--- window_closed_held, ...). False if it was already marked failed or doesn't exist.
-create function public.bot_mark_notification_failed(p_notification uuid, p_reason text) returns boolean
+-- window_closed_held, ...). Only that business's notification. False if it was already marked failed, isn't that
+-- business's, or doesn't exist.
+create function public.bot_mark_notification_failed(p_workspace uuid, p_notification uuid, p_reason text) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare why text := lower(btrim(coalesce(p_reason, '')));
 begin
   if why !~ '^[a-z][a-z_]{0,39}$' then raise exception 'Reason looks wrong' using hint = 'bad_reason'; end if;
   update notifications set failed_at = now(), failed_reason = why, delivered_at = coalesce(delivered_at, now())
-   where id = p_notification and failed_at is null;
+   where id = p_notification and workspace_id = p_workspace and failed_at is null;
   return found;
 end $$;
-revoke execute on function public.bot_mark_notification_failed(uuid, text) from public, anon, authenticated;
-grant execute on function public.bot_mark_notification_failed(uuid, text) to service_role;
+revoke execute on function public.bot_mark_notification_failed(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.bot_mark_notification_failed(uuid, uuid, text) to service_role;
