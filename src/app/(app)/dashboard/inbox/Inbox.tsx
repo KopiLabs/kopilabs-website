@@ -85,7 +85,7 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
           <div className="ib-keep">
             {canSet ? <label>Show closed chats for <select className="input" value={shorter ?? keepDays} onChange={(e) => keepFor(Number(e.target.value))}>{KEEP.map(([d, name]) => <option key={d} value={d}>{name}</option>)}</select></label> : <p>Closed chats show here for {keepName}.</p>}
             {shorter !== null && (
-              <div role="alert"><p>This hides {lost} older {lost === 1 ? "chat" : "chats"} from the Inbox. Nothing is deleted now: closed chats are deleted 12 months after they close.</p>
+              <div role="alert"><p>This hides {lost} {lost === 1 ? "chat" : "chats"}. Older closed chats are hidden, not deleted.</p>
                 <button type="button" className="btn sm" onClick={() => { act.keepFor(shorter); setShorter(null); }}>Hide {lost === 1 ? "it" : "them"}</button><button type="button" className="btn sm" onClick={() => setShorter(null)}>Cancel</button></div>
             )}
           </div>
@@ -127,7 +127,7 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
                 <form onSubmit={(e) => { e.preventDefault(); send(chat); }}>
                   {!draft && state === "wait" && <div className="pc-quick" role="group" aria-label="Quick replies. You can edit before sending.">{QUICK.map((q) => <button type="button" key={q} onClick={() => { act.type(chat.id, q); input.current?.focus(); }}>{q}</button>)}</div>}
                   <div className="pc-write">
-                    <textarea ref={input} rows={2} aria-label={`Reply to ${chat.name}`} placeholder={`Reply to ${chat.name}. They get it on Telegram.`} maxLength={1000} value={draft} onChange={(e) => act.type(chat.id, e.target.value)}
+                    <textarea ref={input} rows={2} aria-label={`Reply to ${chat.name}`} placeholder={`Reply to ${chat.name}. They get it in their chat with us.`} maxLength={1000} value={draft} onChange={(e) => act.type(chat.id, e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && onLaptop()) { e.preventDefault(); send(chat); } }} />
                     <button className="btn primary" type="submit" disabled={!draft.trim() || busy}>Send</button>
                   </div>

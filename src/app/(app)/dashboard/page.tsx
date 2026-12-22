@@ -363,7 +363,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
             {lead && !pick && (
               <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
-                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply from the alert in your Telegram staff chat" : "All answered"}</span></header>
+                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply in the Inbox" : "All answered"}</span></header>
                 {queue.length === 0 ? <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
               </section>
             )}

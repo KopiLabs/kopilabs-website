@@ -4,6 +4,7 @@
 // every time here is in seconds since 1970; id is the customer's contact id
 // msgs starts with a note (why they need the team). Someone can be handed to the team before any message of theirs is saved,
 // and messages are saved only once the privacy notice says so; then the note is all there is, and it stands in as the last message.
+// A reopened chat keeps its earlier messages, then a "Reopened" note.
 export type Msg = { by: "parent" | "staff" | "note"; text: string; at: number };
 // ends: when the bot takes over (staff_threads.handover_at), set by "Finished" or, with bye, by the parent's goodbye after a staff
 // reply. The database decides both (its inbox_is_bye rule), so the page and the bot always agree; the page only counts down.
@@ -21,5 +22,6 @@ export const lastOf = (c: Chat) => c.msgs.filter((m) => m.by !== "note").at(-1) 
 export const stateOf = (c: Chat): ChatState => {
   if (c.closed) return "closed";
   if (c.ends) return "done"; // the bot takes over at `ends`, unless someone keeps it open or replies
-  return lastOf(c).by === "staff" ? "replied" : "wait"; // a question still needs an answer, even in a chat kept open or reopened
+  // a question still needs an answer, even in a chat kept open; a chat ending in a note (just handed over, or reopened) too
+  return c.msgs.at(-1)!.by === "staff" ? "replied" : "wait";
 };
