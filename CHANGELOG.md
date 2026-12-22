@@ -2,6 +2,11 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 23 Dec 2026: receipt link in the customer's payment message (Rif)
+
+- When a payment is recorded the customer already gets a thank-you in the chat. It can now carry a link to their receipt: new bot function `bot_receipt_link` gives the bot the customer's private link (the same one as the invoice, opened on its Receipt tab). Add only; migration `20261223110000_receipt_link.sql`, test `receipt_link.sql`. This finishes the chat side of issue #30.
+- The invoice page now shows the customer link card for paid and partly paid invoices too, with a Copy link for the receipt and one for the invoice, so staff can send a receipt by hand. The Send to customer's chat button stays for unpaid invoices only.
+
 ## 23 Dec 2026: stress test fixes, invoice numbers past 9,999 (Rif)
 
 - Found by stress testing booking invoices with 11,000 invoices: invoice 10,000 was numbered INV-1000, the same as invoice 1,000 (receipts the same), because the number was padded with a function that also cuts longer numbers. Numbers are now INV-9999, INV-10000, INV-10001. No business is near 10,000 yet; invoicing every booking could get a busy centre there within a year. Numbers already issued do not change. Migration `20261223100000_invoice_number_width.sql`, test `invoice_numbers.sql`.

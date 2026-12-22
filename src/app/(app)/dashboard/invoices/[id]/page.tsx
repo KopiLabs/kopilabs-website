@@ -42,9 +42,11 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const d = receipt ?? invoice, isReceipt = !!receipt;
   // the customer's private link (made on first view, the same code every time after) and what happened the last time it was sent to their chat
   let linkUrl: string | null = null, sent: { state: "waiting" | "sent" | "no_chat"; at: string } | null = null;
-  if (invoice.status === "unpaid") {
+  if (invoice.status !== "void") {
     const code = await db.rpc("get_invoice_link", { p_invoice: id });
     if (typeof code.data === "string") linkUrl = `${linkBase((await headers()).get("host"))}/i/${code.data}`;
+  }
+  if (invoice.status === "unpaid") {
     const last = (await db.from("invoice_sends").select("id,requested_at,no_chat_at").eq("invoice_id", id).order("requested_at", { ascending: false }).limit(1).maybeSingle()).data;
     if (last) {
       const claim = (await db.from("invoice_send_claims").select("claimed_at").eq("send_id", last.id).order("claimed_at", { ascending: false }).limit(1).maybeSingle()).data;
@@ -83,11 +85,14 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         <InvoiceDoc d={d} isReceipt={isReceipt} label={label} tone={tone} />
         {linkUrl && !isReceipt && (
           <section className="panel linkbox" aria-label="Customer link">
-            <header><span>Customer link</span>{sent && <span className={`tag ${sent.state === "sent" ? "teal" : "amber"}`}>{sent.state === "sent" ? "Sent to chat" : sent.state === "no_chat" ? "Not sent: no chat" : "Waiting for the bot"}</span>}</header>
+            <header><span>{invoice.paid > 0 ? "Customer links" : "Customer link"}</span>{sent && <span className={`tag ${sent.state === "sent" ? "teal" : "amber"}`}>{sent.state === "sent" ? "Sent to chat" : sent.state === "no_chat" ? "Not sent: no chat" : "Waiting for the bot"}</span>}</header>
+            {invoice.paid > 0 && <p className="note linklabel">Receipt {invoice.receiptNumber}</p>}
+            {invoice.paid > 0 && <CopyLink url={`${linkUrl}?view=receipt`} label="Receipt link" />}
+            {invoice.paid > 0 && <p className="note linklabel">Invoice {invoice.invoiceNumber}</p>}
             <CopyLink url={linkUrl} />
-            <p className="note">Anyone with this link can see this invoice, so share it only with the customer. It stops working if the invoice is voided or you replace it.{sent?.state === "no_chat" && " This customer is not on the chat, so copy the link and send it yourself."}{sent?.state === "sent" && ` Last sent ${new Date(sent.at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone })}.`}</p>
+            <p className="note">Anyone with {invoice.paid > 0 ? "a link" : "this link"} can see this invoice, so share it only with the customer. It stops working if the invoice is voided or you replace it.{invoice.paid > 0 && " The customer also gets the receipt link in the chat when a payment is recorded."}{sent?.state === "no_chat" && " This customer is not on the chat, so copy the link and send it yourself."}{sent?.state === "sent" && ` Last sent ${new Date(sent.at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone })}.`}</p>
             <div className="row">
-              {(process.env.INVOICE_SEND === "1" || process.env.NODE_ENV !== "production") && <form action={sendInvoiceToChat}><input type="hidden" name="id" value={d.id} /><button className="btn" type="submit">{sent?.state === "sent" ? "Send again" : "Send to customer's chat"}</button></form>}
+              {invoice.status === "unpaid" && (process.env.INVOICE_SEND === "1" || process.env.NODE_ENV !== "production") && <form action={sendInvoiceToChat}><input type="hidden" name="id" value={d.id} /><button className="btn" type="submit">{sent?.state === "sent" ? "Send again" : "Send to customer's chat"}</button></form>}
               <Confirm trigger="Replace link" triggerClass="btn ghost" title="Replace this link?">
                 <p className="note">The current link stops working straight away, even if the customer already has it. A new one is made. Use this if the link went to the wrong person.</p>
                 <form action={replaceInvoiceLink}><input type="hidden" name="id" value={d.id} /><button className="btn danger" type="submit">Yes, replace it</button></form>
