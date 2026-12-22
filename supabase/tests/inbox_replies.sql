@@ -7,7 +7,8 @@
 -- (bot_parent_wrote), keeps the chat with staff; their goodbye after a staff reply starts the same countdown (the rule
 -- gives the same answers as chats.ts isBye); Keep open stops it for good; when it ends the bot takes over (one 'resumed'
 -- or 'parent_ended' event, one pair of 'chat_handed_back' notices); an old timer never closes a newer chat; a closed chat
--- can be reopened; only owners and admins set how long closed chats show; front desk can read what the Inbox shows.
+-- can be reopened and keeps its earlier messages (chat_began_at), and a new handover is a new chat; only owners and admins
+-- set how long closed chats show; front desk can read what the Inbox shows.
 -- Rolls back; "PASS" = all held.
 begin;
 insert into auth.users(id, email) values
@@ -580,6 +581,7 @@ begin
   select * into t from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9';
   if t.status <> 'staff' or t.handed_off_at <> now() or t.assigned_to <> 'web:00000000-0000-0000-0000-0000000000a3' or t.reason <> 'button'
      or t.closed_at is not null or t.closed_by is not null or t.bot_data <> '{}' or t.handover_at is not null or t.keep_open
+     or t.chat_began_at is distinct from now() - interval '2 days'
     then raise exception 'FAIL: reopened %', t; end if;
   if (select count(*) from public.thread_events where contact_id = t.contact_id) <> 1
      or not exists (select 1 from public.thread_events where contact_id = t.contact_id and event = 'handed_off' and reason = 'reopened' and staff_chat is null)
@@ -694,6 +696,7 @@ begin
      where t.contact_id = '30000000-0000-0000-0000-0000000000a1' and p.name = 'Mrs Lee' and k.name = 'Ben'
        and s.name = 'Primary Maths' and btrim(v.name) = 'Ms Tan') then raise exception 'FAIL: a chat''s customer, child and next lesson'; end if;
   if (select handover_at from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9') <> now() + interval '600 seconds'
+     or (select chat_began_at from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9') <> now() - interval '2 days'
      or (select handover_by from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a7') is not null
      or (select closed_by from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a7') <> 'parent'
      or (select keep_open from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9')
@@ -710,6 +713,36 @@ do $$ begin
   if exists (select 1 from public.staff_threads) or exists (select 1 from public.messages) then raise exception 'FAIL: a provider sees chats or messages'; end if;
 end $$;
 reset role;
+
+-- 16. A reopened chat keeps its earlier messages (chat_began_at, set in 13): closing keeps it, a second reopen keeps the
+--     first start, and a new handover from the bot is a new chat (null). In one transaction now() doesn't move, so the
+--     handover time is made older by hand first (trigger off for that one update; this test rolls back).
+do $$ begin
+  if not public.bot_close_thread('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9') then raise exception 'FAIL: a9 not ended'; end if;
+  if (select chat_began_at from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9') is distinct from now() - interval '2 days'
+    then raise exception 'FAIL: closing lost when the chat began'; end if;
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2"}';
+do $$ begin
+  if not public.staff_reopen_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9') then raise exception 'FAIL: second reopen'; end if;
+end $$;
+reset role;
+alter table public.staff_threads disable trigger staff_threads_handover_reset;
+update public.staff_threads set handed_off_at = now() - interval '1 hour' where contact_id = '30000000-0000-0000-0000-0000000000a9';
+alter table public.staff_threads enable trigger staff_threads_handover_reset;
+do $$
+declare t record;
+begin
+  select * into t from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9';
+  if t.chat_began_at is distinct from now() - interval '2 days' or t.assigned_to <> 'web:00000000-0000-0000-0000-0000000000a2'
+    then raise exception 'FAIL: a second reopen lost the first start: %', t.chat_began_at; end if;
+  if not public.bot_close_thread('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9') then raise exception 'FAIL: a9 not ended again'; end if;
+  if not public.bot_open_thread('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a9', 'button') then raise exception 'FAIL: a9 new handover'; end if;
+  select * into t from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a9';
+  if t.status <> 'staff' or t.handed_off_at <> now() or t.chat_began_at is not null
+    then raise exception 'FAIL: a new handover kept an old start: %', t.chat_began_at; end if;
+end $$;
 
 select 'PASS' as result;
 rollback;

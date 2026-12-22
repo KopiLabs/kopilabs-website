@@ -17,7 +17,9 @@
 --                         yet), no goodbye rule.
 --   staff_keep_open       owner, admin, front desk: stops a countdown ("Keep open", and "Undo" after "Finished"); a later
 --                         goodbye then doesn't start one (keep_open), until the chat closes.
---   staff_reopen_chat     same people: a closed chat goes back to staff, taken by the caller ("Reopen and reply").
+--   staff_reopen_chat     same people: a closed chat goes back to staff, taken by the caller ("Reopen and reply"). It
+--                         keeps its earlier messages: staff_threads.chat_began_at is when it first began (a reopen is a
+--                         new handover, so handed_off_at moves on, as the bot's timers need).
 --   staff_set_inbox_keep_days  owner, admin (is_staff): how long closed chats show in the Inbox, settings.inbox_keep_days
 --                         (1, 7, 30, 90 or 365; display only: deleting stays the retention sweep).
 --   inbox_finish_handovers  cron (kopi-bot-handover), every minute: each chat whose countdown is over goes back to the bot
@@ -26,7 +28,8 @@
 --   bot_mark_notification_failed  the bot (service role only): a notification it could not deliver, with a short reason
 --                         (notifications have no read policy, so showing "not delivered" in the Inbox needs a read later).
 -- Any other change of a chat's status (the customer ends it, a Telegram Resume, a new handoff, a reopen) clears a pending
--- countdown and keep_open, so an old timer never closes a newer chat (trigger staff_threads_handover_reset).
+-- countdown and keep_open, so an old timer never closes a newer chat (trigger staff_threads_handover_reset). A new
+-- handover (handed_off_at changes) also clears chat_began_at: a new chat; only a reopen sets it again.
 -- The person who replied: members have no name, so the name of the provider linked to that login, else "Our team".
 -- The notifications' contact_id is also in the payload: bot_claim_notifications returns the payload, not that column.
 -- Owner, admin and front desk can already read what the Inbox shows (staff_threads, messages, contacts, bookings,
@@ -39,13 +42,18 @@ alter table public.notifications
 alter table public.staff_threads
   add column handover_at timestamptz,   -- set while a countdown runs: the bot takes over at this time
   add column handover_by text,          -- 'web:<user id>' who pressed "Finished", or 'parent' (their goodbye)
-  add column keep_open boolean not null default false;  -- staff stopped a countdown: no goodbye starts one again
+  add column keep_open boolean not null default false,  -- staff stopped a countdown: no goodbye starts one again
+  add column chat_began_at timestamptz;  -- a reopened chat: when it first began (its earlier messages show); else null,
+                                         -- and the chat began at handed_off_at
 
 create function public._staff_threads_handover_reset() returns trigger
 language plpgsql set search_path = public as $$
 begin
   if new.status is distinct from old.status or new.handed_off_at is distinct from old.handed_off_at then
     new.handover_at := null; new.handover_by := null; new.keep_open := false;
+  end if;
+  if new.handed_off_at is distinct from old.handed_off_at then
+    new.chat_began_at := null;  -- a new handover is a new chat (staff_reopen_chat sets it again afterwards)
   end if;
   return new;
 end $$;
@@ -176,15 +184,21 @@ revoke execute on function public.staff_keep_open(uuid, uuid) from public, anon;
 grant execute on function public.staff_keep_open(uuid, uuid) to authenticated, service_role;
 
 -- "Reopen and reply": a closed chat goes back to staff, taken by the caller (a 'handed_off' event, reason 'reopened').
--- The customer hears nothing until a reply. False if the chat isn't closed.
+-- It keeps its earlier messages: chat_began_at is when it first began, also after a second reopen. The customer hears
+-- nothing until a reply. False if the chat isn't closed.
 create function public.staff_reopen_chat(p_workspace uuid, p_contact uuid) returns boolean
 language plpgsql security definer set search_path = public as $$
+declare v_began timestamptz;
 begin
   if auth.uid() is null or not public.can_serve(p_workspace) then raise exception 'Not allowed' using hint = 'not_allowed'; end if;
+  select coalesce(chat_began_at, handed_off_at) into v_began from staff_threads
+   where workspace_id = p_workspace and contact_id = p_contact and status = 'bot' and closed_at is not null for update;
+  if not found then return false; end if;
   update staff_threads set status = 'staff', handed_off_at = now(), assigned_to = 'web:' || auth.uid()::text,
          closed_at = null, closed_by = null, bot_data = '{}', updated_at = now()
-   where workspace_id = p_workspace and contact_id = p_contact and status = 'bot' and closed_at is not null;
-  if not found then return false; end if;
+   where workspace_id = p_workspace and contact_id = p_contact;
+  -- after the trigger, which clears chat_began_at for a new handover
+  update staff_threads set chat_began_at = v_began where workspace_id = p_workspace and contact_id = p_contact;
   insert into thread_events(workspace_id, contact_id, event, reason) values (p_workspace, p_contact, 'handed_off', 'reopened');
   return true;
 end $$;
