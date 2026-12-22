@@ -1,8 +1,11 @@
--- The Inbox (kopilabs-website#51): staff_send_reply, staff_close_chat, bot_mark_notification_failed.
--- Owner, admin and front desk can send and close; a provider, another business's owner, anon and the bot's service role
--- (no login) can't; every refusal has its hint; one send = one 'out' message + one 'staff_reply' notification + the chat
--- taken; someone else's chat needs p_take_over; closing twice = true then false with one 'resumed' event and one pair
--- of 'chat_closed' notices; only the service role marks a notification failed. Rolls back; "PASS" = all held.
+-- The Inbox (kopilabs-website#51): staff_send_reply, staff_close_chat, bot_cancel_handover, inbox_finish_handovers,
+-- bot_mark_notification_failed. Owner, admin and front desk can send and close; a provider, another business's owner,
+-- anon and the bot's service role (no login) can't; every refusal has its hint; one send = one 'out' message + one
+-- 'staff_reply' notification + the chat taken; someone else's chat needs p_take_over. "Finished" starts a 600 s grace
+-- period (one 'chat_closed' to the customer; a second press is false); a reply from staff, or the customer writing
+-- (bot_cancel_handover), keeps the chat with staff; when it ends the bot takes over (one 'resumed' event, one pair of
+-- 'chat_handed_back' notices); an old timer never closes a newer chat; only the service role runs the bot's calls.
+-- Rolls back; "PASS" = all held.
 begin;
 insert into auth.users(id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner-a@test.invalid'),
@@ -27,12 +30,16 @@ insert into public.contacts(id, workspace_id, kind, name) values
   ('30000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-00000000000a', 'parent', 'Mrs Lee'),    -- with staff
   ('30000000-0000-0000-0000-0000000000a2', '10000000-0000-0000-0000-00000000000a', 'parent', 'Mr Ong'),     -- back with the bot
   ('30000000-0000-0000-0000-0000000000a3', '10000000-0000-0000-0000-00000000000a', 'parent', 'Mdm Goh'),    -- never asked
+  ('30000000-0000-0000-0000-0000000000a5', '10000000-0000-0000-0000-00000000000a', 'parent', 'Mr Ng'),      -- writes in the grace period
+  ('30000000-0000-0000-0000-0000000000a6', '10000000-0000-0000-0000-00000000000a', 'parent', 'Mrs Teo'),    -- ends it, asks again
   ('30000000-0000-0000-0000-0000000000b1', '10000000-0000-0000-0000-00000000000b', 'parent', 'Mrs Lee (B)');
 insert into public.contacts(id, workspace_id, kind, name, parent_id) values
   ('40000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-00000000000a', 'student', 'Ben', '30000000-0000-0000-0000-0000000000a1');
 insert into public.staff_threads(workspace_id, contact_id, status, reason, handed_off_at) values
   ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1', 'staff', 'button', now()),
   ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a2', 'bot', 'button', now() - interval '1 day'),
+  ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a5', 'staff', 'button', now()),
+  ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a6', 'staff', 'button', now() - interval '1 hour'),
   ('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000b1', 'staff', 'button', now());
 
 -- Runs one call as the current role: 'ok', 'denied' (no execute right) or the refusal's hint.
@@ -154,62 +161,161 @@ do $$ begin
   if (select status from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a1') <> 'staff' then raise exception 'FAIL: a refused caller closed it'; end if;
 end $$;
 
--- 4. Front desk: replies (taking over), then closes twice: true, then false; one event, one pair of notices.
+
+-- 4. Front desk: replies (taking over), then "Finished": the chat stays with staff for 600 s (handover_at), the customer
+--    is told (one 'chat_closed'), nothing is logged yet; a second press is false. A reply in the grace period keeps it open.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
-do $$
-declare r text;
-begin
+do $$ begin
   perform public.staff_send_reply('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1', 'All sorted.', true);
   if not public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1') then raise exception 'FAIL: first close false'; end if;
   if public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1') then raise exception 'FAIL: second close true'; end if;
   if public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a2') then raise exception 'FAIL: closed a bot chat'; end if;
   if public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a3') then raise exception 'FAIL: closed a chat that never was'; end if;
-  r := public._t_inbox('select * from public.staff_send_reply(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a1'', ''one more'', true)');
-  if r <> 'chat_ended' then raise exception 'FAIL: reply after close: %', r; end if;
 end $$;
 reset role;
 do $$
-declare t record;
+declare t record; n record;
 begin
   select * into t from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a1';
-  if t.status <> 'bot' or t.closed_at is null or t.closed_by <> 'web:00000000-0000-0000-0000-0000000000a3' then raise exception 'FAIL: thread %', t; end if;
+  if t.status <> 'staff' or t.handover_at <> now() + interval '600 seconds' or t.handover_by <> 'web:00000000-0000-0000-0000-0000000000a3'
+     or t.closed_at is not null or t.closed_by is not null then raise exception 'FAIL: grace period %', t; end if;
+  if exists (select 1 from public.thread_events) then raise exception 'FAIL: logged before the bot took over'; end if;
+  if (select count(*) from public.notifications where kind = 'chat_closed') <> 1 then raise exception 'FAIL: chat_closed count'; end if;
+  select * into n from public.notifications where kind = 'chat_closed';
+  if n.audience <> 'parent' or n.contact_id <> t.contact_id or n.payload->>'contact_id' <> t.contact_id::text
+     or n.payload->>'staff_name' <> 'Our team' or (n.payload->>'handover_at')::timestamptz <> t.handover_at
+     or (select count(*) from jsonb_object_keys(n.payload)) <> 3 then raise exception 'FAIL: chat_closed %', n; end if;
+  if (select count(*) from public.messages) <> 4 or (select count(*) from public.notifications) <> 5 then raise exception 'FAIL: counts after close'; end if;
+  -- not due yet: nothing happens
+  if public.inbox_finish_handovers(now()) <> 0 or public.inbox_finish_handovers(now() + interval '599 seconds') <> 0
+    then raise exception 'FAIL: finished before the grace period ended'; end if;
+  if (select status from public.staff_threads where contact_id = t.contact_id) <> 'staff' then raise exception 'FAIL: closed early'; end if;
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
+do $$ begin
+  perform public.staff_send_reply('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1', 'One more thing: bring a pencil.');
+end $$;
+reset role;
+do $$ begin
+  if (select handover_at is not null or handover_by is not null from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a1')
+    then raise exception 'FAIL: a reply in the grace period did not keep the chat open'; end if;
+  if public.inbox_finish_handovers(now() + interval '1 day') <> 0 then raise exception 'FAIL: finished a chat kept open'; end if;
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
+do $$ begin
+  if not public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1') then raise exception 'FAIL: close after reply false'; end if;
+end $$;
+reset role;
+
+-- 5. The grace period ends: the bot takes over (closed_by, one 'resumed' event, 'chat_handed_back' to the customer and
+--    the admin chats); a second run does nothing; after that a close is false and a reply is chat_ended.
+do $$
+declare t record;
+begin
+  if public.inbox_finish_handovers(now() + interval '600 seconds') <> 1 then raise exception 'FAIL: not finished when due'; end if;
+  if public.inbox_finish_handovers(now() + interval '1 day') <> 0 then raise exception 'FAIL: finished twice'; end if;
+  select * into t from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a1';
+  if t.status <> 'bot' or t.closed_at is null or t.closed_by <> 'web:00000000-0000-0000-0000-0000000000a3'
+     or t.handover_at is not null or t.handover_by is not null then raise exception 'FAIL: thread after handover %', t; end if;
   if (select count(*) from public.thread_events) <> 1
      or not exists (select 1 from public.thread_events where contact_id = t.contact_id and event = 'resumed'
                       and staff_chat = 'web:00000000-0000-0000-0000-0000000000a3') then raise exception 'FAIL: the resumed event'; end if;
-  if (select count(*) from public.notifications where kind = 'chat_closed') <> 2
-     or (select array_agg(audience order by audience) from public.notifications where kind = 'chat_closed') <> array['admin', 'parent']
-     or exists (select 1 from public.notifications where kind = 'chat_closed' and (contact_id <> t.contact_id
-                  or payload <> jsonb_build_object('contact_id', t.contact_id, 'staff_name', 'Our team')))
-    then raise exception 'FAIL: the chat_closed pair'; end if;
-  if (select count(*) from public.messages) <> 4 or (select count(*) from public.notifications) <> 6 then raise exception 'FAIL: counts after close'; end if;
-  if (select status from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000b1') <> 'staff' then raise exception 'FAIL: B''s chat changed'; end if;
+  if (select count(*) from public.notifications where kind = 'chat_handed_back') <> 2
+     or (select array_agg(audience order by audience) from public.notifications where kind = 'chat_handed_back') <> array['admin', 'parent']
+     or exists (select 1 from public.notifications where kind = 'chat_handed_back' and (contact_id <> t.contact_id
+                  or workspace_id <> t.workspace_id or payload <> jsonb_build_object('contact_id', t.contact_id, 'staff_name', 'Our team')))
+    then raise exception 'FAIL: the chat_handed_back pair'; end if;
+  if (select count(*) from public.messages) <> 5 or (select count(*) from public.notifications) <> 9 then raise exception 'FAIL: counts after handover'; end if;
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a3"}';
+do $$
+declare r text;
+begin
+  if public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a1') then raise exception 'FAIL: closed a bot chat'; end if;
+  r := public._t_inbox('select * from public.staff_send_reply(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a1'', ''one more'', true)');
+  if r <> 'chat_ended' then raise exception 'FAIL: reply after handover: %', r; end if;
 end $$;
 
--- 5. Who may call what: anon nothing; a signed-in user not the bot's call or the name helper; the service role (no
+-- 6. The customer writes in the grace period: the bot keeps the chat with staff (bot_cancel_handover), in its own
+--    business only. And B's owner finishes B's chat.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
+do $$ begin
+  if not public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a5') then raise exception 'FAIL: close a5'; end if;
+  if not public.staff_close_chat('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a6') then raise exception 'FAIL: close a6'; end if;
+end $$;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1"}';
+do $$ begin
+  if not public.staff_close_chat('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000b1') then raise exception 'FAIL: close b1'; end if;
+end $$;
+reset role;
+set local role service_role;
+set local request.jwt.claims = '';
+do $$ begin
+  if public.bot_cancel_handover('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000a5') then raise exception 'FAIL: cancelled through B'; end if;
+  if not public.bot_cancel_handover('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a5') then raise exception 'FAIL: not cancelled'; end if;
+  if public.bot_cancel_handover('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a5') then raise exception 'FAIL: cancelled twice'; end if;
+  if public.bot_cancel_handover('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a3') then raise exception 'FAIL: cancelled no chat'; end if;
+  -- 7. An old timer never closes a newer chat: a6's customer ends the chat in the grace period, then asks again.
+  if not public.bot_close_thread('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a6') then raise exception 'FAIL: a6 not ended'; end if;
+  if (select handover_at from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a6') is not null then raise exception 'FAIL: timer kept after end'; end if;
+  if not public.bot_open_thread('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-0000000000a6', 'button') then raise exception 'FAIL: a6 not reopened'; end if;
+  -- the bot's role can run the finish too: only B's chat is due
+  if public.inbox_finish_handovers(now() + interval '1 day') <> 1 then raise exception 'FAIL: finish did not take exactly B''s chat'; end if;
+end $$;
+reset role;
+do $$ begin
+  if (select status from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a5') <> 'staff'
+     or (select handover_at from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a5') is not null
+    then raise exception 'FAIL: a5 not kept with staff'; end if;
+  if (select status from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a6') <> 'staff'
+     or (select handover_at from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000a6') is not null
+    then raise exception 'FAIL: the old timer touched a6''s new chat'; end if;
+  if (select status from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000b1') <> 'bot'
+     or (select closed_by from public.staff_threads where contact_id = '30000000-0000-0000-0000-0000000000b1') <> 'web:00000000-0000-0000-0000-0000000000b1'
+    then raise exception 'FAIL: B''s chat not handed back'; end if;
+  if (select count(*) from public.notifications where kind = 'chat_handed_back' and workspace_id = '10000000-0000-0000-0000-00000000000b'
+        and contact_id = '30000000-0000-0000-0000-0000000000b1') <> 2 then raise exception 'FAIL: B''s notices'; end if;
+  if (select count(*) from public.messages) <> 5 or (select count(*) from public.notifications) <> 14 then raise exception 'FAIL: counts after 6 and 7'; end if;
+  -- the cron job, every minute, named so the daily kopi-bot-cron-cleanup clears its runs
+  if not exists (select 1 from cron.job where jobname = 'kopi-bot-handover' and schedule = '* * * * *'
+                   and command like '%public.inbox_finish_handovers()%') then raise exception 'FAIL: the cron job'; end if;
+end $$;
+
+-- 8. Who may call what: anon nothing; a signed-in user none of the bot's calls or the helper; the service role (no
 --    login) not the staff calls.
 set local role anon;
 set local request.jwt.claims = '';
 do $$
-declare r text;
+declare r text; q text;
 begin
-  r := public._t_inbox('select * from public.staff_send_reply(''10000000-0000-0000-0000-00000000000b'', ''30000000-0000-0000-0000-0000000000b1'', ''hi'')');
-  if r <> 'denied' then raise exception 'FAIL: anon send: %', r; end if;
-  r := public._t_inbox('select public.staff_close_chat(''10000000-0000-0000-0000-00000000000b'', ''30000000-0000-0000-0000-0000000000b1'')');
-  if r <> 'denied' then raise exception 'FAIL: anon close: %', r; end if;
-  r := public._t_inbox('select public.bot_mark_notification_failed(gen_random_uuid(), ''blocked'')');
-  if r <> 'denied' then raise exception 'FAIL: anon mark failed: %', r; end if;
+  foreach q in array array[
+    'select * from public.staff_send_reply(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'', ''hi'')',
+    'select public.staff_close_chat(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'')',
+    'select public.bot_cancel_handover(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'')',
+    'select public.inbox_finish_handovers()',
+    'select public.bot_mark_notification_failed(gen_random_uuid(), ''blocked'')'] loop
+    r := public._t_inbox(q);
+    if r <> 'denied' then raise exception 'FAIL: anon got % for %', r, q; end if;
+  end loop;
 end $$;
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1"}';
 do $$
-declare r text;
+declare r text; q text;
 begin
-  r := public._t_inbox('select public.bot_mark_notification_failed(gen_random_uuid(), ''blocked'')');
-  if r <> 'denied' then raise exception 'FAIL: signed-in mark failed: %', r; end if;
-  r := public._t_inbox('select public._inbox_staff_name(''10000000-0000-0000-0000-00000000000a'')');
-  if r <> 'denied' then raise exception 'FAIL: signed-in name helper: %', r; end if;
+  foreach q in array array[
+    'select public.bot_cancel_handover(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'')',
+    'select public.inbox_finish_handovers()',
+    'select public.bot_mark_notification_failed(gen_random_uuid(), ''blocked'')',
+    'select public._inbox_staff_name(''10000000-0000-0000-0000-00000000000a'', ''00000000-0000-0000-0000-0000000000a1'')'] loop
+    r := public._t_inbox(q);
+    if r <> 'denied' then raise exception 'FAIL: signed-in user got % for %', r, q; end if;
+  end loop;
 end $$;
 reset role;
 set local role service_role;
@@ -217,11 +323,11 @@ set local request.jwt.claims = '';
 do $$
 declare r text; n uuid := (select id from public.notifications where kind = 'staff_reply' order by created_at, id limit 1);
 begin
-  r := public._t_inbox('select * from public.staff_send_reply(''10000000-0000-0000-0000-00000000000b'', ''30000000-0000-0000-0000-0000000000b1'', ''hi'')');
+  r := public._t_inbox('select * from public.staff_send_reply(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'', ''hi'')');
   if r <> 'not_allowed' then raise exception 'FAIL: service role sent as staff: %', r; end if;
-  r := public._t_inbox('select public.staff_close_chat(''10000000-0000-0000-0000-00000000000b'', ''30000000-0000-0000-0000-0000000000b1'')');
+  r := public._t_inbox('select public.staff_close_chat(''10000000-0000-0000-0000-00000000000a'', ''30000000-0000-0000-0000-0000000000a5'')');
   if r <> 'not_allowed' then raise exception 'FAIL: service role closed as staff: %', r; end if;
-  -- 6. The bot marks one failed: once only, with a short code.
+  -- 9. The bot marks one failed: once only, with a short code.
   r := public._t_inbox('select public.bot_mark_notification_failed(''' || n || ''', '''')');
   if r <> 'bad_reason' then raise exception 'FAIL: empty reason: %', r; end if;
   r := public._t_inbox('select public.bot_mark_notification_failed(''' || n || ''', ''Blocked by them!'')');
@@ -237,8 +343,8 @@ do $$ begin
   if (select count(*) from public.notifications where failed_at is not null) <> 1
      or not exists (select 1 from public.notifications where failed_reason = 'blocked' and failed_at is not null and delivered_at is not null)
     then raise exception 'FAIL: the failed mark'; end if;
-  if (select count(*) from public.messages) <> 4 or (select count(*) from public.notifications) <> 6 then raise exception 'FAIL: counts at the end'; end if;
-  -- the columns refuse anything but a short code, even written directly
+  if (select count(*) from public.messages) <> 5 or (select count(*) from public.notifications) <> 14 then raise exception 'FAIL: counts at the end'; end if;
+  -- the column refuses anything but a short code, even written directly
   begin update public.notifications set failed_reason = 'Not a code' where kind = 'chat_closed'; raise exception 'FAIL: column took a bad reason';
   exception when check_violation then null; end;
 end $$;
