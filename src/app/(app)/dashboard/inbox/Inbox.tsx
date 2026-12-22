@@ -31,7 +31,8 @@ export function Inbox({ first, canSet, chats, keepDays, messagesHere, at }: { fi
 
   const chat = chats.find((c) => c.id === openId), state = chat && stateOf(chat), draft = chat ? drafts[chat.id] ?? "" : "";
   const theirs = !!chat && !!chat.owner && chat.owner !== YOU && !taking[chat.id]; // someone else is answering
-  const count = chat?.msgs.length ?? 0, canType = !!chat && state !== "closed" && !theirs;
+  // a WhatsApp customer: replied to and closed from the Telegram alert for now (the Inbox can't reach WhatsApp yet)
+  const count = chat?.msgs.length ?? 0, canType = !!chat && state !== "closed" && !theirs && !chat.whatsapp;
   const [when, subject, tutor] = chat?.lesson.split(", ") ?? [];
   const next = nextFor(openId), undone = chats.find((c) => c.id === undoId);
   const left = chat && state === "done" ? Math.max(0, (chat.ends ?? now) - now) : 0;
