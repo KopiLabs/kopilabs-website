@@ -28,7 +28,7 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 | 14 | Read access in the audit log | Decide | Rif | Reading customer data is not logged. Decide if staff reads need logging (PDPA does not require it, some customers ask). |
 | 15 | Hide `search_path` on 12 internal trigger functions | Open | Claude | Security advisor WARN (`phone_key`, `_invoice_*` guards and others). Not callable by users and low risk; fix with one small migration. |
 | 16 | Error monitoring and an alert when the 5-minute jobs fail | Open | Claude | Five scheduled jobs run in the database (`kopi-bot-*`, `kopi-booking-invoices`). Failures are visible only by looking. |
-| 17 | Staff sign-in protection (two-step login for owners) | Decide | Rif | Owners can see all customer and payment data. |
+| 17 | Staff sign-in protection (two-step login for owners) | Decide | Rif | Owners and admins can see all customer and payment data. |
 | 18 | Email sending for sign-up and password reset from our own address | Open | Rif | Check the sender and that mail is not marked as spam on the new domain. |
 | 19 | Real Inbox | Open | Claude / Darell | Reply, take over and close chats; today it is a sample in the test business only. |
 | 20 | Receipts to chat for part payments: confirm wording with Darell | Open | Darell | The thank-you message is Darell's; the contract tells him to say the balance. |
@@ -41,7 +41,7 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 - Consent is recorded per contact (notice version, channel, time) and the booking page and bot refuse to book without it.
 - Customer invoice and receipt links are 64-character random codes, switched off when the invoice is voided or the link is replaced.
 - A change log (`audit_log`) records who changed which record and which fields (never the values).
-- Staff roles (owner, admin, front desk, provider) limit what each person can see; a customers CSV can be downloaded by the owner.
+- Staff roles (owner, admin, front desk, provider) limit what each person can see; a customers CSV can be downloaded by the owner or an admin.
 - Money: invoices are never deleted; payments, refunds and numbering are checked by the money tests and the chaos script.
 - Booking invoices, links and receipts tested live and under load (22 Dec).
 
