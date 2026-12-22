@@ -9,20 +9,21 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 |---|---|---|---|---|
 | 1 | Permanent web address | Open | Rif | Today the site is `kopilabs-website.vercel.app`. Choose the domain, add it in Vercel, check email and links on it. |
 | 2 | Set `PUBLIC_BASE_URL` to the permanent address | Open (after 1) | Rif / Claude | Customer invoice and receipt links start with this address. Set it before any link is sent, so old links never change. Vercel environment variable. |
-| 3 | Publish the privacy notice | Open | Rif | Draft in `docs/PRIVACY_NOTICE_DRAFT.md`, and the review in `docs/PDPA_SELF_REVIEW.md` (blanks to fill, points to confirm). `public/privacy.html` is still a placeholder. Review (ideally a lawyer), then publish. |
+| 3 | Publish the privacy notice | **Written (PR pending)** | Rif | Real text is in `public/privacy.html`: sole founder wording, Muhammad Harif as data protection officer, retention (accounts 5 years, 90 days after a business leaves). Goes live when the PR is merged. Update it when Kopi Labs is registered. Lawyer review still recommended. |
 | 4 | Publish terms of use | Open | Rif | `public/terms.html` is a placeholder. Needs the company details and the plan terms (Kopi-O / Kopi / Kopi Gao). |
 | 5 | Supabase Pro plan, with a signed data processing agreement | Open | Rif | Agreed to buy once there are real customers (daily backups, support, more headroom). Free plan has no managed backups worth relying on. |
 | 6 | Confirm backups restore | Open (after 5) | Claude | Do one test restore into a scratch project and write down how long it took. |
 | 7 | Turn on leaked-password protection | Open (after 5) | Rif | Supabase Auth setting; flagged by the security advisor. Needs the Pro plan. |
 | 8 | Delete or fully export one person's data on request | **Built; live after merge and push** | Rif | Customer page > Personal data > Download their data; Delete customer erases every copy (invoices and payments stay by design, their private links are switched off). The privacy notice can now say people can ask the business or us. |
-| 9 | Data retention rule | Decide | Rif | There is no rule today: chat messages, inbox threads, files and the change log are kept until deleted. Decide how long, then build the clean-up. The privacy notice must say the same. |
+| 9 | Data retention rule | **Decided** | Rif | Customer records: kept while the business keeps them, erase on request; invoices and payments 5 years; a business that leaves gets its data and the rest is deleted within 90 days (manual, steps in `docs/PRIVACY_RUNBOOK.md`). No automatic clean-up yet. |
 | 10 | Rate limiting on the public booking page | Open | Claude | Known gap (docs/BACKEND.md): a stranger can create web contacts and book real free times by typing a phone number. |
 | 11 | The bot adds the receipt link to its payment thank-you | Open | Darell | Function `bot_receipt_link` is live (docs/BOT_CONTRACT.md 8b step 7). |
 | 12 | Send to customer's chat button on live (`INVOICE_SEND=1`) | Open | Rif | Hidden on live until the bot is ready to deliver queued invoices (`bot_due_invoice_messages`). |
-| 21 | Written breach plan | Open | Rif / Claude | Who decides if a breach is serious, who tells the business (without undue delay), the PDPC and customers (the PDPC expects notice within 3 calendar days of deciding a breach is notifiable). One page. |
-| 22 | Name a data protection officer and publish their contact | Open | Rif | Required for every organisation; can be a founder. Goes in the privacy notice. |
+| 21 | Written breach plan | **Done** | Rif | `docs/PRIVACY_RUNBOOK.md` section 1. |
+| 22 | Name a data protection officer and publish their contact | **Done (in notice)** | Rif | Muhammad Harif, email in the privacy notice. Optional: register with the PDPC. A business email address would look better than a personal one once you have a domain. |
 | 23 | Customer contract with a data processing clause | Open | Rif | Each business must agree in writing that Kopi Labs handles customer data for it (data intermediary), tells it about breaches without undue delay, deletes or returns data when it leaves, and that the business is responsible for its own consent and notice to its customers. Put it in the terms (item 4). |
 | 24 | Signed provider agreements for data sent abroad | Open | Rif | Supabase and Vercel offer standard data processing terms to sign online; needed for the "comparable protection" statement. Part of item 5. |
+| 25 | Register the company and update the notice and terms | Open | Rif | The notice says Kopi Labs is not yet a registered company. Add the name, number and address when that changes. |
 
 ## 2. Should do soon after launch
 
