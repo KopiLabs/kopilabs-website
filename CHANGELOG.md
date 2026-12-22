@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: booking page caps, platform status, security clean-up (Rif)
+
+- **Booking page caps** (`web_book`): a phone number can hold at most 8 upcoming web bookings and make 5 an hour at one business; a business takes at most 60 web bookings and 60 new web customers an hour. Together with the existing 5 per 10 minutes per visitor, one person (or one bot script) can no longer fill a business's calendar by changing phone numbers. Visitors see a readable message. Tested end to end on the local booking address: 5 bookings, the 6th refused with the message.
+- **Platform status**: new `/api/status` (and database function `platform_health()`) reports whether the five scheduled jobs are running and whether the bot answers; 503 on a real problem. Setup for a free email alert in `docs/MONITORING.md`. Found while building it: on the live database the bot's address and secret are not stored, so the bot's every-minute timer does nothing; it shows as a warning until Darell's bot is hosted.
+- **Security advisor**: 12 helper functions now have a fixed `search_path`; trigger helpers can no longer be called through the API. No behaviour change (full suite passes).
+- Bot impact: none. New tests `web_booking_caps.sql`, `platform_health.sql`, `function_hardening.sql` (63 test files pass). Checked: money audit and erase stress script still clean.
+
 ## 24 Dec 2026: privacy notice published, privacy runbook (Rif)
 
 - `public/privacy.html` is now the real privacy notice (it was a placeholder): who we are (sole founder, not yet a company), the two roles (business and Kopi Labs), what is collected, who sees it (Supabase, Vercel, the chat app), no advertising or tracking cookies, where it is kept (Singapore), how long (customer records while the business keeps them; invoices and payments 5 years; 90 days after a business leaves), rights, children, security and breaches.

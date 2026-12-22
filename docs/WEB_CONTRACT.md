@@ -2,7 +2,7 @@
 
 What the booking page's **server** may call. Same rules as `BOT_CONTRACT.md` §1: HTTP RPC with the service role key, which lives only
 on the server (Next.js route handlers / server actions), never in the browser. The browser talks to our own server routes; those add
-rate limiting and call these functions. Dates `YYYY-MM-DD`, timestamps ISO-8601 with offset. Our refusals are HTTP 400 with the message shown.
+rate limiting and call these functions. Dates `YYYY-MM-DD`, timestamps ISO-8601 with offset. Our refusals are HTTP 400 with the message shown. `web_book` also refuses, with a readable message, a phone number that already holds 8 upcoming web bookings or made 5 in the last hour ("Too many bookings from this number..."), and any business that took 60 web bookings or 60 new web customers in the last hour ("Online booking is busy right now..."). Show the message as is.
 
 The server side of this contract is implemented in `web/` (Next.js JSON endpoints under `/api`, dummy unstyled pages): see `web/README.md`. The UI calls those endpoints; it never calls the database directly.
 
