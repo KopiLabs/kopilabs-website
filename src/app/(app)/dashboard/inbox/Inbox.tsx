@@ -1,7 +1,7 @@
 "use client";
-// The Inbox: every parent who asked for a person, on one page. Chats on the left, the open one beside it. Sample data for now (sample-chats.ts).
+// The Inbox: every parent who asked for a person, on one page. Chats on the left, the open one beside it. Not connected to real chats yet (chats.ts).
 import { useEffect, useRef, useState } from "react";
-import { act, ago, expired, HANDOVER, inState, initial, KEEP, lastOf, long, mmss, QUICK, latestClosed, stateOf, useSample, YOU, type Chat } from "./sample-chats";
+import { act, ago, expired, HANDOVER, inState, initial, KEEP, lastOf, long, mmss, QUICK, latestClosed, stateOf, useChats, YOU, type Chat } from "./chats";
 
 const onLaptop = () => window.matchMedia("(min-width: 761px)").matches;
 const TABS = [["open", "Open"], ["yours", "Yours"], ["closed", "Closed"]] as const;
@@ -9,8 +9,11 @@ type Tab = (typeof TABS)[number][0];
 const Icon = ({ d }: { d: string }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 const EMPTY: Record<Tab, string> = { open: "No open chats. When someone asks the bot for a person, they show here.", yours: "You aren't answering anyone right now.", closed: "No closed chats." };
 
-export function Inbox({ first, canSet }: { first: number | null; canSet: boolean }) {
-  const { now, chats, drafts, undoId, keepDays } = useSample();
+// Shown while the Inbox has no real chats behind it. It must not say "no one is waiting": Today already lists the people who are.
+const NOT_YET = true;
+
+export function Inbox({ first, canSet }: { first: string | null; canSet: boolean }) {
+  const { now, chats, drafts, undoId, keepDays } = useChats();
   const [openId, setOpenId] = useState(first);
   const [tab, setTab] = useState<Tab>("open");
   const [find, setFind] = useState("");
@@ -21,7 +24,7 @@ export function Inbox({ first, canSet }: { first: number | null; canSet: boolean
   const lists: Record<Tab, Chat[]> = { open, yours: open.filter((c) => c.owner === YOU), closed: latestClosed(chats) };
   const term = find.trim().toLowerCase();
   const shown = lists[tab].filter((c) => !term || [c.name, c.child, ...c.msgs.map((m) => m.text)].some((x) => x.toLowerCase().includes(term)));
-  const nextFor = (id: number | null) => wait.find((c) => c.id !== id && (!c.owner || c.owner === YOU)); // not one a colleague is answering
+  const nextFor = (id: string | null) => wait.find((c) => c.id !== id && (!c.owner || c.owner === YOU)); // not one a colleague is answering
 
   const chat = chats.find((c) => c.id === openId), state = chat && stateOf(chat), draft = chat ? drafts[chat.id] ?? "" : "";
   const theirs = !!chat && !!chat.owner && chat.owner !== YOU; // someone else is answering
@@ -69,7 +72,7 @@ export function Inbox({ first, canSet }: { first: number | null; canSet: boolean
           <input className="input" type="search" placeholder="Search name or message" aria-label="Search chats" value={find} onChange={(e) => setFind(e.target.value)} />
           <div className="ib-tabs" role="group" aria-label="Which chats to show">{TABS.map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setShorter(null); }}>{label} <span>{lists[id].length}</span></button>)}</div>
         </div>
-        {tab === "closed" && (
+        {tab === "closed" && !NOT_YET && (
           <div className="ib-keep">
             {canSet ? <label>Keep closed chats for <select className="input" value={shorter ?? keepDays} onChange={(e) => keepFor(Number(e.target.value))}>{KEEP.map(([d, name]) => <option key={d} value={d}>{name}</option>)}</select></label> : <p>Closed chats are kept for {keepName}.</p>}
             {shorter !== null && (
@@ -82,12 +85,12 @@ export function Inbox({ first, canSet }: { first: number | null; canSet: boolean
           <div className="pc-said" role="status"><span>{undone.name}&apos;s chat is closed. The bot is answering them again.</span>
             <button type="button" className="btn sm" onClick={() => { act.undo(undone.id); setOpenId(undone.id); }}>Undo</button><button type="button" className="btn sm" onClick={act.dismiss}>Dismiss</button></div>
         )}
-        {shown.length ? <ul>{shown.map(row)}</ul> : <p className="pc-none">{term ? `Nothing found for “${find.trim()}”.` : EMPTY[tab]}</p>}
-        <footer><span><span className="tag">Sample</span> Made-up parents. Nothing is sent.</span><button type="button" className="btn sm" onClick={act.another}>+ New message</button><button type="button" className="btn sm" onClick={() => { act.restart(); setTab("open"); setShorter(null); setFind(""); setOpenId(onLaptop() ? 1 : null); }}>Start again</button></footer>
+        {shown.length ? <ul>{shown.map(row)}</ul> : <p className="pc-none">{term ? `Nothing found for “${find.trim()}”.` : NOT_YET ? "No chats yet." : EMPTY[tab]}</p>}
       </div>
 
-      {!chat ? <div className="ib-pick"><Icon d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
-        <b>{wait.length ? "Pick a chat to read it" : "All answered"}</b><p>{wait.length ? `${wait.length} waiting for a reply` : "No one is waiting for you."}</p></div> : (
+      {!chat ? <div className={`ib-pick${NOT_YET ? " off" : ""}`}><Icon d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
+        {NOT_YET ? <><b>The Inbox isn&apos;t connected yet</b><p>Chats with your customers will show here. For now, see who is waiting for a reply on <a href="/dashboard">Today</a>.</p></> : (
+          <><b>{wait.length ? "Pick a chat to read it" : "All answered"}</b><p>{wait.length ? `${wait.length} waiting for a reply` : "No one is waiting for you."}</p></>)}</div> : (
         <>
           <div className="ib-chat" onKeyDown={(e) => { if (e.key === "Escape" && !onLaptop()) back(); }}>
             <div className="ib-top">

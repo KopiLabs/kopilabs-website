@@ -1180,36 +1180,22 @@ html:has(.recordpay) { scroll-behavior: smooth; }
   .log .lf { order: 4; text-align: right; }
 }
 
-/* Parent chats (sample): the short list on Today, and the Inbox page */
+/* Parent chats: the Inbox page */
 /* every colour here comes from the theme picked in Settings; Plain has a white band, so it uses the dark coffee instead */
 .pc { --pc-band: var(--c-band, var(--espresso)); --pc-edge: var(--c-mark, var(--espresso)); --pc-on: var(--c-on, #fff); --pc-tint: var(--c-tint, #f5f2ee); --pc-soft: color-mix(in srgb, var(--c-mark, var(--espresso)) 14%, white); }
 .plain .pc { --pc-band: var(--espresso); --pc-edge: var(--espresso); --pc-on: #fff; --pc-tint: #f7f4f0; --pc-soft: #f0ebe5; }
 .pc .btn.primary { background: var(--pc-band); border-color: var(--pc-edge); color: var(--pc-on); }
 .pc .btn.primary:hover { background: color-mix(in srgb, var(--pc-on) 12%, var(--pc-band)); }
-.pc > header { align-items: center; }
 .pc ul { margin: 0; padding: 0; list-style: none; }
-.pc li + li, .pc .needs + ul { border-top: 1px solid var(--line); }
-.pc li > a { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; width: 100%; min-height: 62px; padding: 10px var(--pad); border: 0; background: none; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.pc li > a:hover, .pc li > button:hover { background: color-mix(in srgb, var(--pc-tint) 45%, white); }
+.pc li + li { border-top: 1px solid var(--line); }
+.pc li > button:hover { background: color-mix(in srgb, var(--pc-tint) 45%, white); }
 .pc li > button[aria-pressed=true] { background: var(--pc-tint); box-shadow: inset 3px 0 0 var(--c-mark, var(--ink)); }
 .pc .av { width: 36px; height: 36px; font-size: 14px; background: var(--pc-soft); color: var(--ink); }
 .pc [aria-pressed=true] .av { background: #fff; }
-.pc-mid { display: grid; gap: 2px; min-width: 0; }
-.pc-mid b small { margin-left: 4px; font-size: 13px; font-weight: 400; color: var(--ink2); }
-.pc-mid > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); }
-.pc-end { display: grid; gap: 2px; justify-items: end; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
-.pc-end small { font-size: 12px; }
-.pc-end b { font-weight: 600; }
-.pc li .btn { min-width: 62px; }
-.pc-tag { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.pc-tag.wait { background: var(--pc-band); color: var(--pc-on); }
-.pc-tag.done { background: var(--pc-soft); color: var(--ink); }
 .pc-said, .pc-none { margin: 0; padding: 12px var(--pad); }
 .pc-said { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--pc-soft); color: var(--ink); font-size: 13px; }
 .pc-said span { flex: 1 1 220px; }
 .pc-none { color: var(--ink2); }
-.ib-list > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--ink2); }
-.ib-list > footer > span { flex: 1 1 200px; }
 .pc-msgs { flex: 1; min-height: 80px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding: 20px; outline-offset: -3px; }
 .pc-msgs > div { display: grid; max-width: min(84%, 560px); gap: 3px; }
 .pc-msgs p { margin: 0; padding: 9px 13px; border-radius: 16px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1295,14 +1281,12 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 @media (min-width: 1360px) { .ib.reading { grid-template-columns: 340px minmax(0, 1fr) 280px; } .ib-about { display: block; } .ib-ctx { display: none; } }
 @media (max-width: 1000px) { .ib { --ib-edge: 16px; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; padding-block: 16px; } .ib-next { display: none; } }
 @media (max-width: 760px) { /* one thing at a time: the list, then the chat over the whole screen */
-  .pc li > a { grid-template-columns: 36px minmax(0, 1fr) auto; row-gap: 4px; }
-  .pc-end { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
-  .pc li .btn { grid-column: 3; grid-row: 1 / span 2; min-height: 40px; }
   .pc-said span { flex-basis: 100%; }
   .shell:has(.ib) { grid-template-rows: auto 1fr; }
   .ib { display: block; height: auto; }
   .ib-tabs button { height: 40px; }
   .ib-pick { display: none; }
+  .ib-pick.off { display: flex; margin-top: 14px; } /* says the Inbox isn't connected yet */
   .ib-chat { position: fixed; inset: 10px; z-index: 30; box-shadow: 0 0 0 100vmax var(--bg); } /* the wide shadow covers the list behind it */
   .ib-top { padding: 10px 16px; }
   .ib-back { display: inline-flex; }

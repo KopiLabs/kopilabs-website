@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: Inbox for every business, empty until it is connected (Jun Hong)
+
+- **The Inbox is in the menu of every business** for the owner, admin and front desk (not tutors). It is empty and says it isn't connected yet, with a link to Today, where people waiting for a reply already show.
+- **The made-up parents are gone**, with everything that pretended to send. `src/lib/sample.ts` and `SAMPLE_CHATS` are no longer used. Today is the same in every business again.
+- **For whoever connects it:** `dashboard/inbox/chats.ts` lists what to read and which database function each button needs. Until then those buttons refuse, so no reply can look sent when it wasn't.
+- No database change. Bot impact: none.
+
 ## 22 Dec 2026: calendar finishing touches (Jun Hong)
 
 - **Fixed:** a week or month with more than 1,000 bookings left out the last ones without saying so. All of them now load (also for the Today page).
