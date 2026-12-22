@@ -144,7 +144,7 @@ Bookings are made from several places (this bot, the web booking page, the CRM),
 
 | `kind` | `payload` fields |
 |---|---|
-| `booking_created`, `booking_cancelled`, `booking_rescheduled` | `booking_id, service, provider_id, provider, student, parent_name, parent_phone, start_at, end_at, mode, actor`; rescheduled also `old_start` |
+| `booking_created`, `booking_cancelled`, `booking_rescheduled` | `booking_id, service, provider_id, provider, student, parent_name, parent_phone, start_at, end_at, mode, actor`; rescheduled also `old_start`, and `old_provider` when the lesson went to another person. **If `old_start` = `start_at`, only the person changed:** say who takes the lesson now, not that the time moved. When the person changed, the new one gets `booking_created` and the old one `booking_cancelled`; the parent only gets `booking_rescheduled` |
 | `lead_created` | `lead_id, parent_name, student_name, phone, level, subject, preferred_time, source` |
 | `message_from_parent` | `message_id, contact_id, parent_name, phone, body` |
 | `package_requested` | `invoice_id, number, total_cents, package, contact_id, parent_name, phone` (audience `admin`: tell the team a customer asked, so they can confirm and follow up) |

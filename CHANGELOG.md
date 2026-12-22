@@ -2,6 +2,23 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: calendar finishing touches (Jun Hong)
+
+- **Fixed:** a week or month with more than 1,000 bookings left out the last ones without saying so. All of them now load (also for the Today page).
+- **Lessons show who is coming:** the student's name, or for a group class how many places are taken ("3 of 6 places"). In every view, phones included.
+- **Working hours show on the calendar** ("By time" and Day): time nobody works is grey, and someone without hours says "No hours set". The grid is long enough to show everyone's hours. Closed days are striped again.
+- **Click an empty time to book it.** New booking opens with that day and time (and the person, if one is on screen) already chosen, and says so if they aren't free. Up to 3 weeks ahead, the same as New booking.
+- **Lesson panel:** Call, WhatsApp and Open customer for each person booked.
+- **New bookings appear by themselves,** about once a minute while the calendar is on screen. It waits while a form is in use.
+- **Drag a lesson to another time** (By time and Day, with a mouse). The free times show as dashed boxes, and days that person can't do turn grey and say why. Dropping it opens the side panel with the old time and the new one, where the day and time can still be changed. Nothing moves until "Move it" is pressed. A group moves together. It stays with the same person.
+- **Click a lesson to change it:** day, time, service, staff member, length and how many people it holds, for everyone in it at once or not at all. Only free times are offered. A new time or person tells the team and the customer; a new service, length or size alone messages nobody. "+ Add someone" books another person into a lesson with room. In a group, one person can still be moved alone. If somebody else changed the lesson while it was open, nothing is saved and the calendar says so.
+- **Bot impact:** `booking_rescheduled` can now arrive with `old_start` equal to `start_at` and an `old_provider`, when only the staff member changed. The message should then name the new person instead of saying the time moved. See `docs/BOT_CONTRACT.md`.
+- **"Edit details" for each person:** names, phone and email. This changes the customer's record and their other bookings under the same name; no message is sent.
+- **Easier for everyone to use:** the whole calendar works by keyboard (Escape closes the side panel and returns to the lesson), screen readers hear each lesson in full, small grey text is darker, and buttons are bigger on phones. Moving between days no longer reloads the page or loses the scroll position. "Skip to content" is on every dashboard page. An automatic check (axe-core, WCAG 2.2 AA) finds nothing left on the calendar in any view.
+- **Each lesson can have its own size.** "How many people?" is a question of its own in New booking, after the time (not for trials), and a box when changing a lesson. A number below the people already booked can't be chosen. Customers can't book themselves into a one-to-one lesson that staff opened up.
+- **Database change, `20261225100000_lesson_size.sql`:** live since 22 Dec 2026. It only adds, and the website from before this change keeps working with it.
+- **Also fixed:** doing the same thing twice in a row (attended, undo, attended) saved but showed the old screen; closing a day lost the staff filter; names were cut off on narrow lessons; "By staff member" left the row of someone without hours blank; the words on the red cancel button were too pale.
+
 ## 24 Dec 2026: booking caps hold under a rush (Rif)
 
 - Stress test of the live caps found a gap: 30 requests arriving at the same moment on one phone number let 5 to 7 bookings through instead of 5, and a business flood went a little over 60. Web bookings of one business now take turns while the caps are checked (new migration `20261224140000_web_booking_cap_lock.sql`). New stress script `supabase/chaos/booking_caps_chaos.sh`: 3 rounds of 30 simultaneous bookings plus a flood of 120; exactly 5 per phone and exactly 60 per business, 3 runs in a row. Bot impact: none (`bot_book` untouched). Full suite 63 PASS.

@@ -74,7 +74,10 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261224110000 | `web_book` re-created with caps: one phone number at most 8 upcoming and 5 hourly web bookings per business; one business at most 60 web bookings and 60 new web customers an hour; plus an index. Website-only function, the bot's `bot_book` is untouched. |
 | 20261224120000 | `platform_health()`: are the scheduled jobs running (missing, off, failed, stalled) and is the bot answering; service role only; behind the website's `/api/status`. |
 | 20261224130000 | Security advisor clean-up: fixed `search_path` on 12 helper functions, trigger helpers no longer callable through the API. No behaviour change. |
-| 20261224140000 | `web_book` takes a per-business lock while the caps are checked, so requests arriving at the same instant cannot all slip under a cap (found by stress test: 30 at once on one phone let 5 to 7 through). Behaviour otherwise unchanged. Stress script: `supabase/chaos/booking_caps_chaos.sh`. |## Tables
+| 20261224140000 | `web_book` takes a per-business lock while the caps are checked, so requests arriving at the same instant cannot all slip under a cap (found by stress test: 30 at once on one phone let 5 to 7 through). Behaviour otherwise unchanged. Stress script: `supabase/chaos/booking_caps_chaos.sh`. |
+| 20261225100000 | lesson size: `bookings.capacity` (this lesson's own number of places, 1 to 100; empty = the service's usual number, as before), respected by `bookable_times`; `staff_book` takes `p_capacity`; people who join a lesson get its size (trigger `bookings_join_size_trg`); `lesson_times` and `staff_change_lesson` for changing a whole lesson from the calendar. A one-to-one lesson that staff opened up can be joined by staff only, not through the bot or the booking page. Existing calls keep working. Live since 22 Dec 2026. |
+
+## Tables
 
 | Table | Holds | Who can touch it (RLS) | UI |
 |---|---|---|---|
@@ -126,7 +129,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | create_workspace(name, type, template) | new workspace + owner; template (tuition/salon/clinic) sets labels + starter services (4/3/3); solo also gets a provider offering them all; rejects unknown type/template | authenticated | yes | todo |
 | add_member(workspace, email, role) | add an existing login; owner/admin add providers, only owner adds admins; solo workspaces refuse | owner, admin | yes | todo |
 | workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
-| bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity | members, service role | yes | todo |
+| bookable_times(service, from, to, provider?) | free start times from hours, leave, bookings, buffer, capacity (a lesson's own number of places when it has one) | members, service role | yes | todo |
 | book_service(service, provider, start, student…) | books a free time, returns id or null; locks per provider | owner/admin, service role | yes (sequential) | todo |
 | set_channel(workspace, type, external_id, token) | owner connects a channel; stores token in Vault; reconnect updates in place; refuses a channel already used by another workspace; Telegram bot id must match the token | owner | yes | todo |
 | remove_channel(channel) | owner disconnects; deletes the row and the Vault secret | owner | yes | todo |
@@ -191,7 +194,9 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | cancel_booking(booking, reopen) | legacy: cancels slot-based booking, reopens the slot | authenticated, service | no | — |
 | cancel_service_booking(booking, enforce_cutoff) | cancels; customers (service role) blocked inside the cut-off (default 24h); staff and the booking's own provider never blocked. Returns cancelled/too_late/not_found/legacy | owner/admin, own provider, service role | yes | todo |
 | reschedule_booking(booking, new_start, enforce_cutoff) | moves to a free time, same rules; clears reminders. Returns rescheduled/too_late/unavailable/not_found/legacy | same | yes | todo |
-| staff_book(workspace, service, provider, start, name, phone?, email?, student_name?) | staff / own provider adds a booking: client matched by phone among the business's contacts (including people already on the bot, who then get the confirmation) or created; blank student = the booker; returns booking_id + client_on_bot; no consent is recorded; no rows if the time is gone or the service is another business's | authenticated, service | no | yes (dashboard) |
+| staff_book(workspace, service, provider, start, name, phone?, email?, student_name?, capacity?) | staff / own provider adds a booking (`capacity` = how many people the lesson holds, for everyone in it; empty = as it is): client matched by phone among the business's contacts (including people already on the bot, who then get the confirmation) or created; blank student = the booker; returns booking_id + client_on_bot; no consent is recorded; no rows if the time is gone or the service is another business's | authenticated, service | no | yes (dashboard) |
+| lesson_times(bookings[], service, provider, from, to, minutes, capacity) | start times where a whole lesson fits if it had this service, person, length and size; the people in it don't block themselves; at most 62 days a call. Changes nothing | members | yes | yes |
+| staff_change_lesson(bookings[], service, provider, start, minutes, capacity) | changes a whole lesson in one step or not at all. Returns changed (nobody is told) / moved (new time or person: team and parent get `booking_rescheduled`; with a new person, that person gets `booking_created` and the old one `booking_cancelled`) / not_found / stale / unavailable / clash / full / not_eligible | staff; a provider only for their own lessons | yes | yes |
 
 ## Tests (in `supabase/tests/`, paste into SQL runner; each rolls back and prints PASS)
 
@@ -227,6 +232,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | bot_booking_source.sql | each source as saved, another business's booking (both ways) / unknown / null id give null, read only (bookings unchanged), signed-in and anon refused |
 | staff_threads_read.sql | an owner reads only their own business's threads, can't change, delete or add any, a tutor sees none, another business's owner sees only theirs, signed-out visitors refused |
 | workspace_types.sql | design and general start with their own words and no sample services or subjects, tuition keeps its words and starter services, an unknown type is refused |
+| lesson_size.sql | a lesson's own number of places: free times, joining, too many people, one-to-one opened by staff stays closed to customers; whole-lesson changes (time, person, service, length, size) all or nothing, who is told, clashes, another business and a tutor changing someone else's lesson refused |
 | staff_book.sql | new client created, same phone in another format reuses the same person, a client already on the bot is reused and told, double booking / outside hours / another business's service give no rows, blank name / bad phone / bad email refused, no-phone client reused by name, provider may book only their own calendar (book_service too), another business's owner and signed-out visitors refused |
 | providers_write.sql | owner and admin can add, rename, hide and remove their own business's providers, a plain provider can read but not add, rename, hide or delete anyone (not even themselves), another business can't see or change them, signed-out visitors refused, create_workspace still seeds a solo provider |
 | error_codes.sql | every raise of a recognised message has its code; web_book with a blank name returns the old message and hint name_required |

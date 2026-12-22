@@ -47,6 +47,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
 
   return (
     <div className={`shell themed${look.theme === "plain" ? " plain" : ""}`} style={lookVars(look)}>
+      <a className="skip" href="#main">Skip to content</a>
       <aside className="side">
         <a className="biz" href="/dashboard">
           <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
@@ -88,7 +89,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
           <button className="btn" type="submit">Log out</button>
         </form>
       </aside>
-      <div className="main">{children}</div>
+      <main className="main" id="main" tabIndex={-1}>{children}</main>
     </div>
   );
 }

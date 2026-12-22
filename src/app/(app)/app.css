@@ -142,7 +142,7 @@ button, input, select { font: inherit; }
 .tool .btn { text-decoration: none; }
 .pills { display: flex; gap: 4px; flex-wrap: wrap; }
 .pills a, .pills button { font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--ink2); text-decoration: none; white-space: nowrap; }
-.pills [aria-pressed=true] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pills [aria-pressed=true], .pills [aria-current] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .cal { overflow: auto; max-height: calc(100vh - 212px); }
 .wk { display: grid; grid-template-columns: 60px repeat(var(--c), minmax(110px, 1fr)); min-width: calc(60px + var(--c) * 110px); }
 .wk .hd, .tm-g .hd { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px; font-size: 13px; color: var(--ink2); display: flex; gap: 6px; align-items: baseline; }
@@ -321,7 +321,7 @@ a.ag:hover { background: #fbfaf8; }
 .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .dc details { border-top: 1px solid var(--line); padding-top: 8px; }
 .dc summary { cursor: pointer; font-weight: 600; font-size: 13px; }
-.dc summary.danger, .btn.danger { color: var(--red); }
+.dc summary.danger, .btn.danger { color: #b23620; }
 .btn.danger { border-color: #f3cfc6; background: var(--red-bg); }
 .inl { display: flex; gap: 8px; margin: 8px 0 4px; align-items: center; }
 .ok-bar { padding: 12px 16px; border-radius: 12px; background: var(--teal-bg); color: #1c5a56; border: 1px solid #c9e3e1; }
@@ -773,7 +773,7 @@ a.blk { text-decoration: none; }
 .cal-band .tool-add { margin-left: 0; flex-wrap: wrap; }
 .cal-band .btn, .cal-band .pills a { text-decoration: none; height: 32px; font-size: 14px; font-weight: 600; background: var(--c-btn); border-color: color-mix(in srgb, var(--c-on) 45%, var(--c-band)); color: var(--c-on); box-shadow: none; }
 .cal-band .btn:hover, .cal-band .pills a:hover { background: color-mix(in srgb, var(--c-on) 14%, var(--c-btn)); }
-.cal-band .btn.primary, .cal-band .pills [aria-pressed=true] { background: var(--c-on); border-color: var(--c-on); color: var(--c-btn); }
+.cal-band .btn.primary, .cal-band .pills [aria-pressed=true], .cal-band .pills [aria-current] { background: var(--c-on); border-color: var(--c-on); color: var(--c-btn); }
 .cal-band .btn.primary:hover { background: color-mix(in srgb, var(--c-on) 88%, var(--c-band)); }
 .cal-band a:focus-visible { outline-color: var(--c-on); }
 .plain .cal-band { border-color: var(--line); }
@@ -792,7 +792,8 @@ a.blk { text-decoration: none; }
 .cal-look .ev, .cal-look .tm-e { border-radius: 8px; }
 .cal-look .ev { box-shadow: 0 0 0 1px #fff; }
 .cal-look .ev.slim { padding: 4px 3px 4px 4px; font-size: 12px; letter-spacing: -.02em; }
-.cal-look .ev.slim b, .cal-look .ev.slim span { text-overflow: clip; }
+.cal-look .ev.slim b { text-overflow: clip; white-space: normal; }
+.cal-look .ev.slim span:not(.vh) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 /* soft blocks get an outline in the person's colour, so neighbours don't run into each other */
 .cal-look.soft .ev, .cal-look.soft .tm-e { border-style: solid; border-width: 1px 1px 1px 4px; }
 .cal-look.soft .chp { border-style: solid; border-width: 1px 1px 1px 3px; }
@@ -1316,3 +1317,56 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .linkbox { display: grid; gap: 10px; }
 .linkbox .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .linkbox .linklabel { margin: 4px 0 -4px; font-weight: 600; }
+
+/* Calendar: time nobody works, and the free half hours that open New booking */
+.off-band { position: absolute; left: 0; right: 0; background: rgba(28, 23, 20, .055); pointer-events: none; }
+.off-band span { position: sticky; top: 56px; display: block; padding: 10px 8px; font-size: 12px; color: var(--ink2); }
+.halfhr { position: absolute; left: 0; right: 0; height: 28px; text-decoration: none; }
+.halfhr span { display: none; align-items: center; height: 100%; margin: 0 3px; padding: 0 8px; border: 1px dashed var(--c-mark, var(--ink3)); border-radius: 8px; background: var(--c-tint, #f5f2ee); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+@media (hover: hover) { .halfhr:hover span { display: flex; } }
+.ev i { font-style: normal; font-weight: 400; }
+.nb .nbwant { margin: 0 0 6px; font-size: 13px; color: var(--ink2); }
+.cal-look .day.shut { background-color: #f7f4ef; background-image: repeating-linear-gradient(135deg, #f7f4ef, #f7f4ef 8px, #ece6dc 8px, #ece6dc 16px); background-size: auto; }
+/* Dragging a lesson: the free times it can go to, and where it was dropped until that is confirmed */
+.ev[data-id] { cursor: grab; }
+.ev.drag { z-index: 6; opacity: .9; pointer-events: none; box-shadow: 0 10px 26px rgba(28, 23, 20, .28); }
+.ev.leaving { opacity: .45; }
+.dragging-lesson, .dragging-lesson * { cursor: grabbing !important; user-select: none; }
+.spot { position: absolute; left: 3px; right: 3px; z-index: 1; padding: 4px 8px; border: 1px dashed var(--c-mark, var(--ink3)); border-radius: 8px; background: color-mix(in srgb, var(--c-tint, #f5f2ee) 94%, transparent); color: var(--ink2); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.spot.on { border: 2px solid var(--c-mark, var(--ink)); background: var(--c-tint, #f5f2ee); color: var(--ink); font-weight: 600; }
+.spot.kept { z-index: 4; border-style: dashed; }
+.noway { position: absolute; inset: 0; z-index: 1; background: rgba(233, 230, 226, .82); pointer-events: none; }
+.noway span { position: sticky; top: 56px; display: block; padding: 10px 8px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.drag-say { position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 14px; }
+.moveask h3 { margin: 0; font-size: 16px; }
+.moveask dl { display: grid; grid-template-columns: 48px 1fr; gap: 4px 8px; margin: 0; font-size: 14px; }
+.moveask dt { color: var(--ink2); }
+.moveask dd { margin: 0; }
+.moveask form, .moveask .two { display: grid; gap: 10px; }
+.moveask .two { grid-template-columns: 1fr 1fr; }
+.moveask .btn:disabled { opacity: .45; cursor: not-allowed; }
+.nbother { display: flex; align-items: end; gap: 8px; }
+.nbother .fl { flex: 1; }
+/* Easier to see, reach and hear on the calendar */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: fixed; left: 12px; top: -60px; z-index: 50; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; text-decoration: none; }
+.skip:focus { top: 12px; }
+.main:focus { outline: none; }
+.cal-look, .drawer, .side { --ink3: #6b635c; } /* small grey text dark enough to read */
+.agenda h3.ag-d { margin: 0; }
+.cal-title h2:focus, .drawer h2:focus { outline: none; }
+.cal:focus-visible, .drawer summary:focus-visible, .drawer button:focus-visible, .cal-look .pills button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cal-look .ev:focus-visible, .cal-look .tm-e:focus-visible, .cal-look .mc:focus-visible, .cal-look a.ag:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; z-index: 5; }
+.cal-look .mc:focus-visible, .cal-look a.ag:focus-visible { outline-offset: -3px; }
+.cal-look .ev[aria-current], .cal-look .tm-e[aria-current] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); z-index: 2; }
+.drawer .edit { display: grid; gap: 10px; margin-top: 10px; }
+.drawer .edit .btn { justify-self: start; }
+.drawer summary { width: fit-content; padding: 4px 0; }
+@media (max-width: 760px), (pointer: coarse) {
+  .drawer .btn, .drawer .pills button, .cal-band .btn, .cal-band .pills a, .cal-look .pills a { height: auto; min-height: 44px; min-width: 40px; }
+  .drawer .input { min-height: 44px; font-size: 16px; } /* smaller text makes an iPhone zoom in */
+  .drawer summary, .drawer .nbedit { min-height: 44px; line-height: 36px; }
+}
+.nbgrid button:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 480px) { .moveask .two { grid-template-columns: 1fr; } } /* half a phone is too narrow for these */
+.nbgrid button small { display: block; font-weight: 500; font-size: 12px; }
