@@ -2,6 +2,12 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: privacy notice published, privacy runbook (Rif)
+
+- `public/privacy.html` is now the real privacy notice (it was a placeholder): who we are (sole founder, not yet a company), the two roles (business and Kopi Labs), what is collected, who sees it (Supabase, Vercel, the chat app), no advertising or tracking cookies, where it is kept (Singapore), how long (customer records while the business keeps them; invoices and payments 5 years; 90 days after a business leaves), rights, children, security and breaches.
+- New `docs/PRIVACY_RUNBOOK.md`: what to do in a breach, when someone asks for their data or erasure, and when a business leaves. Go-live items 3, 9, 21, 22 updated; item 25 added (register the company, then update the notice).
+- `public/terms.html` is still a placeholder.
+
 ## 24 Dec 2026: see and erase everything about one customer (Rif)
 
 - New customer page panel **Personal data > Download their data** (owner and admin): one JSON file with everything held about the customer and their children, to answer a request for a copy of their data. New database function `export_customer_data`.

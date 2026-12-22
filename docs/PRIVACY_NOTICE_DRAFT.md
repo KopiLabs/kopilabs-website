@@ -1,4 +1,7 @@
-# Privacy notice: DRAFT for review (not published)
+# Privacy notice: DRAFT (superseded)
+
+> **Superseded on 24 Dec 2026 by `public/privacy.html`**, which has the real details. Kept as the first draft with its notes.
+
 
 > **Do not publish as is.** Fill the [blanks], settle the points under "To confirm", and have it reviewed (ideally by a lawyer) before it replaces `public/privacy.html`.
 > Everything stated below was checked against what the product does on 22 Dec 2026. Do not add a promise the product does not keep (see `docs/GO_LIVE.md`).
