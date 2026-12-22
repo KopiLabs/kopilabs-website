@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: booking caps hold under a rush (Rif)
+
+- Stress test of the live caps found a gap: 30 requests arriving at the same moment on one phone number let 5 to 7 bookings through instead of 5, and a business flood went a little over 60. Web bookings of one business now take turns while the caps are checked (new migration `20261224140000_web_booking_cap_lock.sql`). New stress script `supabase/chaos/booking_caps_chaos.sh`: 3 rounds of 30 simultaneous bookings plus a flood of 120; exactly 5 per phone and exactly 60 per business, 3 runs in a row. Bot impact: none (`bot_book` untouched). Full suite 63 PASS.
+
 ## 24 Dec 2026: booking page caps, platform status, security clean-up (Rif)
 
 - **Booking page caps** (`web_book`): a phone number can hold at most 8 upcoming web bookings and make 5 an hour at one business; a business takes at most 60 web bookings and 60 new web customers an hour. Together with the existing 5 per 10 minutes per visitor, one person (or one bot script) can no longer fill a business's calendar by changing phone numbers. Visitors see a readable message. Tested end to end on the local booking address: 5 bookings, the 6th refused with the message.
