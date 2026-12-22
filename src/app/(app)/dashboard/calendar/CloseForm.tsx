@@ -6,7 +6,7 @@ import { closeDay } from "../calendar-actions";
 
 const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
 
-export function CloseForm({ view, min, day }: { view: string; min: string; day: string }) {
+export function CloseForm({ view, who, min, day }: { view: string; who: string; min: string; day: string }) {
   const [part, setPart] = useState(false);
   const [from, setFrom] = useState("13:00");
   const [to, setTo] = useState("18:00");
@@ -14,7 +14,7 @@ export function CloseForm({ view, min, day }: { view: string; min: string; day: 
   const moveStart = (t: string) => { setFrom(t); if (to <= t) setTo(TIMES[Math.min(TIMES.indexOf(t) + 4, TIMES.length - 1)]); };
   return (
     <form action={closeDay} className="closed-add dc">
-      <input type="hidden" name="v" value={view} />
+      <input type="hidden" name="v" value={view} /><input type="hidden" name="p" value={who} />
       <label className="note">Date<input className="input" type="date" name="day" min={min} required defaultValue={day} /></label>
       <div className="pills" role="group" aria-label="How long are you closed?">
         <button type="button" aria-pressed={!part} onClick={() => setPart(false)}>All day</button>

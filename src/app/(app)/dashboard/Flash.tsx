@@ -13,7 +13,7 @@ export function Flash({ text, ok }: { text: string; ok: boolean }) {
   }, []);
   if (gone) return null;
   return (
-    <div className={`${ok ? "ok-bar" : "alert-bar"} flash`} role="status">
+    <div className={`${ok ? "ok-bar" : "alert-bar"} flash`} role={ok ? "status" : "alert"}>
       <span>{text}</span>
       <button type="button" className="flash-x" aria-label="Dismiss message" onClick={() => setGone(true)}>×</button>
     </div>

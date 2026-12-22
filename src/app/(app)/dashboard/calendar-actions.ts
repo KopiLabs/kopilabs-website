@@ -7,20 +7,25 @@ export async function setWeekLayout(f: FormData) {
 }
 
 // Closed days: the whole business is shut on a date, all day or for some hours. Only the owner or an admin can; the database checks that.
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
-// stay in the view they were looking at
-const viewOf = (f: FormData) => { const v = String(f.get("v")); return v === "day" || v === "week" ? v : "month"; };
+// Back to the view and the people they were looking at. The refresh is for doing the same thing twice: the browser would show its old copy.
+const goBack = (f: FormData, day: string, m: string): never => {
+  const v = String(f.get("v")), who = String(f.get("p") ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 50).join(",");
+  revalidatePath("/dashboard", "layout");
+  redirect(`/dashboard/calendar?v=${v === "day" || v === "week" ? v : "month"}&d=${YMD.test(day) ? day : ""}${who ? `&p=${who}` : ""}&closed=1&m=${m}`);
+};
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CLOSE_ERRORS: Record<string, string> = { time: "closed_time", past: "closed_past", too_far: "closed_far", already: "closed_already", too_many: "closed_many", not_allowed: "closed_denied" };
 
 export async function closeDay(f: FormData) {
   const day = String(f.get("day") ?? ""), reason = String(f.get("reason") ?? "").trim().slice(0, 80);
   const hub = await getHub();
-  const back = (m: string, d = day) => redirect(`/dashboard/calendar?v=${viewOf(f)}&d=${YMD.test(d) ? d : ""}&closed=1&m=${m}`);
+  const back = (m: string, d = day) => goBack(f, d, m);
   if (!hub.workspace || !YMD.test(day)) back("closed_failed", "");
   // "Part of the day" sends from and to; "All day" sends neither
   const from = String(f.get("from") ?? ""), to = String(f.get("to") ?? ""), part = f.has("from") || f.has("to");
@@ -44,8 +49,8 @@ export async function keepLessons(f: FormData) {
 export async function reopenDay(f: FormData) {
   const day = String(f.get("day") ?? "");
   const hub = await getHub();
-  if (!hub.workspace || !YMD.test(day)) redirect("/dashboard/calendar?closed=1&m=closed_failed");
+  if (!hub.workspace || !YMD.test(day)) goBack(f, "", "closed_failed");
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("reopen_day", { p_workspace: hub.workspace!.id, p_day: day });
-  redirect(`/dashboard/calendar?v=${viewOf(f)}&d=${day}&closed=1&m=${error ? "closed_failed" : "reopened"}`);
+  goBack(f, day, error ? "closed_failed" : "reopened");
 }

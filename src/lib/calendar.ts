@@ -30,7 +30,7 @@ export function groupLessons(rows: BookingRow[], providers: Provider[]): Lesson[
     if (hit) { hit.students.push(b.student_name); hit.bookings.push({ id: b.id, name: b.student_name, status: b.status, by: b.parent?.name ?? null }); }
     else
       map.set(key, {
-        key, start: b.start_at, end: b.end_at, title: b.service?.name ?? "Booking", trial: !!b.service?.is_trial, capacity: b.service?.capacity ?? 1,
+        key, start: b.start_at, end: b.end_at, title: b.service?.name ?? "Booking", trial: !!b.service?.is_trial, capacity: b.capacity ?? b.service?.capacity ?? 1,
         providerId: b.provider_id, provider: providers.find((p) => p.id === b.provider_id) ?? (b.provider ? { id: b.provider_id ?? "", name: b.provider.name, user_id: null } : null),
         students: [b.student_name], status: b.status, bookings: [{ id: b.id, name: b.student_name, status: b.status, by: b.parent?.name ?? null }],
       });
@@ -38,3 +38,5 @@ export function groupLessons(rows: BookingRow[], providers: Provider[]): Lesson[
   return [...map.values()];
 }
 
+// How many people one lesson can hold, to choose from (any number up to 100 works).
+export const PLACES = [1, 2, 3, 4, 5, 6, 8, 10];
