@@ -70,6 +70,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261222120000 | booking invoices: table `booking_invoices` (which booking made which invoice; staff read only, service role read only), function `make_booking_invoices(p_limit)` (service role only; run by pg_cron job `kopi-booking-invoices` every 5 minutes), `invoices.source` also allows `booking`. Off unless `workspaces.settings.invoice.auto_booking` is true; only bookings created after `auto_booking_since`. Skips trial or free services, no customer, and customers with unused package lessons. Voids the invoice of a cancelled booking if nothing was paid. Add only (one check widened). |
 | 20261223100000 | invoice and receipt numbers past 9,999: `_create_invoice_core` and `record_payment` padded with `lpad(n, 4)`, which also cuts a longer number to four characters (invoice 10000 was INV-1000, a duplicate of 1000). Now `lpad(n, greatest(4, length(n)))`. `make_booking_invoices` re-checks a booking before starting it, so two copies running at once no longer log a collision. Same functions, one expression changed. |
 | 20261223110000 | `bot_receipt_link(p_workspace, p_invoice)`: the customer's private link and receipt number for the payment message (none when no payment, void, or another business). Add only, service role only. |
+| 20261224100000 | `export_customer_data(p_workspace, p_contact)` and `erase_customer(p_workspace, p_contact)`: a business owner or admin gets everything held about one customer (and their children) as one JSON document, or erases them and every copy of their name, phone and chat id; invoices and payments stay, their private links are switched off. Adds `erased` as a link revoke reason. Signed-in staff only (not the bot). |
 
 ## Tables
 
@@ -114,6 +115,8 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | Function | What it does | Callable by | Tested | UI |
 |---|---|---|---|---|
 | is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
+| export_customer_data(workspace, contact) | everything held about one customer and their children as JSON (customer, custom fields, consent, bookings, messages, notes, follow-ups, document names, packages, invoices with payments and refunds, old lead rows, hand-offs, notifications, chat links) | authenticated (owner or admin of that workspace) | customer_data_rights.sql | customer page: Download their data |
+| erase_customer(workspace, contact) | deletes the customer and their children and every copy of name, phone and chat id (bookings, old leads, bot sessions, chat links); switches off their invoice links; keeps invoices, payments and past bookings; refuses while a lesson is coming up; returns the file paths to remove from storage | authenticated (owner or admin) | customer_data_rights.sql | customer page: Delete customer |
 | create_workspace(name, type, template) | new workspace + owner; template (tuition/salon/clinic) sets labels + starter services (4/3/3); solo also gets a provider offering them all; rejects unknown type/template | authenticated | yes | todo |
 | add_member(workspace, email, role) | add an existing login; owner/admin add providers, only owner adds admins; solo workspaces refuse | owner, admin | yes | todo |
 | workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
@@ -234,6 +237,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | booking_invoices.sql | nothing with the setting off; only newer bookings, priced non-trial services, known customers, customers without unused lessons; once per booking; link and automatic send follow; cancelling voids an unpaid invoice but never a paid one; only the scheduled check can run it |
 | invoice_numbers.sql | numbers around 10,000 stay unique (INV-9999, INV-10000, INV-10001) and so do receipts |
 | receipt_link.sql | the receipt link: same link as the invoice's, part and full payment fields, nothing for no payment / void / undone payment / other business, service role only |
+| customer_data_rights.sql | export and erase: owner or admin only, export lists one customer and their children and nobody else, erase removes every copy, keeps invoices/payments/past bookings, switches off links, blocked by an upcoming lesson, leaves other customers and businesses alone |
 | money_safety.sql | duplicate payments refused (same reference, or same amount and method within 2 minutes), undo needs a reason that is kept and cannot change, invoices and payments cannot be deleted even by a script (void instead), the service role reads but cannot write the money tables, removing a whole business still works |
 | `supabase/chaos/money_chaos.sh` (not a SQL test; run by hand on the local database) | real parallel sessions: double clicks, staff racing on one invoice, undo storms, 240 random actions, direct-database edits, then an audit of every invoice against its payments (all lines must read 0) |
 | invoices.sql | create/number/discount/validation, paid and void rules, receipt numbers kept on undo, front desk and other businesses cannot read |
@@ -261,7 +265,7 @@ Differences a bot builder should know about:
 | Rules: book-ahead window, deposit | cancel cut-off and buffer only | when booking page needs them |
 | Slots replaced by availability | old `slots` table still exists (nothing uses it; the contract does not expose it) | drop it in a later cleanup migration |
 | Super-admin view, logged access | not built | Core platform, before first client |
-| Audit log, consent per contact, export/delete, encrypted channel tokens | not built | PDPA step, before first paying client |
+| Audit log, consent per contact, export/delete, encrypted channel tokens | audit log, consent and per-customer export and erase **built** (Dec 2026); encrypted channel tokens, read logging and a retention rule not built | PDPA step, before first paying client (see docs/GO_LIVE.md) |
 | Singapore database | dev is Seoul | prod project in Singapore before real data |
 | Packages, invoices, HitPay, Inbox/conversations, tasks, automations, AI, matching | not built | later phases (blueprint leaves them out of Phase 0 too) |
 

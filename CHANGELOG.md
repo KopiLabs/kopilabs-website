@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: see and erase everything about one customer (Rif)
+
+- New customer page panel **Personal data > Download their data** (owner and admin): one JSON file with everything held about the customer and their children, to answer a request for a copy of their data. New database function `export_customer_data`.
+- **Delete customer** now goes through one new database function, `erase_customer`, in a single step. Before, it removed the customer, notes, messages and files but left copies of their name, phone and chat id in old lead rows, bot sessions, chat links and the booking's student name, and the private invoice link still opened. Now all of those are removed, their invoice links stop working, and invoices, payments and past bookings stay (the business must keep its accounts; past bookings lose the name). Still blocked while a lesson is coming up.
+- Bot impact: none to the functions. An erased customer who messages the bot again arrives as a new person and goes through the privacy notice and consent again (noted in `docs/BOT_CONTRACT.md` section 9).
+- Tested: new `customer_data_rights.sql` (60 test files pass), and by hand in the browser on a local test business (download, then delete).
+
 ## 23 Dec 2026: receipt link in the customer's payment message (Rif)
 
 - When a payment is recorded the customer already gets a thank-you in the chat. It can now carry a link to their receipt: new bot function `bot_receipt_link` gives the bot the customer's private link (the same one as the invoice, opened on its Receipt tab). Add only; migration `20261223110000_receipt_link.sql`, test `receipt_link.sql`. This finishes the chat side of issue #30.

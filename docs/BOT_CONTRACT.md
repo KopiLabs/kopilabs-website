@@ -225,6 +225,7 @@ Wording: the dashboard uses one fixed word list for every business ("booking", "
 - **Never put the service role key in any browser code.** Never call a function for a workspace other than the one `route_chat` returned for that chat.
 - **Spam / rate limiting** is not enforced in the database (except code attempts). Add basic limits in the bot (messages per minute per chat).
 - **Privacy**: show the privacy notice on the first message and call `bot_record_consent` when accepted; do not discuss health details (clinic template rule).
+- **A customer can be erased by the business** (dashboard, Delete customer). Their contact, chat link and bot session are removed, so the next message from that chat arrives as a brand-new person: `route_chat` returns no known customer, run the normal first-message flow again (privacy notice and consent). Do not cache a customer id across messages longer than a session. No bot function changes.
 - **Not available to the bot (yet)**: taking payment inside the chat (the customer pays by PayNow or bank transfer and the team records it in the dashboard), using up a package credit when a booking is attended, inbox assignment, automations beyond the above, AI answers, WhatsApp/Instagram specifics, matching ("find me a tutor", planned for January).
 
 ## 10. Do not use

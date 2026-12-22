@@ -1,6 +1,6 @@
 "use server";
-// Removing a customer for good: owner and admin only. Their students, notes, messages and files go with them.
-// Past bookings stay (unlinked, with the name written on them) so reports still add up.
+// Erasing a customer for good: owner and admin only. Their students, notes, messages, files and every copy of their name, phone
+// and chat id go with them. Invoices and payments stay (the business must keep its accounts); past bookings stay without the name.
 import { redirect } from "next/navigation";
 import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
@@ -19,27 +19,15 @@ export async function deleteCustomer(f: FormData) {
   if (!cust) redirect("/dashboard/customers");
   if (tidy(String(f.get("confirm") ?? "")) !== tidy(cust!.name as string)) redirect(`${page}?m=del_name`);
 
-  const kids = await db.from("contacts").select("id").eq("workspace_id", ws).eq("parent_id", id);
-  if (kids.error) redirect(`${page}?m=failed`);
-  const ids = [id, ...(kids.data ?? []).map((k) => k.id as string)];
+  // One database call does it all in one transaction: the customer and their children, every copy of their name, phone and
+  // chat id, and the private invoice links. Invoices and payments stay (the business must keep its accounts).
+  const gone = await db.rpc("erase_customer", { p_workspace: ws, p_contact: id });
+  if (gone.error) redirect(`${page}?m=${gone.error.code === "P0001" ? "del_upcoming" : "failed"}`);
 
-  const upcoming = await db.from("bookings").select("id", { count: "exact", head: true }).eq("workspace_id", ws)
-    .eq("status", "confirmed").gt("start_at", new Date().toISOString())
-    .or(`parent_contact_id.in.(${ids.join(",")}),student_contact_id.in.(${ids.join(",")})`);
-  if (upcoming.error) redirect(`${page}?m=failed`);
-  if (upcoming.count) redirect(`${page}?m=del_upcoming`);
-
-  const files = await db.from("contact_files").select("path").eq("workspace_id", ws).in("contact_id", ids);
-  if (files.error) redirect(`${page}?m=failed`);
-
-  // one statement, so the family goes together or not at all
-  const gone = await db.from("contacts").delete().eq("workspace_id", ws).in("id", ids).select("id");
-  if (gone.error || !gone.data?.length) redirect(`${page}?m=failed`);
-
-  const paths = (files.data ?? []).map((x) => x.path as string);
+  const paths = ((gone.data as { file_paths?: string[] } | null)?.file_paths ?? []);
   if (paths.length) {
     const { error } = await db.storage.from("contact-files").remove(paths);
-    if (error) console.error("Customer deleted but their files were not removed", ws, id, error.message);
+    if (error) console.error("Customer erased but their files were not removed", ws, id, error.message);
   }
   redirect("/dashboard/customers?m=deleted");
 }
