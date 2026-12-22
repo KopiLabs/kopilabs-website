@@ -144,7 +144,11 @@ export async function saveInvoiceDetails(f: FormData) {
   if (payId && !paynowProxy(payId)) redirect("/dashboard/invoices?tab=details&m=payid");
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect("/dashboard/invoices?tab=details&m=email");
   const { data: cur } = await db.from("workspaces").select("settings").eq("id", w.id).single();
-  const settings = { ...((cur?.settings as object) ?? {}), invoice: { paynow, note, terms, uen, email, paynow_id: payId ? paynowProxy(payId)!.value : "", auto_send: f.get("auto_send") === "on" } };
+  // Invoicing each booking applies only to bookings made after it was turned on, so remember when that was (kept while it stays on).
+  const was = ((cur?.settings as { invoice?: { auto_booking?: boolean; auto_booking_since?: string } } | null)?.invoice) ?? {};
+  const autoBooking = f.get("auto_booking") === "on";
+  const since = autoBooking ? (was.auto_booking && was.auto_booking_since ? was.auto_booking_since : new Date().toISOString()) : "";
+  const settings = { ...((cur?.settings as object) ?? {}), invoice: { paynow, note, terms, uen, email, paynow_id: payId ? paynowProxy(payId)!.value : "", auto_send: f.get("auto_send") === "on", auto_booking: autoBooking, auto_booking_since: since } };
   const { data, error } = await db.from("workspaces").update({ settings }).eq("id", w.id).select("id");
   redirect(`/dashboard/invoices?tab=details&m=${error || !data?.length ? "failed" : "saved"}`);
 }

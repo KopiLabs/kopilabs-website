@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 23 Dec 2026: invoices made from bookings (Rif)
+
+- New setting, off by default, in Invoices > Details: "Create an invoice for each booking automatically". When on, a check every 5 minutes makes an unpaid invoice for each booking made after it was turned on, for a service with a price (not a free trial), when the customer is known and does not hold unused package lessons. The invoice says "From a booking" in the list, has its private link, and is sent to the customer's chat if automatic sending is on too. If the booking is cancelled before the invoice is paid, the invoice is voided; a paid one is left for the team to refund. Booking logic is not changed. Migration `20261222120000_booking_invoices.sql`, test `booking_invoices.sql`.
+
 ## 22 Dec 2026: private invoice links, and sending an invoice to the customer's chat (Rif)
 
 - Every unpaid invoice now has one private link (a long random code, never the invoice number) that opens the current invoice with no login, and its receipt once paid. It is made once and stays the same, so a part payment or a correction shows on the same link. It stops working when the invoice is voided or when staff press Replace link. The page is never indexed or cached, and the PDF download works from the same link.

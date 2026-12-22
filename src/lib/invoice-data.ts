@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { paynowPayload, paynowProxy, qrRows } from "./paynow";
 
 export const METHODS: Record<string, string> = { paynow: "PayNow", cash: "Cash", bank_transfer: "Bank transfer", card: "Card", cheque: "Cheque", other: "Other" };
-export type InvoiceSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string; auto_send?: boolean };
+export type InvoiceSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string; auto_send?: boolean; auto_booking?: boolean; auto_booking_since?: string };
 export type Item = { description: string; quantity: number; unit_price_cents: number };
 export type DocData = {
   kind: "invoice" | "receipt"; id: string; status: string;
