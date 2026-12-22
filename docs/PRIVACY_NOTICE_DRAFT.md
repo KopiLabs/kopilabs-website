@@ -11,13 +11,13 @@ Last updated: [date]
 
 ## Who we are
 
-Kopi Labs is run by [legal name], UEN [number], [registered address]. Contact for privacy questions: [name], [email].
+Kopi Labs is run by [legal name], UEN [number], [registered address]. Our data protection officer (the person responsible for how we handle personal data) is [name], reachable at [email].
 
 Kopi Labs provides software that businesses (for example tuition centres, salons and clinics) use to take bookings, talk to their customers in chat apps, and issue invoices and receipts. This notice explains how personal data is handled. There are two situations.
 
 ### 1. If you use a business's booking page or chat
 
-The business you are booking with decides why your details are collected and what is done with them. Kopi Labs holds and processes that data on the business's behalf. Your first contact for any question about your data is the business: its privacy contact is shown on its booking page, in its chat, or in the consent message you were shown. If you cannot reach them, contact us at the address above and we will pass it on.
+The business you are booking with decides why your details are collected and what is done with them. Kopi Labs holds and processes that data on the business's behalf. Your first contact for any question about your data is the business: its privacy contact is shown on its booking page, in its chat, or in the consent message you were shown. If you cannot reach them, contact us at the address above and we will pass it on. If we become aware of a data breach affecting the data we hold for a business, we tell that business without undue delay so that it can meet its own duties.
 
 ### 2. If you are a business that signs up to Kopi Labs
 
@@ -50,7 +50,7 @@ We do not sell personal data.
 
 ## Where it is kept
 
-The database and files are kept in Singapore. Messages travel through the messaging platform you use, which has its own servers and rules. The website itself is served from Singapore and by a content network.
+The database and files are kept in Singapore. Messages travel through the messaging platform you use, which has its own servers and rules, and parts of the website are delivered by a content network that may serve pages from other countries. When personal data is sent outside Singapore, we only do so to providers that agree to protect it to a standard comparable to Singapore's law. [Confirm with the signed provider agreements, go-live item 5.]
 
 ## How long it is kept
 
@@ -62,11 +62,11 @@ You can ask the business (or us) for a copy of the personal data held about you,
 
 ## Children
 
-Lessons are often for children. The data about a child is given by the parent or guardian who books, and the business should only collect what it needs. If you think a child's data was given without a parent's agreement, tell us and we will pass it to the business to act on.
+Lessons are often for children. For a child under 13, the parent or guardian books and agrees on the child's behalf. A student aged 13 to 17 can usually agree for themselves if they understand what they are agreeing to, which is why this notice is written in plain language; a business may still ask a parent to agree. The business should only collect what it needs about a child. If you think a child's data was given without the right agreement, tell us and we will pass it to the business to act on.
 
 ## Security
 
-Each business's data is kept apart from every other business's. Customer files and payment screenshots are stored privately, not on public links. Access is by role. We cannot promise that no system is ever breached; if a breach that could cause serious harm happens, we will tell the affected business and the authorities as the law requires. [Confirm the breach process and who is told.]
+Each business's data is kept apart from every other business's. Customer files and payment screenshots are stored privately, not on public links. Access is by role. We cannot promise that no system is ever breached. If a breach happens we will tell the affected business without undue delay, and where the law requires it, the Personal Data Protection Commission and the people affected. [Confirm the breach process: who decides, who tells whom, and by when (go-live item 21).]
 
 ## Changes and complaints
 
@@ -76,6 +76,7 @@ We will post changes here and change the date above. If you are not happy with h
 
 ## To confirm before publishing (Rif)
 
+0. Name the data protection officer (Kopi Labs must designate at least one person and publish their business contact details). It can be a founder.
 1. Legal name, UEN, registered address, privacy contact name and email.
 2. Retention periods (go-live item 9), and whether to promise a time to answer a request.
 3. Who at Kopi Labs can see a business's data, and the rule for it (go-live item 13 says access is not logged yet).

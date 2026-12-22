@@ -5,6 +5,7 @@ What changed on the website, newest first. Add a line here with every pull reque
 ## 23 Dec 2026: go-live checklist and privacy notice draft (Rif)
 
 - New `docs/GO_LIVE.md`: what must be true before real customers (domain and `PUBLIC_BASE_URL`, privacy and terms pages, Supabase Pro with backups and a data processing agreement, delete/export one person's data, retention rule, rate limiting on the booking page, the bot's receipt link), checked against the live database, plus what is already in place and what the security advisor said.
+- New `docs/PDPA_SELF_REVIEW.md`: an obligation-by-obligation review against the PDPA (Kopi Labs is a data intermediary for customers' data and an organisation for staff and account data), with gaps and what a lawyer would still need to check. Not legal advice. Adds go-live items 21 to 24 (breach plan, data protection officer, customer contract with a data processing clause, provider agreements).
 - New `docs/PRIVACY_NOTICE_DRAFT.md`: a draft privacy notice that matches what the product does, with blanks and a list of points to confirm. Not published: `public/privacy.html` and `public/terms.html` are unchanged placeholders until the blanks are filled and it is reviewed.
 
 ## 23 Dec 2026: receipt link in the customer's payment message (Rif)

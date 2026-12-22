@@ -9,7 +9,7 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 |---|---|---|---|---|
 | 1 | Permanent web address | Open | Rif | Today the site is `kopilabs-website.vercel.app`. Choose the domain, add it in Vercel, check email and links on it. |
 | 2 | Set `PUBLIC_BASE_URL` to the permanent address | Open (after 1) | Rif / Claude | Customer invoice and receipt links start with this address. Set it before any link is sent, so old links never change. Vercel environment variable. |
-| 3 | Publish the privacy notice | Open | Rif | Draft in `docs/PRIVACY_NOTICE_DRAFT.md` (blanks to fill, points to confirm). `public/privacy.html` is still a placeholder. Review (ideally a lawyer), then publish. |
+| 3 | Publish the privacy notice | Open | Rif | Draft in `docs/PRIVACY_NOTICE_DRAFT.md`, and the review in `docs/PDPA_SELF_REVIEW.md` (blanks to fill, points to confirm). `public/privacy.html` is still a placeholder. Review (ideally a lawyer), then publish. |
 | 4 | Publish terms of use | Open | Rif | `public/terms.html` is a placeholder. Needs the company details and the plan terms (Kopi-O / Kopi / Kopi Gao). |
 | 5 | Supabase Pro plan, with a signed data processing agreement | Open | Rif | Agreed to buy once there are real customers (daily backups, support, more headroom). Free plan has no managed backups worth relying on. |
 | 6 | Confirm backups restore | Open (after 5) | Claude | Do one test restore into a scratch project and write down how long it took. |
@@ -19,6 +19,10 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 | 10 | Rate limiting on the public booking page | Open | Claude | Known gap (docs/BACKEND.md): a stranger can create web contacts and book real free times by typing a phone number. |
 | 11 | The bot adds the receipt link to its payment thank-you | Open | Darell | Function `bot_receipt_link` is live (docs/BOT_CONTRACT.md 8b step 7). |
 | 12 | Send to customer's chat button on live (`INVOICE_SEND=1`) | Open | Rif | Hidden on live until the bot is ready to deliver queued invoices (`bot_due_invoice_messages`). |
+| 21 | Written breach plan | Open | Rif / Claude | Who decides if a breach is serious, who tells the business (without undue delay), the PDPC and customers (the PDPC expects notice within 3 calendar days of deciding a breach is notifiable). One page. |
+| 22 | Name a data protection officer and publish their contact | Open | Rif | Required for every organisation; can be a founder. Goes in the privacy notice. |
+| 23 | Customer contract with a data processing clause | Open | Rif | Each business must agree in writing that Kopi Labs handles customer data for it (data intermediary), tells it about breaches without undue delay, deletes or returns data when it leaves, and that the business is responsible for its own consent and notice to its customers. Put it in the terms (item 4). |
+| 24 | Signed provider agreements for data sent abroad | Open | Rif | Supabase and Vercel offer standard data processing terms to sign online; needed for the "comparable protection" statement. Part of item 5. |
 
 ## 2. Should do soon after launch
 
