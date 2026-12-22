@@ -2,6 +2,15 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 23 Dec 2026: the Inbox is connected (Darell)
+
+- **Real chats:** everyone who asked for a person, with what was said since, the child and their next lesson. It reads again every 10 seconds and after every button. A chat with no saved messages yet shows only why they need the team: the bot saves a parent's messages only once the privacy notice says so.
+- **The buttons work:** Send (and Take over), Close chat, Keep open, Undo, Reopen and reply, and "Show closed chats for" (owner and admin). The database checks every one again (kopilabs-website#52). A refusal shows as a line on the page.
+- **When the bot takes over is the database's call** ("Finished", or the parent's goodbye after a staff reply), so the page and the bot always agree. `isBye` is gone from the page.
+- **Closed chats:** the setting is display only. Shortening it hides older chats from the Inbox; nothing is deleted (chats are deleted 12 months after they close).
+- **Menu:** the number of chats waiting for a reply is next to Inbox (it was next to Today), on Today and the Inbox. Today no longer counts a chat that is counting down to the bot.
+- Needs kopilabs-website#52 on the live database first. Bot impact: none (the bot already delivers what the Inbox queues).
+
 ## 23 Dec 2026: password reset works in any browser (Jun Hong)
 
 - **Fixed:** the link in the reset email only worked in the browser that asked for it. Opened anywhere else, such as on a phone, it said "That email link didn't work". Now it opens in any browser.
