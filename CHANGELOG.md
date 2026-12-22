@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 22 Dec 2026: private invoice links, and sending an invoice to the customer's chat (Rif)
+
+- Every unpaid invoice now has one private link (a long random code, never the invoice number) that opens the current invoice with no login, and its receipt once paid. It is made once and stays the same, so a part payment or a correction shows on the same link. It stops working when the invoice is voided or when staff press Replace link. The page is never indexed or cached, and the PDF download works from the same link.
+- On an unpaid invoice, a "Customer link" card shows the link with a Copy button, whether it was sent, Replace link, and Send to customer's chat. Sending only queues the invoice; the chat bot sends it. The send button stays hidden on the live site until the bot side is ready (`INVOICE_SEND=1`). Set `PUBLIC_BASE_URL` to the permanent address before real customers get links.
+- Every new invoice gets its link the moment it is made, and the Invoices list has a Copy link button on each unpaid row. New setting, off by default, in Invoices > Details: "Send new invoices to the customer's chat automatically". When on, an invoice for a customer who has a chat is queued for the bot as soon as it is made (by staff or by the bot); a customer with no chat is left for staff to send by hand. Migration `20261222110000_invoice_auto_send.sql`, test `invoice_auto_send.sql`.
+- New functions for the bot (`bot_due_invoice_messages`, `bot_claim_invoice_message`, `bot_release_invoice_message`, `bot_mark_invoice_unsent`) in `docs/BOT_CONTRACT.md`. Add only; migration `20261222100000_invoice_links.sql`, test `invoice_links.sql`.
+
 ## 22 Dec 2026: Inbox sample on for our test business (Rif)
 
 - Jerry's Inbox sample was merged into his booking branch and never reached the live site. It is now on `main`, shown only in our own test business (`rifrif-teach`, list in `src/lib/sample.ts`), on our computers and with `SAMPLE_CHATS=1`. Everyone else, including real businesses, still sees "Inbox" under Coming soon. It is still a sample: made-up parents, nothing saved or sent. No database change.
