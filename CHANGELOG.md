@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: no second free trial through the booking page (Rif)
+
+- GitHub issue 26 item 1 (from Darell): a child who took the free trial through the bot could take it again on the booking page. `web_book` now refuses a trial when a child with the same name under the same phone number already holds or used it (migration `20261224150000_web_book_one_trial.sql`). Darell asked for `web_book` to match the parent across bot contacts like `staff_book`; that would reverse the existing privacy rule (a web booking never attaches to a bot user's account, since anyone can type another person's number), so the check is by phone and name instead and the booking stays on its own record. Bot impact: none (`bot_book` and `book_service` untouched). Test `web_book_one_trial.sql` fails before and passes after; 64 tests pass.
+
 ## 24 Dec 2026: booking caps hold under a rush (Rif)
 
 - Stress test of the live caps found a gap: 30 requests arriving at the same moment on one phone number let 5 to 7 bookings through instead of 5, and a business flood went a little over 60. Web bookings of one business now take turns while the caps are checked (new migration `20261224140000_web_booking_cap_lock.sql`). New stress script `supabase/chaos/booking_caps_chaos.sh`: 3 rounds of 30 simultaneous bookings plus a flood of 120; exactly 5 per phone and exactly 60 per business, 3 runs in a row. Bot impact: none (`bot_book` untouched). Full suite 63 PASS.
