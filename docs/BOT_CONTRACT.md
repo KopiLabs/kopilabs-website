@@ -118,6 +118,7 @@ All take `p_workspace` (from `route_chat`). `contact` = the parent contact id fr
 | `bot_claim_invoice_message(p_invoice, p_channel, p_chat_id)` | `boolean` | True for the first caller only, so a message is never sent twice (the bot can run in two places). Send the message only if true. False if the invoice is not queued, or is void or paid. |
 | `bot_release_invoice_message(p_invoice, p_channel, p_chat_id)` | `boolean` | Call only if the message clearly never reached the chat; the next check tries again. True if a claim went. |
 | `bot_mark_invoice_unsent(p_invoice)` | `boolean` | The customer has no chat: the request leaves the list and the dashboard shows "Not sent: no chat" so staff send the link themselves. False if it was already sent or handled. |
+| `bot_receipt_link(p_workspace, p_invoice)` | `[{invoice_number, receipt_number, link_token, paid_cents, balance_cents}]`, one row, or none | The receipt link for the payment message. Call it when you deliver an `invoice_paid` or `invoice_part_paid` notification for the customer (the `invoice_id` is in the payload) and add `<public base address>/i/<link_token>?view=receipt` to the thank-you; the same code with `/pdf?type=receipt` is the PDF. Returns no row (so send the thank-you without a link) when no payment is recorded (or all were undone), the invoice is void, or it is not in that business. Same link as the invoice's, made on first use. Read only for you; service role only. |
 
 ## 5. Tutor functions (chat role `tutor`)
 
@@ -213,6 +214,8 @@ One source of truth: the team's dashboard (Invoices, Packages tab, the customer'
 
 6. **Invoices from bookings.** When the business turns on "Create an invoice for each booking automatically" (Invoices > Details; off by default), a scheduled check in the database (every 5 minutes; `book_service` and the other booking functions are not touched) makes an unpaid invoice (`source` = `booking`) for each new booking of a priced, non-trial service whose customer is known and holds no unused package lessons. Only bookings made after it was turned on. The bot does nothing new for this: the invoice shows up in `bot_my_invoices` ("What do I owe?"), gets its private link, and, if "send automatically" is also on, is sent through the queue in step 5. If the booking is cancelled before anything was paid the invoice is voided (it disappears from `bot_my_invoices` as a void invoice and its link stops working); a paid one stays for the team to refund. Do not tell a customer "your invoice has been cancelled" unless they ask.
 
+7. **Receipt link in the payment message.** Recording a payment already raises `invoice_paid` / `invoice_part_paid` for the customer's chat (see the notifications table). When you send that thank-you, call `bot_receipt_link(p_workspace, invoice_id)` and add the receipt link it returns (`<public base address>/i/<link_token>?view=receipt`). No setting: the customer always gets it with the payment message. If it returns no row, send the message without a link. The link page shows the receipt and, behind a tab, the invoice; for a part payment the receipt shows the amount received and the balance.
+
 Wording: the dashboard uses one fixed word list for every business ("booking", "customer", "staff member"). The bot is free to keep the business's own labels in chat, but should not promise anything the dashboard does not do (for example it cannot use up a credit yet).
 
 ## 9. Things the bot must handle
@@ -222,7 +225,7 @@ Wording: the dashboard uses one fixed word list for every business ("booking", "
 - **Never put the service role key in any browser code.** Never call a function for a workspace other than the one `route_chat` returned for that chat.
 - **Spam / rate limiting** is not enforced in the database (except code attempts). Add basic limits in the bot (messages per minute per chat).
 - **Privacy**: show the privacy notice on the first message and call `bot_record_consent` when accepted; do not discuss health details (clinic template rule).
-- **Not available to the bot (yet)**: taking payment inside the chat (the customer pays by PayNow or bank transfer and the team records it in the dashboard), using up a package credit when a booking is attended, sending a receipt link (invoices are sent as a private link, section 8b; receipts later, issue #30), inbox assignment, automations beyond the above, AI answers, WhatsApp/Instagram specifics, matching ("find me a tutor", planned for January).
+- **Not available to the bot (yet)**: taking payment inside the chat (the customer pays by PayNow or bank transfer and the team records it in the dashboard), using up a package credit when a booking is attended, inbox assignment, automations beyond the above, AI answers, WhatsApp/Instagram specifics, matching ("find me a tutor", planned for January).
 
 ## 10. Do not use
 

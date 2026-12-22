@@ -1315,3 +1315,4 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .linkrow .input { flex: 1; min-width: 0; font-size: 13px; }
 .linkbox { display: grid; gap: 10px; }
 .linkbox .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.linkbox .linklabel { margin: 4px 0 -4px; font-weight: 600; }
