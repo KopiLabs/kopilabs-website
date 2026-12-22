@@ -14,7 +14,7 @@ import { addPackage, saveInvoiceDetails, setPackageActive } from "../invoice-act
 export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], pkgadded: ["Package added.", true], pkgsaved: ["Saved.", true], pkgdup: ["A package with that name already exists.", false], pkgbad: ["Enter a name, how many are included (1 to 200) and a price.", false], payid: ["That PayNow number or UEN looks wrong. Use a Singapore mobile number or your UEN.", false], failed: ["Something went wrong. Please try again.", false] };
-type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string; auto_send?: boolean };
+type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string; auto_send?: boolean; auto_booking?: boolean };
 const COLS = "id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source";
 type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; refunded_cents: number; paid_on: string | null; source: string; planNote?: string; overdueCents?: number };
 type Pkg = { id: string; name: string; sessions: number; price_cents: number; active: boolean };
@@ -150,7 +150,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       const left = r.status === "unpaid" && r.due_on && !isLate(r) ? daysBetween(r.due_on, today) : null;
                       return (
                         <tr key={r.id}>
-                          <td><a className="invno" href={`/dashboard/invoices/${r.id}`}>{r.number}</a><div className="sub">Issued {day(r.issued_on)}{r.source === "bot" && <span className="tag teal asked">Asked in the chat</span>}</div></td>
+                          <td><a className="invno" href={`/dashboard/invoices/${r.id}`}>{r.number}</a><div className="sub">Issued {day(r.issued_on)}{r.source === "bot" && <span className="tag teal asked">Asked in the chat</span>}{r.source === "booking" && <span className="tag teal asked">From a booking</span>}</div></td>
                           <td><div className="who"><span className="av">{initials(r.customer_name)}</span><b>{r.customer_name}</b></div></td>
                           <td>
                             {r.status === "paid" ? <span className="soft">Paid {r.paid_on ? day(r.paid_on) : ""}</span>
@@ -218,6 +218,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               <div><h2>Sending</h2><p className="note">Every unpaid invoice has a private link you can copy and send. Turn this on and the chat bot also sends each new invoice to the customer's chat, when they have one.</p></div>
               <div className="addfields">
                 <label className="check wide"><input type="checkbox" name="auto_send" defaultChecked={!!set.auto_send} /> Send new invoices to the customer's chat automatically</label>
+                <label className="check wide"><input type="checkbox" name="auto_booking" defaultChecked={!!set.auto_booking} /> Create an invoice for each booking automatically</label>
+                <p className="note wide">Applies to bookings made after you turn this on, for services with a price (not free trials), and not for customers who still have unused package lessons. If a booking is cancelled before the invoice is paid, the invoice is voided.</p>
               </div>
             </section>
             <section className="panel addsec">
