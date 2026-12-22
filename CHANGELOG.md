@@ -2,6 +2,12 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 23 Dec 2026: stress test fixes, invoice numbers past 9,999 (Rif)
+
+- Found by stress testing booking invoices with 11,000 invoices: invoice 10,000 was numbered INV-1000, the same as invoice 1,000 (receipts the same), because the number was padded with a function that also cuts longer numbers. Numbers are now INV-9999, INV-10000, INV-10001. No business is near 10,000 yet; invoicing every booking could get a busy centre there within a year. Numbers already issued do not change. Migration `20261223100000_invoice_number_width.sql`, test `invoice_numbers.sql`.
+- The booking invoice check now looks again before it starts a booking, so several copies running together stay quiet (the database already stopped a double invoice). The money chaos audit no longer calls a refunded, voided invoice "holding money".
+- Stress results (local): 4,500 booking invoices in 1.3 s; 4 copies of the check plus manual invoices at the same time: every booking invoiced once, no duplicate numbers, no gaps; 2,000 cancellations with 200 paid: 1,800 voided, all paid ones untouched.
+
 ## 23 Dec 2026: invoices made from bookings (Rif)
 
 - New setting, off by default, in Invoices > Details: "Create an invoice for each booking automatically". When on, a check every 5 minutes makes an unpaid invoice for each booking made after it was turned on, for a service with a price (not a free trial), when the customer is known and does not hold unused package lessons. The invoice says "From a booking" in the list, has its private link, and is sent to the customer's chat if automatic sending is on too. If the booking is cancelled before the invoice is paid, the invoice is voided; a paid one is left for the team to refund. Booking logic is not changed. Migration `20261222120000_booking_invoices.sql`, test `booking_invoices.sql`.
