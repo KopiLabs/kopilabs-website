@@ -15,7 +15,7 @@ const WHY: Record<string, string> = {
   not_allowed: "Only the owner and admin can do this.", items: "Check the items: each needs a description, a quantity and a price.",
   customer: "Choose a customer.", due: "The due date cannot be in the past.", status: "That change is not allowed.",
   reference: "That reference is too long (100 characters at most).", proof: "That file does not belong to this invoice.",
-  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", duplicate: "This looks like a payment that was already recorded. Check the payment history before recording it again.", reason: "Say why the payment is being undone.", note: "Add a short note explaining why.", has_payments: "Refund or undo the money received before voiding this invoice.", refund_amount: "Enter an amount above $0 and no more than the money received, after earlier refunds.", refund_reason: "Say why the refund is being made.", refund_none: "There is no money received to refund on this invoice.", refunded: "Part of this money has been refunded. Undo the refund first.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.",
+  discount: "The discount cannot be more than the items.", method: "Choose how it was paid.", months: "Choose between 2 and 24 monthly payments.", first_due: "The first payment cannot be due before the invoice date.", plan_locked: "The plan cannot be changed once a payment has been recorded.", amount: "Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", duplicate: "This looks like a payment that was already recorded. Check the payment history before recording it again.", reason: "Say why the payment is being undone.", note: "Add a short note explaining why.", has_payments: "Refund or undo the money received before voiding this invoice.", refund_amount: "Enter an amount above $0 and no more than the money received, after earlier refunds.", refund_reason: "Say why the refund is being made.", refund_none: "There is no money received to refund on this invoice.", refunded: "Part of this money has been refunded. Undo the refund first.", used: "Some lessons from this invoice are already used.", paid_on: "The payment date must be between the invoice date and today.", void: "A void invoice has no link.",
 };
 
 async function manager() {
@@ -164,4 +164,22 @@ export async function setPackageActive(f: FormData) {
   if (!UUID.test(id)) redirect("/dashboard/invoices?tab=packages");
   const { error } = await db.from("packages").update({ active: str(f, "active") === "1" }).eq("id", id).eq("workspace_id", w.id);
   redirect(`/dashboard/invoices?tab=packages&m=${error ? "failed" : "pkgsaved"}`);
+}
+
+// Queue the invoice for the chat bot, which sends the customer their private link. Nothing is sent from here.
+export async function sendInvoiceToChat(f: FormData) {
+  const { db } = await manager();
+  const id = str(f, "id");
+  if (!UUID.test(id)) redirect("/dashboard/invoices");
+  const { error } = await db.rpc("request_invoice_send", { p_invoice: id });
+  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "send_queued"}`);
+}
+
+// Switch the customer's current link off and make a new one (for a link that went to the wrong person).
+export async function replaceInvoiceLink(f: FormData) {
+  const { db } = await manager();
+  const id = str(f, "id");
+  if (!UUID.test(id)) redirect("/dashboard/invoices");
+  const { error } = await db.rpc("regenerate_invoice_link", { p_invoice: id });
+  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : "link_replaced"}`);
 }
