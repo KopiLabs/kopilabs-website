@@ -96,9 +96,12 @@ declare
   n_links int;
 begin
   if not public.is_staff(p_workspace) then raise exception 'not allowed' using errcode = '42501'; end if;
-  if not exists (select 1 from public.contacts where id = p_contact and workspace_id = p_workspace) then
-    raise exception 'customer not found' using errcode = 'P0002';
-  end if;
+  -- Lock the customer and their children first. Anything being added for them at this moment (an invoice, a booking, a
+  -- message) finishes before we go on, so we see it and clean it up; two people erasing the same customer take turns and the
+  -- second one gets "customer not found".
+  perform 1 from public.contacts where id = p_contact and workspace_id = p_workspace for update;
+  if not found then raise exception 'customer not found' using errcode = 'P0002'; end if;
+  perform 1 from public.contacts where workspace_id = p_workspace and parent_id = p_contact for update;
 
   select array_agg(id) into ids from (
     select p_contact as id
