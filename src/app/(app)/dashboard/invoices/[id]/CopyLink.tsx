@@ -11,3 +11,9 @@ export function CopyLink({ url }: { url: string }) {
     </div>
   );
 }
+
+// A small Copy link for a row in a list.
+export function CopyButton({ url }: { url: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className="btn sm ghost" onClick={async () => { await navigator.clipboard.writeText(url); setDone(true); setTimeout(() => setDone(false), 2000); }}>{done ? "Copied" : "Copy link"}</button>;
+}

@@ -144,7 +144,7 @@ export async function saveInvoiceDetails(f: FormData) {
   if (payId && !paynowProxy(payId)) redirect("/dashboard/invoices?tab=details&m=payid");
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect("/dashboard/invoices?tab=details&m=email");
   const { data: cur } = await db.from("workspaces").select("settings").eq("id", w.id).single();
-  const settings = { ...((cur?.settings as object) ?? {}), invoice: { paynow, note, terms, uen, email, paynow_id: payId ? paynowProxy(payId)!.value : "" } };
+  const settings = { ...((cur?.settings as object) ?? {}), invoice: { paynow, note, terms, uen, email, paynow_id: payId ? paynowProxy(payId)!.value : "", auto_send: f.get("auto_send") === "on" } };
   const { data, error } = await db.from("workspaces").update({ settings }).eq("id", w.id).select("id");
   redirect(`/dashboard/invoices?tab=details&m=${error || !data?.length ? "failed" : "saved"}`);
 }
