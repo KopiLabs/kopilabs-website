@@ -3,12 +3,12 @@
 // rules decide what comes back (owner, admin and front desk can read all of it; page.tsx keeps tutors out).
 import { addDays, ASKED, ymdIn, type Workspace } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
-import { DAY, keepDaysOf, stateOf, YOU, type Chat, type Msg } from "./shape";
+import { DAY, keepDaysOf, MESSAGES_SAVED, stateOf, YOU, type Chat, type Msg } from "./shape";
 
 type Thread = {
   contact_id: string; status: "bot" | "staff"; reason: string; handed_off_at: string | null; chat_began_at: string | null; assigned_to: string | null;
   closed_at: string | null; closed_by: string | null; handover_at: string | null; handover_by: string | null; keep_open: boolean;
-  contact: { name: string } | null;
+  contact: { name: string; channel: string | null } | null;
 };
 type Said = { contact_id: string; direction: "in" | "out"; body: string; created_at: string };
 type Lesson = {
@@ -31,18 +31,20 @@ function whenOf(iso: string, tz: string, now: Date) {
   return `${weekday} ${new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short" }).format(d)} ${time}`;
 }
 
-export async function loadInbox(w: Workspace, me: string): Promise<{ chats: Chat[]; keepDays: number; waiting: number }> {
+// messagesHere: the customers' messages are saved here (else they reach staff on Telegram; MESSAGES_SAVED)
+export async function loadInbox(w: Workspace, me: string): Promise<{ chats: Chat[]; keepDays: number; waiting: number; messagesHere: boolean }> {
   const db = await supabaseServer();
   const { data: ws } = await db.from("workspaces").select("settings").eq("id", w.id).single();
-  const keepDays = keepDaysOf((ws?.settings as { inbox_keep_days?: unknown } | null)?.inbox_keep_days);
+  const settings = ws?.settings as { inbox_keep_days?: unknown; inbox_replies?: unknown } | null;
+  const keepDays = keepDaysOf(settings?.inbox_keep_days), messagesHere = MESSAGES_SAVED && settings?.inbox_replies === true;
   const shownFrom = new Date(Date.now() - keepDays * DAY * 1000).toISOString();
 
   const { data, error } = await db.from("staff_threads")
-    .select("contact_id,status,reason,handed_off_at,chat_began_at,assigned_to,closed_at,closed_by,handover_at,handover_by,keep_open,contact:contacts(name)")
+    .select("contact_id,status,reason,handed_off_at,chat_began_at,assigned_to,closed_at,closed_by,handover_at,handover_by,keep_open,contact:contacts(name,channel)")
     .eq("workspace_id", w.id).or(`status.eq.staff,and(status.eq.bot,closed_at.gte.${shownFrom})`);
   if (error) throw new Error("The Inbox didn't load"); // never show a failed load as "no chats"
   const threads = ((data ?? []) as unknown as Thread[]).filter((t) => t.handed_off_at);
-  if (!threads.length) return { chats: [], keepDays, waiting: 0 };
+  if (!threads.length) return { chats: [], keepDays, waiting: 0, messagesHere };
   const ids = threads.map((t) => t.contact_id);
   const began = (t: Thread) => t.chat_began_at ?? t.handed_off_at!; // a reopened chat began before its handover (Reopen)
   const from = threads.map(began).sort()[0];
@@ -92,8 +94,9 @@ export async function loadInbox(w: Workspace, me: string): Promise<{ chats: Chat
       owner: who(t.assigned_to), keep: t.keep_open,
       ...(t.status === "staff" && t.handover_at ? { ends: sec(t.handover_at), bye: t.handover_by === "parent" } : {}),
       ...(until ? { closed: { at: sec(until), by: who(t.closed_by) } } : {}),
+      ...(t.contact?.channel === "whatsapp" ? { whatsapp: true } : {}),
       msgs,
     };
   });
-  return { chats, keepDays, waiting: chats.filter((c) => stateOf(c) === "wait").length };
+  return { chats, keepDays, waiting: chats.filter((c) => stateOf(c) === "wait").length, messagesHere };
 }

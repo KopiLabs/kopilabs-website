@@ -58,7 +58,8 @@ async function call(job: Promise<Done>, then: Partial<Store> = {}) {
 export const act = {
   type: (id: string, text: string) => set({ drafts: { ...state.drafts, [id]: text } }),
   dismiss: () => set({ undoId: null, error: null }),
-  send: async (id: string, text: string) => { // staff_send_reply
+  send: async (id: string, text: string) => { // staff_send_reply; a second press (or Enter) while one is going does nothing
+    if (state.busy) return;
     if (await call(sendReply(id, text, !!state.taking[id]))) set({ drafts: without(state.drafts, id), taking: without(state.taking, id) });
   },
   takeOver: (id: string) => set({ taking: { ...state.taking, [id]: true } }), // the next reply is staff_send_reply with p_take_over

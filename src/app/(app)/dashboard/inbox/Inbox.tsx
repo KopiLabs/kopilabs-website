@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { act, ago, expired, inState, initial, KEEP, lastOf, long, mmss, QUICK, latestClosed, showChats, stateOf, useChats, whenChanged, YOU, type Chat } from "./chats";
+import { REPLY_MAX } from "./shape";
 
 const onLaptop = () => window.matchMedia("(min-width: 761px)").matches;
 const TABS = [["open", "Open"], ["yours", "Yours"], ["closed", "Closed"]] as const;
@@ -11,8 +12,9 @@ type Tab = (typeof TABS)[number][0];
 const Icon = ({ d }: { d: string }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 const EMPTY: Record<Tab, string> = { open: "No open chats. When someone asks the bot for a person, they show here.", yours: "You aren't answering anyone right now.", closed: "No closed chats." };
 
-// at: the server's time when it read the chats, so the first paint (before the clock ticks here) shows the right times
-export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | null; canSet: boolean; chats: Chat[]; keepDays: number; at: number }) {
+// at: the server's time when it read the chats, so the first paint (before the clock ticks here) shows the right times;
+// messagesHere: the customers' messages are saved here (else each chat says they reach staff on Telegram)
+export function Inbox({ first, canSet, chats, keepDays, messagesHere, at }: { first: string | null; canSet: boolean; chats: Chat[]; keepDays: number; messagesHere: boolean; at: number }) {
   const { now: ticked, drafts, undoId, taking, error, busy } = useChats(), now = ticked || at;
   const router = useRouter();
   const [openId, setOpenId] = useState(first);
@@ -53,7 +55,7 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
 
   const back = () => { const id = openId; setOpenId(null); root.current?.querySelector<HTMLElement>(`[data-chat="${id}"]`)?.focus(); };
   const finish = (c: Chat) => { act.close(c.id); setOpenId(onLaptop() ? nextFor(c.id)?.id ?? null : null); };
-  const send = (c: Chat) => { if (draft.trim()) act.send(c.id, draft.trim()); };
+  const send = (c: Chat) => { if (draft.trim() && !busy) act.send(c.id, draft.trim()); };
 
   const keepFor = (days: number) => { if (expired(chats, now, days).length) setShorter(days); else { act.keepFor(days); setShorter(null); } };
   const lost = shorter === null ? 0 : expired(chats, now, shorter).length, keepName = KEEP.find(([d]) => d === keepDays)![1];
@@ -62,7 +64,7 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
     const s = stateOf(c), last = lastOf(c), typed = (drafts[c.id] ?? "").trim();
     const who = c.owner === YOU ? "Yours" : c.owner ? `${c.owner} is replying` : "No one yet";
     const status = s === "wait" ? `Waiting for reply, ${who.replace(/^N/, "n").replace(/^Y/, "y")}` : s === "replied" ? "Replied, waiting for them" : s === "done" ? `${c.bye ? "Looks finished" : "Finished"}, bot takes over in ${mmss(Math.max(0, (c.ends ?? now) - now))}`
-      : c.closed!.by ? `Closed by ${c.closed!.by === YOU ? "you" : c.closed!.by}` : "Closed after their ok";
+      : c.closed!.by ? `Closed by ${c.closed!.by === YOU ? "you" : c.closed!.by}` : "Closed, the bot is answering them";
     return (
       <li key={c.id}><button type="button" className={s} data-chat={c.id} aria-pressed={c.id === openId} onClick={() => setOpenId(c.id)}>
         <span className="av" aria-hidden>{initial(c)}</span>
@@ -109,6 +111,7 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
               {next && <button type="button" className="btn ib-next" onClick={() => setOpenId(next.id)}>Next: {next.name}</button>}
             </div>
             <p className="ib-ctx">{chat.lesson ? <><span>Next lesson</span> {chat.lesson}</> : "No lessons booked yet"}</p>
+            {!messagesHere && <p className="ib-ctx">Their messages show in your Telegram staff chat for now.</p>}
             <div className="pc-msgs" ref={msgs} aria-live="polite" tabIndex={0} aria-label="Messages">
               {chat.msgs.map((m, i) => (
                 <div key={i} className={m.by}><p>{m.text}</p>
@@ -116,8 +119,10 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
               ))}
             </div>
             {state === "closed" ? (
-              <div className="pc-own"><p>{chat.closed!.by ? `Closed by ${chat.closed!.by === YOU ? "you" : chat.closed!.by}` : "Closed after they said ok"}, {ago(now - chat.closed!.at)}. The bot is answering this parent.</p>
+              <div className="pc-own"><p>{chat.closed!.by ? `Closed by ${chat.closed!.by === YOU ? "you" : chat.closed!.by}, ${ago(now - chat.closed!.at)}. The bot is answering this parent.` : `Closed ${ago(now - chat.closed!.at)}, the bot is answering them.`}</p>
                 <button type="button" className="btn primary" onClick={() => { act.reopen(chat.id); setTab("open"); }}>Reopen and reply</button></div>
+            ) : chat.whatsapp ? (
+              <div className="pc-own"><p>On WhatsApp: reply from the Telegram alert for now.</p></div>
             ) : theirs ? (
               <div className="pc-own"><p>{chat.owner} is answering this parent.</p>
                 <button type="button" className="btn" onClick={() => act.takeOver(chat.id)}>Take over from {chat.owner}</button></div>
@@ -127,7 +132,7 @@ export function Inbox({ first, canSet, chats, keepDays, at }: { first: string | 
                 <form onSubmit={(e) => { e.preventDefault(); send(chat); }}>
                   {!draft && state === "wait" && <div className="pc-quick" role="group" aria-label="Quick replies. You can edit before sending.">{QUICK.map((q) => <button type="button" key={q} onClick={() => { act.type(chat.id, q); input.current?.focus(); }}>{q}</button>)}</div>}
                   <div className="pc-write">
-                    <textarea ref={input} rows={2} aria-label={`Reply to ${chat.name}`} placeholder={`Reply to ${chat.name}. They get it in their chat with us.`} maxLength={1000} value={draft} onChange={(e) => act.type(chat.id, e.target.value)}
+                    <textarea ref={input} rows={2} aria-label={`Reply to ${chat.name}`} placeholder={`Reply to ${chat.name}. They get it in their chat with us.`} maxLength={REPLY_MAX} value={draft} onChange={(e) => act.type(chat.id, e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && onLaptop()) { e.preventDefault(); send(chat); } }} />
                     <button className="btn primary" type="submit" disabled={!draft.trim() || busy}>Send</button>
                   </div>
