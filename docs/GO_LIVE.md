@@ -16,7 +16,7 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 | 7 | Turn on leaked-password protection | Open (after 5) | Rif | Supabase Auth setting; flagged by the security advisor. Needs the Pro plan. |
 | 8 | Delete or fully export one person's data on request | **Built; live after merge and push** | Rif | Customer page > Personal data > Download their data; Delete customer erases every copy (invoices and payments stay by design, their private links are switched off). The privacy notice can now say people can ask the business or us. |
 | 9 | Data retention rule | **Decided** | Rif | Customer records: kept while the business keeps them, erase on request; invoices and payments 5 years; a business that leaves gets its data and the rest is deleted within 90 days (manual, steps in `docs/PRIVACY_RUNBOOK.md`). No automatic clean-up yet. |
-| 10 | Rate limiting on the public booking page | Open | Claude | Known gap (docs/BACKEND.md): a stranger can create web contacts and book real free times by typing a phone number. |
+| 10 | Rate limiting on the public booking page | **Done (live after merge and push)** | Claude | Per visitor 5 per 10 minutes (website) plus database caps per phone number (8 upcoming, 5 an hour) and per business (60 an hour). Remaining idea: phone or email verification (costs SMS or email sending). |
 | 11 | The bot adds the receipt link to its payment thank-you | Open | Darell | Function `bot_receipt_link` is live (docs/BOT_CONTRACT.md 8b step 7). |
 | 12 | Send to customer's chat button on live (`INVOICE_SEND=1`) | Open | Rif | Hidden on live until the bot is ready to deliver queued invoices (`bot_due_invoice_messages`). |
 | 21 | Written breach plan | **Done** | Rif | `docs/PRIVACY_RUNBOOK.md` section 1. |
@@ -31,8 +31,8 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 |---|---|---|---|---|
 | 13 | Logged access for Kopi Labs staff | Open | Claude | Super-admin view and a record of who looked at which business. Not built. The audit log records changes, not reads. |
 | 14 | Read access in the audit log | Decide | Rif | Reading customer data is not logged. Decide if staff reads need logging (PDPA does not require it, some customers ask). |
-| 15 | Hide `search_path` on 12 internal trigger functions | Open | Claude | Security advisor WARN (`phone_key`, `_invoice_*` guards and others). Not callable by users and low risk; fix with one small migration. |
-| 16 | Error monitoring and an alert when the 5-minute jobs fail | Open | Claude | Five scheduled jobs run in the database (`kopi-bot-*`, `kopi-booking-invoices`). Failures are visible only by looking. |
+| 15 | Hide `search_path` on 12 internal trigger functions | **Done (live after merge and push)** | Claude | Pinned, and trigger helpers closed to the API. `team_invite_preview` stays open to visitors on purpose (join page). |
+| 16 | Error monitoring and an alert when the 5-minute jobs fail | **Built; needs you for the email alert** | Rif | `/api/status` goes to 503 when a job is missing, off, failed or stalled, or the bot stops answering. Create the free uptime monitor (steps in `docs/MONITORING.md`). Live right now: the bot's address is not stored, so the bot's timer jobs do nothing (shows as a warning). Darell to confirm when the bot is hosted. |
 | 17 | Staff sign-in protection (two-step login for owners) | Decide | Rif | Owners and admins can see all customer and payment data. |
 | 18 | Email sending for sign-up and password reset from our own address | Open | Rif | Check the sender and that mail is not marked as spam on the new domain. |
 | 19 | Real Inbox | Open | Claude / Darell | Reply, take over and close chats; today it is a sample in the test business only. |

@@ -71,7 +71,9 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261223100000 | invoice and receipt numbers past 9,999: `_create_invoice_core` and `record_payment` padded with `lpad(n, 4)`, which also cuts a longer number to four characters (invoice 10000 was INV-1000, a duplicate of 1000). Now `lpad(n, greatest(4, length(n)))`. `make_booking_invoices` re-checks a booking before starting it, so two copies running at once no longer log a collision. Same functions, one expression changed. |
 | 20261223110000 | `bot_receipt_link(p_workspace, p_invoice)`: the customer's private link and receipt number for the payment message (none when no payment, void, or another business). Add only, service role only. |
 | 20261224100000 | `export_customer_data(p_workspace, p_contact)` and `erase_customer(p_workspace, p_contact)`: a business owner or admin gets everything held about one customer (and their children) as one JSON document, or erases them and every copy of their name, phone and chat id; invoices and payments stay, their private links are switched off. Adds `erased` as a link revoke reason. Signed-in staff only (not the bot). |
-
+| 20261224110000 | `web_book` re-created with caps: one phone number at most 8 upcoming and 5 hourly web bookings per business; one business at most 60 web bookings and 60 new web customers an hour; plus an index. Website-only function, the bot's `bot_book` is untouched. |
+| 20261224120000 | `platform_health()`: are the scheduled jobs running (missing, off, failed, stalled) and is the bot answering; service role only; behind the website's `/api/status`. |
+| 20261224130000 | Security advisor clean-up: fixed `search_path` on 12 helper functions, trigger helpers no longer callable through the API. No behaviour change. |
 ## Tables
 
 | Table | Holds | Who can touch it (RLS) | UI |
@@ -116,7 +118,11 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 |---|---|---|---|---|
 | is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
 | export_customer_data(workspace, contact) | everything held about one customer and their children as JSON (customer, custom fields, consent, bookings, messages, notes, follow-ups, document names, packages, invoices with payments and refunds, old lead rows, hand-offs, notifications, chat links) | authenticated (owner or admin of that workspace) | customer_data_rights.sql | customer page: Download their data |
-| erase_customer(workspace, contact) | deletes the customer and their children and every copy of name, phone and chat id (bookings, old leads, bot sessions, chat links); switches off their invoice links; keeps invoices, payments and past bookings; refuses while a lesson is coming up; returns the file paths to remove from storage | authenticated (owner or admin) | customer_data_rights.sql | customer page: Delete customer |
+| web_booking_caps.sql | web booking caps: per phone and per business, other phones and businesses unaffected, cancelled and older bookings do not count |
+| platform_health.sql | health check: failed, stalled, off and missing jobs, bot not set up vs not answering, service role only |
+| function_hardening.sql | fixed search_path on the 12 helpers, trigger helpers not callable through the API, triggers still work |
+| web_book(...) | now also refuses a phone number that holds 8 upcoming or made 5 in the last hour, and a business that took 60 web bookings or 60 new web customers in the last hour (messages are shown to the visitor) | service role | web_booking_caps.sql | booking page |
+| platform_health() | status of the scheduled jobs and the bot, for `/api/status` | service role | platform_health.sql | none (see docs/MONITORING.md) || erase_customer(workspace, contact) | deletes the customer and their children and every copy of name, phone and chat id (bookings, old leads, bot sessions, chat links); switches off their invoice links; keeps invoices, payments and past bookings; refuses while a lesson is coming up; returns the file paths to remove from storage | authenticated (owner or admin) | customer_data_rights.sql | customer page: Delete customer |
 | create_workspace(name, type, template) | new workspace + owner; template (tuition/salon/clinic) sets labels + starter services (4/3/3); solo also gets a provider offering them all; rejects unknown type/template | authenticated | yes | todo |
 | add_member(workspace, email, role) | add an existing login; owner/admin add providers, only owner adds admins; solo workspaces refuse | owner, admin | yes | todo |
 | workspace_team(workspace) | list team with emails | owner/admin | yes | todo |
@@ -306,7 +312,7 @@ Checked with the Supabase security + performance advisors on the dev project, Su
 
 ## Known gaps
 
-- Web booking page: no email/SMS confirmation, no parent self-service cancel/reschedule link, no deposit/payment, no rate limiting in the database (the page's server must add it). A stranger can create web contacts and book real free times by typing a phone number; the next safeguards are rate limits and, later, a phone/email verification step.
+- Web booking page: no email/SMS confirmation, no parent self-service cancel/reschedule link, no deposit/payment, rate limits: each visitor 5 bookings per 10 minutes (the page's server), plus caps inside the database per phone number and per business (Dec 2026). Still no phone or email verification, so a determined person with many phone numbers can book up to 60 slots an hour at one business. A stranger can create web contacts and book real free times by typing a phone number; the next safeguards are rate limits and, later, a phone/email verification step.
 
 - **Replay from scratch is proven (2026-11-28):** on a clean local Supabase (`supabase start`, `supabase db reset`) all 17 migrations apply in order, the seed loads, and `bash supabase/run_tests.sh` passes all 13 test files, run whole in one go. The `kopi_hub_demo_data` migration is deliberately absent from the repo (a later migration drops its function with `if exists`). The hosted dev project is Seoul and dev-only.
 - Security bug found by that replay and fixed in `20261128130000`: `set_channel` let a business owner overwrite the shared bot's token (NULL comparison). The `channels.sql` test now covers it.
