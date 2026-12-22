@@ -74,7 +74,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261224110000 | `web_book` re-created with caps: one phone number at most 8 upcoming and 5 hourly web bookings per business; one business at most 60 web bookings and 60 new web customers an hour; plus an index. Website-only function, the bot's `bot_book` is untouched. |
 | 20261224120000 | `platform_health()`: are the scheduled jobs running (missing, off, failed, stalled) and is the bot answering; service role only; behind the website's `/api/status`. |
 | 20261224130000 | Security advisor clean-up: fixed `search_path` on 12 helper functions, trigger helpers no longer callable through the API. No behaviour change. |
-## Tables
+| 20261224140000 | `web_book` takes a per-business lock while the caps are checked, so requests arriving at the same instant cannot all slip under a cap (found by stress test: 30 at once on one phone let 5 to 7 through). Behaviour otherwise unchanged. Stress script: `supabase/chaos/booking_caps_chaos.sh`. |## Tables
 
 | Table | Holds | Who can touch it (RLS) | UI |
 |---|---|---|---|
