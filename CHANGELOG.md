@@ -2,6 +2,20 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: see and erase everything about one customer (Rif)
+
+- New customer page panel **Personal data > Download their data** (owner and admin): one JSON file with everything held about the customer and their children, to answer a request for a copy of their data. New database function `export_customer_data`.
+- **Delete customer** now goes through one new database function, `erase_customer`, in a single step. Before, it removed the customer, notes, messages and files but left copies of their name, phone and chat id in old lead rows, bot sessions, chat links and the booking's student name, and the private invoice link still opened. Now all of those are removed, their invoice links stop working, and invoices, payments and past bookings stay (the business must keep its accounts; past bookings lose the name). Still blocked while a lesson is coming up.
+- Bot impact: none to the functions. An erased customer who messages the bot again arrives as a new person and goes through the privacy notice and consent again (noted in `docs/BOT_CONTRACT.md` section 9).
+- Tested: new `customer_data_rights.sql` (60 test files pass), and by hand in the browser on a local test business (download, then delete).
+- Stress tested locally (19,000 invoices): a customer with 5,000 messages, 1,500 bookings and 300 invoices exports in 0.1 s (3 MB); 600 customers erased in parallel (8 workers) with invoices, payments and the booking-invoice job running at the same time: no errors, other customers untouched, money audit all zeros. This found one real bug, fixed before merge: an invoice created at the very moment its customer was erased could escape with a live public link. Erase now locks the customer first. New repeatable script `supabase/chaos/erase_chaos.sh` (invoice-during-erase race, five people erasing the same customer, 300 parallel erasures).
+
+## 23 Dec 2026: go-live checklist and privacy notice draft (Rif)
+
+- New `docs/GO_LIVE.md`: what must be true before real customers (domain and `PUBLIC_BASE_URL`, privacy and terms pages, Supabase Pro with backups and a data processing agreement, delete/export one person's data, retention rule, rate limiting on the booking page, the bot's receipt link), checked against the live database, plus what is already in place and what the security advisor said.
+- New `docs/PDPA_SELF_REVIEW.md`: an obligation-by-obligation review against the PDPA (Kopi Labs is a data intermediary for customers' data and an organisation for staff and account data), with gaps and what a lawyer would still need to check. Not legal advice. Adds go-live items 21 to 24 (breach plan, data protection officer, customer contract with a data processing clause, provider agreements).
+- New `docs/PRIVACY_NOTICE_DRAFT.md`: a draft privacy notice that matches what the product does, with blanks and a list of points to confirm. Not published: `public/privacy.html` and `public/terms.html` are unchanged placeholders until the blanks are filled and it is reviewed.
+
 ## 23 Dec 2026: receipt link in the customer's payment message (Rif)
 
 - When a payment is recorded the customer already gets a thank-you in the chat. It can now carry a link to their receipt: new bot function `bot_receipt_link` gives the bot the customer's private link (the same one as the invoice, opened on its Receipt tab). Add only; migration `20261223110000_receipt_link.sql`, test `receipt_link.sql`. This finishes the chat side of issue #30.
