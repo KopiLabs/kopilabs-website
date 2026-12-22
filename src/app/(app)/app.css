@@ -1309,3 +1309,10 @@ html:has(.recordpay) { scroll-behavior: smooth; }
   .ib-chat > .pc-msgs, .ib-chat > form, .ib-chat > .pc-bar, .ib-chat > .pc-own { padding-inline: 16px; }
   .pc-write textarea, .ib-tools .input, .ib-keep .input { font-size: 16px; } /* smaller text makes an iPhone zoom in */
 }
+
+/* the customer's private invoice link, on an invoice */
+.linkrow { display: flex; gap: 8px; }
+.linkrow .input { flex: 1; min-width: 0; font-size: 13px; }
+.linkbox { display: grid; gap: 10px; }
+.linkbox .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.linkbox .linklabel { margin: 4px 0 -4px; font-weight: 600; }

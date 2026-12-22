@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
+import { headers } from "next/headers";
+import { linkBase } from "@/lib/public-doc";
+import { CopyButton } from "./[id]/CopyLink";
 import { Shell } from "../Shell";
 import { Flash } from "../Flash";
 import { addPackage, saveInvoiceDetails, setPackageActive } from "../invoice-actions";
@@ -11,7 +14,7 @@ import { addPackage, saveInvoiceDetails, setPackageActive } from "../invoice-act
 export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], pkgadded: ["Package added.", true], pkgsaved: ["Saved.", true], pkgdup: ["A package with that name already exists.", false], pkgbad: ["Enter a name, how many are included (1 to 200) and a price.", false], payid: ["That PayNow number or UEN looks wrong. Use a Singapore mobile number or your UEN.", false], failed: ["Something went wrong. Please try again.", false] };
-type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string };
+type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string; auto_send?: boolean; auto_booking?: boolean };
 const COLS = "id,number,customer_name,issued_on,due_on,status,total_cents,paid_cents,refunded_cents,paid_on,source";
 type Row = { id: string; number: string; customer_name: string; issued_on: string; due_on: string | null; status: string; total_cents: number; paid_cents: number; refunded_cents: number; paid_on: string | null; source: string; planNote?: string; overdueCents?: number };
 type Pkg = { id: string; name: string; sessions: number; price_cents: number; active: boolean };
@@ -94,6 +97,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     .filter((r) => !term || r.number.toLowerCase().includes(term) || r.customer_name.toLowerCase().includes(term))
     .sort(byNumber);
   const shown = matching.slice(0, 300); // the page never draws more than 300 rows, so it stays fast however many invoices there are
+  // each unpaid invoice's live link, so Copy link works from the list (in small batches: the address of a request has a length limit)
+  const openIds = shown.filter((r) => r.status === "unpaid").map((r) => r.id as string), linkOf = new Map<string, string>();
+  for (let n = 0; n < openIds.length; n += 60) {
+    const { data } = await db.from("invoice_links").select("invoice_id,token").is("revoked_at", null).in("invoice_id", openIds.slice(n, n + 60));
+    (data ?? []).forEach((l) => linkOf.set(l.invoice_id as string, l.token as string));
+  }
+  const base = linkBase((await headers()).get("host"));
   const listing = !["packages", "details"].includes(tab);
 
   return (
@@ -133,14 +143,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 </div>
               ) : (
                 <table className="tbl invlist">
-                  <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th className="r">Amount</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th className="r">Amount</th><th>Status</th><th></th></tr></thead>
                   <tbody>
                     {shown.map((r) => {
                       const lateBy = isLate(r) ? daysBetween(today, r.due_on as string) : 0;
                       const left = r.status === "unpaid" && r.due_on && !isLate(r) ? daysBetween(r.due_on, today) : null;
                       return (
                         <tr key={r.id}>
-                          <td><a className="invno" href={`/dashboard/invoices/${r.id}`}>{r.number}</a><div className="sub">Issued {day(r.issued_on)}{r.source === "bot" && <span className="tag teal asked">Asked in the chat</span>}</div></td>
+                          <td><a className="invno" href={`/dashboard/invoices/${r.id}`}>{r.number}</a><div className="sub">Issued {day(r.issued_on)}{r.source === "bot" && <span className="tag teal asked">Asked in the chat</span>}{r.source === "booking" && <span className="tag teal asked">From a booking</span>}</div></td>
                           <td><div className="who"><span className="av">{initials(r.customer_name)}</span><b>{r.customer_name}</b></div></td>
                           <td>
                             {r.status === "paid" ? <span className="soft">Paid {r.paid_on ? day(r.paid_on) : ""}</span>
@@ -149,6 +159,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                           </td>
                           <td className={`r amt${r.status === "void" ? " struck" : ""}`}>{money(Number(r.total_cents))}{r.status === "unpaid" && Number(r.paid_cents) > 0 && <small className="amt-sub">{money(Number(r.total_cents) - Number(r.paid_cents))} left</small>}</td>
                           <td className="statuscell">{lateBy ? <span className="tag red">Overdue</span> : <span className={`tag ${statusLabel(r.status, Number(r.paid_cents), Number(r.refunded_cents))[1]}`}>{statusLabel(r.status, Number(r.paid_cents), Number(r.refunded_cents))[0]}</span>}{r.status === "unpaid" && <a className="btn sm primary" href={`/dashboard/invoices/${r.id}#record`}>Record payment</a>}</td>
+                          <td className="r">{linkOf.has(r.id as string) && <CopyButton url={`${base}/i/${linkOf.get(r.id as string)}`} />}</td>
                         </tr>
                       );
                     })}
@@ -201,6 +212,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               <div className="addfields">
                 <label className="field wide">PayNow number or UEN, for the QR code<input className="input" name="paynow_id" defaultValue={set.paynow_id ?? ""} maxLength={30} placeholder="9123 4567 or 201912345A" /></label>
                 <label className="field wide">How customers pay<textarea className="input" name="paynow" rows={3} defaultValue={set.paynow ?? ""} maxLength={400} placeholder={"PayNow to UEN 201912345A\nBank transfer: DBS 123-456789-0"} /></label>
+              </div>
+            </section>
+            <section className="panel addsec">
+              <div><h2>Sending</h2><p className="note">Every unpaid invoice has a private link you can copy and send. Turn this on and the chat bot also sends each new invoice to the customer's chat, when they have one.</p></div>
+              <div className="addfields">
+                <label className="check wide"><input type="checkbox" name="auto_send" defaultChecked={!!set.auto_send} /> Send new invoices to the customer's chat automatically</label>
+                <label className="check wide"><input type="checkbox" name="auto_booking" defaultChecked={!!set.auto_booking} /> Create an invoice for each booking automatically</label>
+                <p className="note wide">Applies to bookings made after you turn this on, for services with a price (not free trials), and not for customers who still have unused package lessons. If a booking is cancelled before the invoice is paid, the invoice is voided.</p>
               </div>
             </section>
             <section className="panel addsec">

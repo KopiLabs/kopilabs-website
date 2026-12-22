@@ -361,10 +361,20 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             </section>
 
             {(hub.role === "owner" || hub.role === "admin") && (
+              <section className="panel">
+                <header><span>Personal data</span></header>
+                <div className="pbody">
+                  <p className="note">Answer a request for a copy of what is held about {cust.name}{kids.length > 0 ? ` and ${kids.map((k) => k.name).join(", ")}` : ""}: bookings, messages, notes, consent, documents (names only), invoices and payments, as a file you can send them.</p>
+                  <div><a className="btn" href={`/dashboard/customers/${cust.id}/export`}>Download their data</a></div>
+                </div>
+              </section>
+            )}
+
+            {(hub.role === "owner" || hub.role === "admin") && (
               <details className="panel delbox" open={m?.startsWith("del_")}>
                 <summary>Delete customer</summary>
                 <div className="pbody">
-                  <p className="note">Removes {cust.name}{kids.length > 0 ? ` and ${kids.map((k) => k.name).join(", ")}` : ""}, with their notes, messages, documents and consent record. This cannot be undone. Past bookings stay in reports, with the name on them.</p>
+                  <p className="note">Removes {cust.name}{kids.length > 0 ? ` and ${kids.map((k) => k.name).join(", ")}` : ""}, with their notes, messages, documents, consent record and every copy of their name, phone number and chat details. Their private invoice links stop working. Invoices and payments stay, as you must keep your accounts. Past bookings stay in reports without the name. This cannot be undone.</p>
                   {upcomingCount > 0 ? (
                     <p className="note"><b>{upcomingCount} upcoming booking{upcomingCount === 1 ? "" : "s"}.</b> Cancel {upcomingCount === 1 ? "it" : "them"} before deleting.</p>
                   ) : (

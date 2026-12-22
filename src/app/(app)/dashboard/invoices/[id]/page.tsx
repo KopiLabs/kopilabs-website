@@ -8,13 +8,17 @@ import { RecordPayment } from "./RecordPayment";
 import { Shell } from "../../Shell";
 import { Flash } from "../../Flash";
 import Confirm from "../../Confirm";
-import { recordRefund, reversePayment, reverseRefund, setInvoicePlan, setInvoiceStatus } from "../../invoice-actions";
+import { recordRefund, replaceInvoiceLink, reversePayment, reverseRefund, sendInvoiceToChat, setInvoicePlan, setInvoiceStatus } from "../../invoice-actions";
 import { PrintButton } from "./PrintButton";
-import { PayQr } from "./PayQr";
+import { InvoiceDoc } from "./InvoiceDoc";
+import { CopyLink } from "./CopyLink";
+import { linkBase } from "@/lib/public-doc";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
 const FLASH: Record<string, [string, boolean]> = {
+  send_queued: ["Queued. The chat bot will send the link to the customer shortly.", true], link_replaced: ["New link made. The old link no longer works.", true],
   made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], plan: ["Payment plan saved.", true], plan_removed: ["Payment plan removed.", true], months: ["Choose between 2 and 24 monthly payments, and make sure the total is large enough to split.", false], first_due: ["The first payment cannot be due before the invoice date.", false], plan_locked: ["The plan cannot be changed once a payment has been recorded.", false], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
   method: ["Choose how it was paid.", false], refunded: ["Refund recorded. It is kept in the history below.", true], refund_undone: ["The refund was reversed and stays in the history.", true], refund_amount: ["Enter an amount above $0 and no more than the money received, after earlier refunds.", false], refund_reason: ["Say why the refund is being made.", false], refund_none: ["There is no money received to refund on this invoice.", false],
   amount: ["Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", false], duplicate: ["This looks like a payment that was already recorded. Check the payment history before recording it again.", false], reason: ["Say why the payment is being undone.", false], note: ["Add a short note explaining why.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
@@ -36,6 +40,19 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const proofs = await proofLinks(db, history);
   const receipt = view === "receipt" && invoice.paid > 0 ? await loadDoc(db, w.id, id, "receipt") : null;
   const d = receipt ?? invoice, isReceipt = !!receipt;
+  // the customer's private link (made on first view, the same code every time after) and what happened the last time it was sent to their chat
+  let linkUrl: string | null = null, sent: { state: "waiting" | "sent" | "no_chat"; at: string } | null = null;
+  if (invoice.status !== "void") {
+    const code = await db.rpc("get_invoice_link", { p_invoice: id });
+    if (typeof code.data === "string") linkUrl = `${linkBase((await headers()).get("host"))}/i/${code.data}`;
+  }
+  if (invoice.status === "unpaid") {
+    const last = (await db.from("invoice_sends").select("id,requested_at,no_chat_at").eq("invoice_id", id).order("requested_at", { ascending: false }).limit(1).maybeSingle()).data;
+    if (last) {
+      const claim = (await db.from("invoice_send_claims").select("claimed_at").eq("send_id", last.id).order("claimed_at", { ascending: false }).limit(1).maybeSingle()).data;
+      sent = last.no_chat_at ? { state: "no_chat", at: last.no_chat_at } : claim ? { state: "sent", at: claim.claimed_at } : { state: "waiting", at: last.requested_at };
+    }
+  }
   const [label, tone] = isReceipt ? (d.balance > 0 ? ["Part payment", "amber"] : ["Paid", "teal"]) : statusLabel(d.status, d.paid, d.refunded);
   const flash = m ? FLASH[m] : undefined;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
@@ -65,102 +82,24 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <a className={isReceipt ? "on" : ""} href={`${base}?view=receipt`}>Receipt {invoice.receiptNumber}</a>
           </nav>
         )}
-        <article className="invoice">
-          <header>
-            <div>
-              <h2>{d.business.name}</h2>
-              {d.business.address && <p>{d.business.address}</p>}
-              {d.business.phone && <p>{d.business.phone}</p>}
-              {d.business.email && <p>{d.business.email}</p>}
-              {d.business.uen && <p>UEN {d.business.uen}</p>}
+        <InvoiceDoc d={d} isReceipt={isReceipt} label={label} tone={tone} />
+        {linkUrl && !isReceipt && (
+          <section className="panel linkbox" aria-label="Customer link">
+            <header><span>{invoice.paid > 0 ? "Customer links" : "Customer link"}</span>{sent && <span className={`tag ${sent.state === "sent" ? "teal" : "amber"}`}>{sent.state === "sent" ? "Sent to chat" : sent.state === "no_chat" ? "Not sent: no chat" : "Waiting for the bot"}</span>}</header>
+            {invoice.paid > 0 && <p className="note linklabel">Receipt {invoice.receiptNumber}</p>}
+            {invoice.paid > 0 && <CopyLink url={`${linkUrl}?view=receipt`} label="Receipt link" />}
+            {invoice.paid > 0 && <p className="note linklabel">Invoice {invoice.invoiceNumber}</p>}
+            <CopyLink url={linkUrl} />
+            <p className="note">Anyone with {invoice.paid > 0 ? "a link" : "this link"} can see this invoice, so share it only with the customer. It stops working if the invoice is voided or you replace it.{invoice.paid > 0 && " The customer also gets the receipt link in the chat when a payment is recorded."}{sent?.state === "no_chat" && " This customer is not on the chat, so copy the link and send it yourself."}{sent?.state === "sent" && ` Last sent ${new Date(sent.at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone })}.`}</p>
+            <div className="row">
+              {invoice.status === "unpaid" && (process.env.INVOICE_SEND === "1" || process.env.NODE_ENV !== "production") && <form action={sendInvoiceToChat}><input type="hidden" name="id" value={d.id} /><button className="btn" type="submit">{sent?.state === "sent" ? "Send again" : "Send to customer's chat"}</button></form>}
+              <Confirm trigger="Replace link" triggerClass="btn ghost" title="Replace this link?">
+                <p className="note">The current link stops working straight away, even if the customer already has it. A new one is made. Use this if the link went to the wrong person.</p>
+                <form action={replaceInvoiceLink}><input type="hidden" name="id" value={d.id} /><button className="btn danger" type="submit">Yes, replace it</button></form>
+              </Confirm>
             </div>
-            <div className="r">
-              <h2>{isReceipt ? "Receipt" : "Invoice"}</h2>
-              <p><b>{d.number}</b></p>
-              <p><span className={`tag ${tone}`}>{label}</span></p>
-              {isReceipt && <p className="note">For invoice {d.invoiceNumber}</p>}
-            </div>
-          </header>
-          <div className="invmeta">
-            <div>
-              <span className="note">Billed to</span>
-              <p><b>{d.customer.name}</b></p>
-              {d.customer.address && <p className="invnote">{d.customer.address}</p>}
-              {d.customer.phone && <p>{d.customer.phone}</p>}
-              {d.customer.email && <p>{d.customer.email}</p>}
-            </div>
-            <div>
-              <span className="note">Issued</span><p>{longDay(d.issuedOn)}</p>
-              {isReceipt
-                ? <><span className="note">{d.balance > 0 ? "Last payment" : "Paid on"}</span><p>{(d.paidOn ?? d.payments[d.payments.length - 1]?.paidOn) ? longDay((d.paidOn ?? d.payments[d.payments.length - 1]?.paidOn) as string) : ""}</p></>
-                : <><span className="note">Due</span><p>{d.dueOn ? longDay(d.dueOn) : "On receipt"}</p></>}
-            </div>
-            <div>
-              {d.reference && <><span className="note">Reference</span><p>{d.reference}</p></>}
-              {isReceipt && d.method && <><span className="note">Paid by</span><p>{METHODS[d.method] ?? d.method}</p></>}
-              {!isReceipt && d.status === "paid" && d.paidOn && <><span className="note">Paid on</span><p>{longDay(d.paidOn)}</p></>}
-            </div>
-          </div>
-          <table className="tbl">
-            <thead><tr><th>Description</th><th className="r">Quantity</th><th className="r">Price</th><th className="r">Amount</th></tr></thead>
-            <tbody>
-              {d.items.map((it, n) => (
-                <tr key={n}><td>{it.description}</td><td className="r">{it.quantity}</td><td className="r">{money(it.unit_price_cents)}</td><td className="r">{money(it.quantity * it.unit_price_cents)}</td></tr>
-              ))}
-            </tbody>
-            <tfoot>
-              {d.discount > 0 && <tr><td colSpan={3} className="r">Subtotal</td><td className="r">{money(d.subtotal)}</td></tr>}
-              {d.discount > 0 && <tr><td colSpan={3} className="r">Discount</td><td className="r">-{money(d.discount)}</td></tr>}
-              {isReceipt ? (
-                <>
-                  <tr><td colSpan={3} className="r">Invoice total</td><td className="r">{money(d.total)}</td></tr>
-                  {d.payments.map((p, n) => (
-                    <tr key={n} className="paid-line"><td colSpan={3} className="r">Received {longDay(p.paidOn)} by {METHODS[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ""}</td><td className="r">{money(p.amount)}</td></tr>
-                  ))}
-                  <tr><td colSpan={3} className="r"><b>Total received</b></td><td className="r"><b>{money(d.paid)}</b></td></tr>
-                  {d.balance > 0 && <tr><td colSpan={3} className="r"><b>Balance due</b></td><td className="r"><b>{money(d.balance)}</b></td></tr>}
-                </>
-              ) : (
-                <>
-                  <tr><td colSpan={3} className="r"><b>Total</b></td><td className="r"><b>{money(d.total)}</b></td></tr>
-                  {d.status === "unpaid" && d.paid > 0 && <tr className="paid-line"><td colSpan={3} className="r">Paid so far</td><td className="r">-{money(d.paid)}</td></tr>}
-                  {d.status === "unpaid" && <tr><td colSpan={3} className="r"><b>{d.paid > 0 ? "Balance due" : "Amount due"}</b></td><td className="r"><b>{money(d.balance)}</b></td></tr>}
-                  {d.status === "paid" && <tr className="paid-line"><td colSpan={3} className="r">Paid in full</td><td className="r">{money(0)}</td></tr>}
-                  {d.refunded > 0 && <tr className="paid-line"><td colSpan={3} className="r">Refunded to the customer</td><td className="r">{money(d.refunded)}</td></tr>}
-                </>
-              )}
-            </tfoot>
-          </table>
-          {!isReceipt && d.plan.length > 0 && (
-            <div className="planbox">
-              <span className="note">Payment plan</span>
-              <table className="tbl plantbl">
-                <thead><tr><th>Payment</th><th>Due</th><th className="r">Amount</th><th className="r">Status</th></tr></thead>
-                <tbody>
-                  {d.plan.map((s) => (
-                    <tr key={s.seq}>
-                      <td>{s.seq} of {s.of}</td><td>{longDay(s.dueOn)}</td><td className="r">{money(s.amount)}</td>
-                      <td className="r">{s.state === "paid" ? <span className="tag teal">Paid</span> : s.state === "overdue" ? <span className="tag red">Overdue{s.covered > 0 ? `, ${money(s.amount - s.covered)} left` : ""}</span> : s.state === "part" ? <span className="tag amber">{money(s.amount - s.covered)} left</span> : <span className="soft">Due</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {d.notes && <div><span className="note">Note</span><p className="invnote">{d.notes}</p></div>}
-          {!isReceipt && d.status === "unpaid" && (d.payQr || d.payHow) && (
-            <div className="paybox">
-              {d.payQr && <PayQr rows={d.payQr} label={`PayNow QR code for ${money(d.balance)}`} />}
-              <div>
-                <span className="note">How to pay</span>
-                {d.payQr && <p><b>Scan with any banking app to pay {money(d.balance)} by PayNow.</b><br />The amount and invoice number are filled in for you.</p>}
-                {d.payHow && <p className="invnote">{d.payHow}</p>}
-              </div>
-            </div>
-          )}
-          {d.terms && <div><span className="note">Terms</span><p className="invnote">{d.terms}</p></div>}
-          {d.closing && <footer><p>{d.closing}</p></footer>}
-        </article>
+          </section>
+        )}
         {invoice.status === "unpaid" && (
           <RecordPayment id={d.id} total={money(invoice.total)} balance={invoice.balance} paid={money(invoice.paid)} next={invoice.next ? { seq: invoice.next.seq, of: invoice.next.of, due: longDay(invoice.next.dueOn), left: invoice.next.amount - invoice.next.covered } : null} today={today} issuedOn={invoice.issuedOn} customer={invoice.customer.name} methods={Object.entries(METHODS)} />
         )}

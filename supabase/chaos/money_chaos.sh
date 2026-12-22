@@ -141,7 +141,7 @@ admin "select 'invoices: '||count(*)||'  paid: '||count(*) filter (where status=
 select 'paid_cents <> live payments: '||count(*) from public.invoices i where workspace_id='$W' and i.paid_cents <> (select coalesce(sum(amount_cents),0) from public.invoice_payments p where p.invoice_id=i.id and p.reversed_at is null);
 select 'paid invoices not fully covered: '||count(*) from public.invoices where workspace_id='$W' and status='paid' and paid_cents<>total_cents;
 select 'overpaid invoices: '||count(*) from public.invoices where workspace_id='$W' and paid_cents>total_cents;
-select 'void invoices holding money: '||count(*) from public.invoices where workspace_id='$W' and status='void' and (paid_cents>0 or exists (select 1 from public.invoice_payments p where p.invoice_id=invoices.id and p.reversed_at is null));
+select 'void invoices holding money (paid and refunded do not match): '||count(*) from public.invoices where workspace_id='$W' and status='void' and paid_cents <> refunded_cents;
 select 'payments pointing nowhere: '||count(*) from public.invoice_payments p where workspace_id='$W' and not exists (select 1 from public.invoices i where i.id=p.invoice_id);
 select 'duplicate invoice numbers: '||count(*) from (select number from public.invoices where workspace_id='$W' group by number having count(*)>1) x;
 select 'duplicate receipt numbers: '||count(*) from (select receipt_number from public.invoices where workspace_id='$W' and receipt_number is not null group by 1 having count(*)>1) x;

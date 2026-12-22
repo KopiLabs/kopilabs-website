@@ -6,7 +6,7 @@ import {
 import { groupLessons, hourLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { sampleChats } from "@/lib/sample";
+import { sampleChatsFor } from "@/lib/sample";
 import { supabaseServer } from "@/lib/supabase";
 import { createBusiness } from "../actions";
 import { markBooking } from "./booking-actions";
@@ -363,7 +363,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               })}
             </section>
 
-            {lead && !pick && (sampleChats ? <WaitingBox real={queue.length}>{queue.length > 0 && waitingList}</WaitingBox> : (
+            {lead && !pick && (sampleChatsFor(hub.workspace.slug) ? <WaitingBox real={queue.length}>{queue.length > 0 && waitingList}</WaitingBox> : (
               <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
                 <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply from the alert in your Telegram staff chat" : "All answered"}</span></header>
                 {queue.length === 0 ? <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}

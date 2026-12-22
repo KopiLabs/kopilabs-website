@@ -36,6 +36,8 @@ const SAFE_MESSAGES = new Set([
   "Email looks wrong",
   "Not eligible for this level",
   "Trial already used",
+  "Too many bookings from this number. Please contact the business to book more.",
+  "Online booking is busy right now. Please try again later or contact the business.",
 ]);
 export const safeMessage = (e: unknown) => (e instanceof DbError && SAFE_MESSAGES.has(e.message) ? e.message : null);
 

@@ -2,6 +2,63 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 24 Dec 2026: booking caps hold under a rush (Rif)
+
+- Stress test of the live caps found a gap: 30 requests arriving at the same moment on one phone number let 5 to 7 bookings through instead of 5, and a business flood went a little over 60. Web bookings of one business now take turns while the caps are checked (new migration `20261224140000_web_booking_cap_lock.sql`). New stress script `supabase/chaos/booking_caps_chaos.sh`: 3 rounds of 30 simultaneous bookings plus a flood of 120; exactly 5 per phone and exactly 60 per business, 3 runs in a row. Bot impact: none (`bot_book` untouched). Full suite 63 PASS.
+
+## 24 Dec 2026: booking page caps, platform status, security clean-up (Rif)
+
+- **Booking page caps** (`web_book`): a phone number can hold at most 8 upcoming web bookings and make 5 an hour at one business; a business takes at most 60 web bookings and 60 new web customers an hour. Together with the existing 5 per 10 minutes per visitor, one person (or one bot script) can no longer fill a business's calendar by changing phone numbers. Visitors see a readable message. Tested end to end on the local booking address: 5 bookings, the 6th refused with the message.
+- **Platform status**: new `/api/status` (and database function `platform_health()`) reports whether the five scheduled jobs are running and whether the bot answers; 503 on a real problem. Setup for a free email alert in `docs/MONITORING.md`. Found while building it: on the live database the bot's address and secret are not stored, so the bot's every-minute timer does nothing; it shows as a warning until Darell's bot is hosted.
+- **Security advisor**: 12 helper functions now have a fixed `search_path`; trigger helpers can no longer be called through the API. No behaviour change (full suite passes).
+- Bot impact: none. New tests `web_booking_caps.sql`, `platform_health.sql`, `function_hardening.sql` (63 test files pass). Checked: money audit and erase stress script still clean.
+
+## 24 Dec 2026: privacy notice published, privacy runbook (Rif)
+
+- `public/privacy.html` is now the real privacy notice (it was a placeholder): who we are (sole founder, not yet a company), the two roles (business and Kopi Labs), what is collected, who sees it (Supabase, Vercel, the chat app), no advertising or tracking cookies, where it is kept (Singapore), how long (customer records while the business keeps them; invoices and payments 5 years; 90 days after a business leaves), rights, children, security and breaches.
+- New `docs/PRIVACY_RUNBOOK.md`: what to do in a breach, when someone asks for their data or erasure, and when a business leaves. Go-live items 3, 9, 21, 22 updated; item 25 added (register the company, then update the notice).
+- `public/terms.html` is still a placeholder.
+
+## 24 Dec 2026: see and erase everything about one customer (Rif)
+
+- New customer page panel **Personal data > Download their data** (owner and admin): one JSON file with everything held about the customer and their children, to answer a request for a copy of their data. New database function `export_customer_data`.
+- **Delete customer** now goes through one new database function, `erase_customer`, in a single step. Before, it removed the customer, notes, messages and files but left copies of their name, phone and chat id in old lead rows, bot sessions, chat links and the booking's student name, and the private invoice link still opened. Now all of those are removed, their invoice links stop working, and invoices, payments and past bookings stay (the business must keep its accounts; past bookings lose the name). Still blocked while a lesson is coming up.
+- Bot impact: none to the functions. An erased customer who messages the bot again arrives as a new person and goes through the privacy notice and consent again (noted in `docs/BOT_CONTRACT.md` section 9).
+- Tested: new `customer_data_rights.sql` (60 test files pass), and by hand in the browser on a local test business (download, then delete).
+- Stress tested locally (19,000 invoices): a customer with 5,000 messages, 1,500 bookings and 300 invoices exports in 0.1 s (3 MB); 600 customers erased in parallel (8 workers) with invoices, payments and the booking-invoice job running at the same time: no errors, other customers untouched, money audit all zeros. This found one real bug, fixed before merge: an invoice created at the very moment its customer was erased could escape with a live public link. Erase now locks the customer first. New repeatable script `supabase/chaos/erase_chaos.sh` (invoice-during-erase race, five people erasing the same customer, 300 parallel erasures).
+
+## 23 Dec 2026: go-live checklist and privacy notice draft (Rif)
+
+- New `docs/GO_LIVE.md`: what must be true before real customers (domain and `PUBLIC_BASE_URL`, privacy and terms pages, Supabase Pro with backups and a data processing agreement, delete/export one person's data, retention rule, rate limiting on the booking page, the bot's receipt link), checked against the live database, plus what is already in place and what the security advisor said.
+- New `docs/PDPA_SELF_REVIEW.md`: an obligation-by-obligation review against the PDPA (Kopi Labs is a data intermediary for customers' data and an organisation for staff and account data), with gaps and what a lawyer would still need to check. Not legal advice. Adds go-live items 21 to 24 (breach plan, data protection officer, customer contract with a data processing clause, provider agreements).
+- New `docs/PRIVACY_NOTICE_DRAFT.md`: a draft privacy notice that matches what the product does, with blanks and a list of points to confirm. Not published: `public/privacy.html` and `public/terms.html` are unchanged placeholders until the blanks are filled and it is reviewed.
+
+## 23 Dec 2026: receipt link in the customer's payment message (Rif)
+
+- When a payment is recorded the customer already gets a thank-you in the chat. It can now carry a link to their receipt: new bot function `bot_receipt_link` gives the bot the customer's private link (the same one as the invoice, opened on its Receipt tab). Add only; migration `20261223110000_receipt_link.sql`, test `receipt_link.sql`. This finishes the chat side of issue #30.
+- The invoice page now shows the customer link card for paid and partly paid invoices too, with a Copy link for the receipt and one for the invoice, so staff can send a receipt by hand. The Send to customer's chat button stays for unpaid invoices only.
+
+## 23 Dec 2026: stress test fixes, invoice numbers past 9,999 (Rif)
+
+- Found by stress testing booking invoices with 11,000 invoices: invoice 10,000 was numbered INV-1000, the same as invoice 1,000 (receipts the same), because the number was padded with a function that also cuts longer numbers. Numbers are now INV-9999, INV-10000, INV-10001. No business is near 10,000 yet; invoicing every booking could get a busy centre there within a year. Numbers already issued do not change. Migration `20261223100000_invoice_number_width.sql`, test `invoice_numbers.sql`.
+- The booking invoice check now looks again before it starts a booking, so several copies running together stay quiet (the database already stopped a double invoice). The money chaos audit no longer calls a refunded, voided invoice "holding money".
+- Stress results (local): 4,500 booking invoices in 1.3 s; 4 copies of the check plus manual invoices at the same time: every booking invoiced once, no duplicate numbers, no gaps; 2,000 cancellations with 200 paid: 1,800 voided, all paid ones untouched.
+
+## 23 Dec 2026: invoices made from bookings (Rif)
+
+- New setting, off by default, in Invoices > Details: "Create an invoice for each booking automatically". When on, a check every 5 minutes makes an unpaid invoice for each booking made after it was turned on, for a service with a price (not a free trial), when the customer is known and does not hold unused package lessons. The invoice says "From a booking" in the list, has its private link, and is sent to the customer's chat if automatic sending is on too. If the booking is cancelled before the invoice is paid, the invoice is voided; a paid one is left for the team to refund. Booking logic is not changed. Migration `20261222120000_booking_invoices.sql`, test `booking_invoices.sql`.
+
+## 22 Dec 2026: private invoice links, and sending an invoice to the customer's chat (Rif)
+
+- Every unpaid invoice now has one private link (a long random code, never the invoice number) that opens the current invoice with no login, and its receipt once paid. It is made once and stays the same, so a part payment or a correction shows on the same link. It stops working when the invoice is voided or when staff press Replace link. The page is never indexed or cached, and the PDF download works from the same link.
+- On an unpaid invoice, a "Customer link" card shows the link with a Copy button, whether it was sent, Replace link, and Send to customer's chat. Sending only queues the invoice; the chat bot sends it. The send button stays hidden on the live site until the bot side is ready (`INVOICE_SEND=1`). Set `PUBLIC_BASE_URL` to the permanent address before real customers get links.
+- Every new invoice gets its link the moment it is made, and the Invoices list has a Copy link button on each unpaid row. New setting, off by default, in Invoices > Details: "Send new invoices to the customer's chat automatically". When on, an invoice for a customer who has a chat is queued for the bot as soon as it is made (by staff or by the bot); a customer with no chat is left for staff to send by hand. Migration `20261222110000_invoice_auto_send.sql`, test `invoice_auto_send.sql`.
+- New functions for the bot (`bot_due_invoice_messages`, `bot_claim_invoice_message`, `bot_release_invoice_message`, `bot_mark_invoice_unsent`) in `docs/BOT_CONTRACT.md`. Add only; migration `20261222100000_invoice_links.sql`, test `invoice_links.sql`.
+
+## 22 Dec 2026: Inbox sample on for our test business (Rif)
+
+- Jerry's Inbox sample was merged into his booking branch and never reached the live site. It is now on `main`, shown only in our own test business (`rifrif-teach`, list in `src/lib/sample.ts`), on our computers and with `SAMPLE_CHATS=1`. Everyone else, including real businesses, still sees "Inbox" under Coming soon. It is still a sample: made-up parents, nothing saved or sent. No database change.
+
 ## 22 Dec 2026: totals stay right and pages stay fast with thousands of invoices (Rif)
 
 - Found by stress testing with 3,000 invoices and 2,500 payments: the database never returns more than 1,000 rows per request, so the Invoices totals (money owed, invoices this month) and the Payments totals silently stopped counting at 1,000, and the New invoice customer picker stopped at 1,000 customers. Everything that needs a full total now reads in pages until it has all rows.
@@ -18,8 +75,8 @@ What changed on the website, newest first. Add a line here with every pull reque
 ## 21 Dec 2026: Inbox sample for parent chats (Jun Hong)
 
 - **New Inbox page** (`/dashboard/inbox`): chats on the left, the open chat in the middle, the child and next lesson on the right. Reply, take over, close, undo, reopen, search, and choose how long closed chats are kept.
-- **It is a sample.** The parents are made up, nothing is saved to the database and nothing is sent. It shows on the live site too while we are testing. Before real customers use the site, set `sampleChats` to `false` in `src/lib/sample.ts`, or remove the sample. Tutors don't see it.
-- With the sample on, Today shows a short "Waiting for your reply" list that opens the Inbox. Real parents who are waiting are still listed there.
+- **It is a sample.** The parents are made up, nothing is saved to the database and nothing is sent. It is hidden on the live site: `src/lib/sample.ts` shows it only in development, or with `SAMPLE_CHATS=1`. Tutors don't see it.
+- With the sample on, Today shows a short "Waiting for your reply" list that opens the Inbox. The live Today page is unchanged.
 - No database change. The real version needs functions to save a reply and close a chat, and the bot to send replies on Telegram.
 
 ## 21 Dec 2026: New booking asks one question at a time (Jun Hong)

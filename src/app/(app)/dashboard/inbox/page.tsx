@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getHub, vocab } from "@/lib/hub";
-import { sampleChats } from "@/lib/sample";
+import { sampleChatsFor } from "@/lib/sample";
 import { Shell } from "../Shell";
 import { Inbox } from "./Inbox";
 
@@ -10,8 +10,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const { c } = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) redirect("/dashboard");
-  // owner, admin and front desk only; lib/sample.ts turns the sample off
-  if (hub.role === "provider" || !sampleChats) redirect("/dashboard");
+  // owner, admin and front desk only; not on the live site while it is a sample
+  if (hub.role === "provider" || !sampleChatsFor(hub.workspace.slug)) redirect("/dashboard");
   return (
     <Shell hub={hub} v={vocab(hub.workspace)} active="inbox">
       <div className="top"><h1>Inbox</h1></div>

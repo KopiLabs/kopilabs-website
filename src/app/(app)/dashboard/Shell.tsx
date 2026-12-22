@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
 import { lookVars, readLook } from "@/lib/calendar-look";
-import { sampleChats } from "@/lib/sample";
+import { sampleChatsFor } from "@/lib/sample";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
 import { WaitingBadge } from "./inbox/Waiting";
@@ -39,7 +39,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
 
   const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
-  const inbox = sampleChats && !tutor; // a sample for now (lib/sample.ts)
+  const inbox = sampleChatsFor(hub.workspace.slug) && !tutor; // a sample for now: only in the businesses listed in lib/sample.ts, not on the live site for everyone
   const later = (tutor ? ["Inbox"] : solo ? ["Matches", "Inbox"] : ["Leads", "Inbox"]).filter((x) => !(inbox && x === "Inbox")); // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
     <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
