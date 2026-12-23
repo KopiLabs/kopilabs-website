@@ -122,7 +122,8 @@ export function Inbox({ first, canSet, chats, keepDays, messagesHere, at, busine
             </div>
             {state === "closed" ? (
               <div className="pc-own"><p>{chat.closed!.by ? `Closed by ${chat.closed!.by === YOU ? "you" : chat.closed!.by}, ${ago(now - chat.closed!.at)}. The bot is answering this parent.` : `Closed ${ago(now - chat.closed!.at)}, the bot is answering them.`}</p>
-                <button type="button" className="btn primary" onClick={() => { act.reopen(chat.id); setTab("open"); }}>Reopen and reply</button></div>
+                {chat.whatsapp ? <p>On WhatsApp: the Inbox can&apos;t reply there yet, so it can&apos;t be reopened here.</p>
+                  : <button type="button" className="btn primary" onClick={() => { act.reopen(chat.id); setTab("open"); }}>Reopen and reply</button>}</div>
             ) : chat.whatsapp ? (
               <div className="pc-own"><p>On WhatsApp: reply from the Telegram alert for now.</p></div>
             ) : theirs ? (
