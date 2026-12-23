@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
+import { Geist } from "next/font/google";
+import "./public.css";
 
-export const metadata = { title: "Kopi Labs", description: "Clients book themselves. You focus on the work." };
+const geist = Geist({ subsets: ["latin"], display: "swap" });
 
-// DUMMY: no styling on purpose. Replace the pages with your own UI; keep the /api routes.
+export const metadata = { title: "Kopi Labs", description: "Clients book themselves. You focus on the work.", icons: { icon: "/favicon.svg" } };
+
+// The pages customers see: a business's booking link and the tutor list.
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: "system-ui, sans-serif", maxWidth: 720, margin: "2rem auto", padding: "0 1rem" }}>{children}</body>
+      <body className={geist.className}>{children}</body>
     </html>
   );
 }

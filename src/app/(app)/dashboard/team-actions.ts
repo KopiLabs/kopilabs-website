@@ -1,10 +1,10 @@
 "use server";
 // Team and access: invite people with a link, change a role, remove access. The database decides who may do what
 // (owner and admin only; admins are the owner's to manage) and refuses with a coded hint that we turn into a plain sentence.
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
-import { getHub } from "@/lib/hub";
+import { BUSINESS_COOKIE, getHub } from "@/lib/hub";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -64,6 +64,9 @@ export async function acceptInvite(f: FormData) {
   if (!/^[0-9a-f]{64}$/.test(token)) redirect("/dashboard");
   const supabase = await supabaseServer();
   const { data, error } = await supabase.rpc("accept_team_invite", { p_token: token });
-  if (!error && (data === "joined" || data === "already_member")) redirect("/dashboard");
+  if (!error && (data === "joined" || data === "already_member")) {
+    (await cookies()).delete(BUSINESS_COOKIE); // with another business already, ask which one to open: the new one is now in the list
+    redirect("/dashboard");
+  }
   redirect(`/join/${token}?m=${error ? "failed" : data}`);
 }

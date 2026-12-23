@@ -1,4 +1,8 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { bookingQr, shopServices, whatsappNumber } from "@/lib/booking-link";
+import { readShopfront } from "@/lib/shopfronts";
+import { linkBase } from "@/lib/public-doc";
 import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
@@ -24,6 +28,7 @@ const FLASH: Record<string, [string, boolean]> = {
   name: ["Give it a name (up to 80 characters).", false], bizname: ["Give your business a name (2 to 80 characters).", false],
   toolong: ["That's too long.", false], bizphone: ["That phone number looks wrong.", false], number: ["Pick a value from the list.", false],
   slug: ["That link can't be used. Use 3 to 40 small letters, numbers or dashes.", false], slug_taken: ["Another business already uses that link.", false],
+  whatsapp: ["That WhatsApp number looks wrong. Use a mobile number, like 9123 4567 or +60 12 345 6789.", false],
   email: ["That email looks wrong.", false], faq_len: ["A question (up to 120 letters) and an answer (up to 1000) are both needed.", false],
   duration: ["Length must be between 5 and 480 minutes.", false], capacity: ["How many people at once must be between 1 and 100.", false],
   hours: ["Each time block needs a start and an end, and the end must be after the start. Nothing was changed.", false],
@@ -105,11 +110,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const service = services.find((x) => x.id === edit), provider = providers.find((x) => x.id === edit), hoursFor = activeProviders.find((x) => x.id === edit);
   const editing = (here.id === "services" && (edit === "new" || !!service)) || (here.id === "team" && ((edit === "new" && !solo) || !!provider)) || (here.id === "hours" && !!hoursFor);
 
+  const link = here.id === "business" ? `${linkBase((await headers()).get("host"))}/${biz.slug}` : "";
   return (
     <SettingsFrame hub={hub} v={v} at={here.id} steps={steps}>
       {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
 
-      {here.id === "business" && <Business key={JSON.stringify(biz)} biz={biz} owner={owner} clients={v.clients} />}
+      {here.id === "business" && <Business key={JSON.stringify({ ...biz, settings: { ...biz.settings, shopfront: undefined } })} biz={biz} owner={owner} clients={v.clients} link={link} qr={await bookingQr(link)}
+        shop={{ name: biz.name, kind: w.template ?? "general", address: biz.address ?? "", hours: biz.hours ?? "", phone: biz.phone ?? "", look: biz.settings?.calendar_look, shopfront: readShopfront(biz.settings?.shopfront),
+          services: shopServices(svcR.data ?? []), telegram: "#", whatsapp: whatsappNumber(biz.settings?.whatsapp_number ?? "") && "#" }} />}
       {here.id === "theme" && <Theme raw={w.look} owner={owner} session={v.session} />}
       {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
       {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}

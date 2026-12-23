@@ -13,7 +13,7 @@ export default async function ForgotPage({ searchParams }: { searchParams: Promi
       <form className="auth-card" action={sendReset}>
         <Logo />
         <h1>Forgot your password?</h1>
-        <p className="sub">We'll email you a link. Open it in this same browser.</p>
+        <p className="sub">We'll email you a link to set a new one.</p>
         {sent && <div className="info">If that email has an account, the link is on its way.</div>}
         {e && MESSAGES[e] && <div className="alert" role="alert">{MESSAGES[e]}</div>}
         <div className="field">

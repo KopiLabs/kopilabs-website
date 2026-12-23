@@ -1354,3 +1354,42 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .nbgrid button:disabled { opacity: .4; cursor: not-allowed; }
 @media (max-width: 480px) { .moveask .two { grid-template-columns: 1fr; } } /* half a phone is too narrow for these */
 .nbgrid button small { display: block; font-weight: 500; font-size: 12px; }
+
+/* "Which business?": one login, several businesses. Each tile is in that business's own colour. */
+.pickbiz { width: 100%; max-width: 720px; text-align: center; }
+.pickbiz h1 { margin: 28px 0 4px; font-size: 26px; }
+.pickbiz > p { margin: 0 0 28px; color: var(--ink2); overflow-wrap: anywhere; }
+.pickbiz ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 0 0 32px; padding: 0; list-style: none; }
+.pickbiz li button { display: flex; flex-direction: column; align-items: center; width: 176px; height: 100%; padding: 20px 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.pickbiz li form { height: 100%; }
+.pickbiz li button:hover { border-color: var(--c-band); background: var(--c-tint); }
+.pickbiz li button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.pickbiz .mark { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 14px; border-radius: 18px; background: var(--c-band); color: var(--c-on); font-size: 30px; font-weight: 600; }
+.pickbiz .plain .mark { background: var(--espresso); color: #fff; }
+.pickbiz li b { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.pickbiz li small { margin-top: 4px; font-size: 13px; color: var(--ink2); }
+@media (max-width: 480px) {
+  .pickbiz li, .pickbiz li button { width: 100%; }
+  .pickbiz li button { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; padding: 12px; text-align: left; }
+  .pickbiz .mark { grid-row: 1 / 3; width: 52px; height: 52px; margin: 0; border-radius: 12px; font-size: 19px; }
+  .pickbiz li b { align-self: end; }
+}
+
+/* Settings > Business: the booking link to copy, and its QR code */
+.setbody .booklink { grid-template-columns: 1fr auto; align-items: center; margin-top: 18px; }
+.setbody .booklink h3 { grid-column: 1 / -1; }
+.booklink p { margin: 0 0 12px; }
+.booklink .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.booklink img { border: 1px solid var(--line); border-radius: 10px; }
+@media (max-width: 560px) { .setbody .booklink { grid-template-columns: minmax(0, 1fr); } .booklink img { justify-self: center; } }
+
+/* Settings > Business: pick a shopfront. Each card holds the real booking page, drawn small. */
+.setbody .shoppick { display: block; margin-top: 18px; container-type: inline-size; }
+.shoppick form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+@container (max-width: 580px) { .shoppick form { grid-template-columns: 1fr 1fr; } }
+.shopcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--panel); }
+.shopcard.on { border-color: var(--c-mark, var(--teal)); background: var(--c-tint, var(--teal-bg)); }
+.shopcard .mini { position: relative; align-self: center; width: 118px; max-width: 100%; height: 222px; margin-bottom: 6px; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); }
+.shopcard .mini .door { position: absolute; top: 0; left: 50%; width: 390px; min-height: 734px; margin-left: -195px; transform: scale(.3026); transform-origin: 50% 0; }
+.shopcard .btn, .shopcard .now { margin-top: auto; }
+.shopcard .now { padding: 8px 0; font-weight: 600; }
