@@ -52,7 +52,9 @@ begin
     (wa, a9, 'in',  'the first chat',          now() - y - interval '2 months'),   -- goes: its chat closed 13 months ago
     (wa, a9, 'in',  'the second chat',         now() - interval '6 months'),       -- stays: that one closed 5 months ago
     (wa, a5, 'in',  'after the close',         now() - interval '1 month'),        -- stays: written after it closed
-    (wa, a6, 'in',  'no chat row',             now() - y - interval '2 months'),   -- stays: not from a chat
+    (wa, a5, 'in',  'long after, still old',   now() - y - interval '10 days'),    -- goes: after the close, 12 months old
+    (wa, a6, 'in',  'no chat row',             now() - y - interval '2 months'),   -- goes: 12 months old, in no chat
+    (wa, a6, 'in',  'no chat row, recent',     now() - interval '2 months'),       -- stays
     (wa, a7, 'in',  'a day short',             now() - y - interval '1 month'),    -- stays
     (wa, a8, 'in',  'a day over',              now() - y - interval '1 month'),    -- goes
     (wb, b1, 'in',  'B recent',                now() - interval '2 months'),       -- stays
@@ -70,7 +72,7 @@ begin
   select count(*) into b_threads from staff_threads where workspace_id = wb;
 
   n := public.inbox_retention_sweep();
-  if n <> 5 then raise exception 'FAIL: the sweep deleted % messages, not 5', n; end if;
+  if n <> 7 then raise exception 'FAIL: the sweep deleted % messages, not 7', n; end if;
   if exists (select 1 from messages where workspace_id = wa and contact_id = a9 and body = 'the first chat') then
     raise exception 'FAIL: asking again kept the earlier chat past 12 months'; end if;
   if not exists (select 1 from messages where workspace_id = wa and contact_id = a9 and body = 'the second chat')
@@ -96,8 +98,11 @@ begin
     raise exception 'FAIL: a reopened chat was swept (its last close is over 12 months ago)'; end if;
   if not exists (select 1 from messages where workspace_id = wa and contact_id = a5 and body = 'after the close') then
     raise exception 'FAIL: a message written after the close went'; end if;
-  if not exists (select 1 from messages where workspace_id = wa and contact_id = a6) then
-    raise exception 'FAIL: a message with no chat row went'; end if;
+  if exists (select 1 from messages where workspace_id = wa and contact_id = a6 and body = 'no chat row')
+     or exists (select 1 from messages where workspace_id = wa and contact_id = a5 and body = 'long after, still old') then
+    raise exception 'FAIL: a 12-month-old message in no chat was kept (review 23 Dec)'; end if;
+  if not exists (select 1 from messages where workspace_id = wa and contact_id = a6 and body = 'no chat row, recent') then
+    raise exception 'FAIL: a recent message with no chat row went'; end if;
   if not exists (select 1 from messages where workspace_id = wa and contact_id = a7)
      or not exists (select 1 from staff_threads where workspace_id = wa and contact_id = a7) then
     raise exception 'FAIL: a chat closed a day short of 12 months was swept'; end if;

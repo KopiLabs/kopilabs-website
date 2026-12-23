@@ -12,7 +12,9 @@
 -- What stays:
 --   - an open chat (status 'staff'), however old, and a reopened one: all of it, until 12 months after it closes (a
 --     reopen drops the closes inside the reopened chat);
---   - messages written after the last close, and every other parent's;
+--   - a message written after the last close, or with no chat at all, until it is 12 months old (review 23 Dec: it
+--     was kept forever), unless an open chat holds it;
+--   - every other parent's;
 --   - everything else about the parent (contact, bookings, consent, invoices). Erasing a customer is its own step.
 -- Runs every day at 03:15 Singapore time (19:15 UTC) by Supabase Cron, as "kopi-bot-inbox-retention", so the
 -- 7-day cleanup of the bot jobs' run history (20261218100000_bot_hosting.sql) covers it too. Service role only.
@@ -57,7 +59,7 @@ create trigger staff_threads_inbox_chat_ends
 
 create function public.inbox_retention_sweep() returns int
 language plpgsql security definer set search_path = public as $$
-declare n int;
+declare n int; more int;
 begin
   -- the closes 12 months ago or more: the messages up to the last of them go, per parent
   with ended as (
@@ -70,6 +72,17 @@ begin
    using last l
    where m.workspace_id = l.workspace_id and m.contact_id = l.contact_id and m.created_at <= l.closed_at;
   get diagnostics n = row_count;
+  -- 12 months old and in no chat that is open or closed less than 12 months ago (written after the last close, or
+  -- with no chat row): it goes too
+  delete from messages m
+   where m.created_at <= now() - interval '12 months'
+     and not exists (select 1 from inbox_chat_ends e where e.workspace_id = m.workspace_id
+                       and e.contact_id = m.contact_id and e.closed_at >= m.created_at)
+     and not exists (select 1 from staff_threads t where t.workspace_id = m.workspace_id
+                       and t.contact_id = m.contact_id and t.status = 'staff'
+                       and m.created_at >= coalesce(t.chat_began_at, t.handed_off_at));
+  get diagnostics more = row_count;
+  n := n + more;
   -- A chat reopened or handed over again meanwhile has status 'staff' and is left alone: the delete re-checks the
   -- row after any update that came first.
   delete from staff_threads t
