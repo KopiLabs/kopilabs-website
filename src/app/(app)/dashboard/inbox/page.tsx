@@ -6,8 +6,10 @@ import { loadInbox } from "./load";
 
 export const dynamic = "force-dynamic";
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
-  const { c } = await searchParams;
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string; b?: string }> }) {
+  const { c, b } = await searchParams;
+  // [Open in Inbox] names the business: open it first if they're a member (inbox/open), else the picker
+  if (b) redirect(`/dashboard/inbox/open?b=${encodeURIComponent(b)}${c ? `&c=${encodeURIComponent(c)}` : ""}`);
   const hub = await getHub();
   if (!hub.workspace) redirect("/dashboard");
   // owner, admin and front desk only
