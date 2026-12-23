@@ -13,8 +13,9 @@ const Icon = ({ d }: { d: string }) => <svg width="18" height="18" viewBox="0 0 
 const EMPTY: Record<Tab, string> = { open: "No open chats. When someone asks the bot for a person, they show here.", yours: "You aren't answering anyone right now.", closed: "No closed chats." };
 
 // at: the server's time when it read the chats, so the first paint (before the clock ticks here) shows the right times;
-// messagesHere: the customers' messages are saved here (else each chat says they reach staff on Telegram)
-export function Inbox({ first, canSet, chats, keepDays, messagesHere, at }: { first: string | null; canSet: boolean; chats: Chat[]; keepDays: number; messagesHere: boolean; at: number }) {
+// messagesHere: the customers' messages are saved here (else each chat says they reach staff on Telegram);
+// business: the open business these chats are from (page.tsx, getHub), so a button pressed here can't save to another one
+export function Inbox({ first, canSet, chats, keepDays, messagesHere, at, business }: { first: string | null; canSet: boolean; chats: Chat[]; keepDays: number; messagesHere: boolean; at: number; business: string }) {
   const { now: ticked, drafts, undoId, taking, error, busy } = useChats(), now = ticked || at;
   const router = useRouter();
   const [openId, setOpenId] = useState(first);
@@ -37,7 +38,7 @@ export function Inbox({ first, canSet, chats, keepDays, messagesHere, at }: { fi
   const next = nextFor(openId), undone = chats.find((c) => c.id === undoId);
   const left = chat && state === "done" ? Math.max(0, (chat.ends ?? now) - now) : 0;
 
-  useEffect(() => { showChats(chats, keepDays); }, [chats, keepDays]);
+  useEffect(() => { showChats(chats, keepDays, business); }, [chats, keepDays, business]);
   // read the chats again after every button, and every 10 seconds while the page is in view
   useEffect(() => {
     whenChanged(() => router.refresh());

@@ -1,4 +1,4 @@
-// Server only. The Inbox's chats for the signed-in person's own business: who is with the team (staff_threads), what was said
+// Server only. The Inbox's chats for the business the signed-in person has open (getHub): who is with the team (staff_threads), what was said
 // (messages), the customer and their child, and the child's next lesson. Everything runs as that person, so the database's row
 // rules decide what comes back (owner, admin and front desk can read all of it; page.tsx keeps tutors out).
 import { addDays, ASKED, ymdIn, type Workspace } from "@/lib/hub";
