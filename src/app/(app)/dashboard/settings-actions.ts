@@ -1,9 +1,12 @@
 "use server";
 // Settings: business name, services, team, weekly hours, the business's own Telegram bot. These save as the signed-in owner/admin,
 // so row level security decides who may write. Messages come from fixed codes. Every action returns to the section it came from.
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { getHub } from "@/lib/hub";
+import { whatsappOk } from "@/lib/booking-link";
+import { SHOPFRONTS } from "@/lib/shopfronts";
 
 type Section = "business" | "rules" | "services" | "team" | "hours" | "bot" | "privacy";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -13,12 +16,29 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const cents = (v: string) => (v === "" ? 0 : /^\d{1,5}(\.\d{1,2})?$/.test(v) ? Math.round(Number(v) * 100) : null);
 const BOT_TOKEN = /^(\d{5,15}):[A-Za-z0-9_-]{30,60}$/;
 // `edit` keeps that form open, so a mistake can be fixed where it was made.
-const done = (s: Section, code: string, edit?: string): never => redirect(`/dashboard/settings?s=${s}&m=${code}${edit ? `&edit=${edit}` : ""}`);
+// The browser keeps a copy of each page by its address, so without revalidatePath a second save in a row shows the old copy.
+const done = (s: Section, code: string, edit?: string): never => {
+  revalidatePath("/dashboard", "layout");
+  redirect(`/dashboard/settings?s=${s}&m=${code}${edit ? `&edit=${edit}` : ""}`);
+};
 
 async function staff(s: Section) {
   const hub = await getHub();
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) return done(s, "denied");
   return { w: hub.workspace, owner: hub.role === "owner", supabase: await supabaseServer() };
+}
+
+// How the booking page looks. Owner only (the database says so too); the other settings are kept as they are.
+export async function saveShopfront(f: FormData) {
+  const { w, owner, supabase } = await staff("business");
+  if (!owner) done("business", "owner");
+  const shopfront = str(f, "shopfront");
+  if (!Object.hasOwn(SHOPFRONTS, shopfront)) done("business", "failed");
+  const { data: cur, error: e0 } = await supabase.from("workspaces").select("settings").eq("id", w.id).maybeSingle();
+  if (e0 || !cur) done("business", "failed"); // never save over settings that didn't load
+  const { data, error } = await supabase.from("workspaces").update({ settings: { ...((cur!.settings as object) ?? {}), shopfront } }).eq("id", w.id).select("id");
+  if (error || !data?.length) done("business", "failed");
+  revalidatePath("/dashboard", "layout"); // no redirect: the page stays where it is and the new one shows as "In use"
 }
 
 // Owner only (the database says so too). Changing the words changes what the dashboard, booking page and bot call things.
@@ -31,7 +51,10 @@ export async function saveBusiness(f: FormData) {
   if (address.length > 200 || hours.length > 200) done("business", "toolong");
   if (phone && !/^[0-9 +()-]{6,20}$/.test(phone)) done("business", "bizphone");
   if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) done("business", "slug");
-  const { data: cur } = await supabase.from("workspaces").select("short_name,labels").eq("id", w.id).maybeSingle();
+  const whatsapp = str(f, "whatsapp");
+  if (whatsapp && !whatsappOk(whatsapp)) done("business", "whatsapp");
+  const { data: cur, error: e0 } = await supabase.from("workspaces").select("short_name,labels,settings").eq("id", w.id).maybeSingle();
+  if (e0 || !cur) done("business", "failed"); // never save over settings that didn't load
   const labels: Record<string, string> = { ...((cur?.labels as Record<string, string>) ?? {}) };
   for (const [field, key] of WORDS) {
     if (!f.has(field)) continue; // the words are no longer edited here; leave what is saved untouched
@@ -43,7 +66,7 @@ export async function saveBusiness(f: FormData) {
   // the short name starts as a copy of the name; keep it in step unless someone gave it its own value
   const same = !cur?.short_name || cur.short_name === w.name;
   const { data, error } = await supabase.from("workspaces")
-    .update({ name, address, phone, hours, slug, labels, ...(same ? { short_name: name } : {}) }).eq("id", w.id).select("id");
+    .update({ name, address, phone, hours, slug, labels, settings: { ...((cur!.settings as object) ?? {}), whatsapp_number: whatsapp }, ...(same ? { short_name: name } : {}) }).eq("id", w.id).select("id");
   if (error) done("business", error.message.includes("slug_key") ? "slug_taken" : error.message.includes("slug") ? "slug" : "failed");
   done("business", data?.length ? "saved" : "failed");
 }

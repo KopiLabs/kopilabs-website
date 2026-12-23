@@ -2,6 +2,25 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 23 Dec 2026: password reset works in any browser (Jun Hong)
+
+- **Fixed:** the link in the reset email only worked in the browser that asked for it. Opened anywhere else, such as on a phone, it said "That email link didn't work". Now it opens in any browser.
+- **The reset page says whose password it is.** An old or used link says so, with a button to send a new one. Setting the password you already have tells you that you can log in with it.
+- **Resets asked for on a laptop (`localhost`)** open on the live site, because Supabase only allows links to go there. The home page passes them on to the reset page.
+- No database change, and no change to the Supabase settings. Bot impact: none.
+
+## 23 Dec 2026: pick a business at login, and a booking link page (Jun Hong)
+
+- **One login, several businesses:** after logging in, someone who belongs to more than one business is asked which one to open. "Switch business" is in the menu. People with one business see no change. Before this, the dashboard always opened the first business they joined.
+- **Two tabs can't mix businesses up:** after switching in one tab, the other tab moves to the new business when you go back to it, so nothing is saved to the wrong one.
+- **Booking link page (`/<link name>`):** a small shopfront in the business's own theme, with Telegram and WhatsApp buttons, its first four services and prices, hours and address. It replaces the unstyled web form, which is switched off but kept in the code. Prices were already public on the old form; a price left empty is not shown.
+- **Fixed in Settings:** saving a second time in a row worked, but the screen kept showing the old values. It now updates every time.
+- **Four shopfronts to pick from** in Settings > Business: Simple (the default), Shophouse, Lit window and Hawker stall. Owners only. The choice is saved in `workspaces.settings.shopfront`.
+- **On a laptop without the server key,** staff who are logged in can still preview their own business's booking page. The Telegram button there does nothing.
+- **Settings > Business:** the booking link to copy, its QR code to download, and an optional WhatsApp number. Without a number there is no WhatsApp button.
+- **Needs on Vercel:** `SUPABASE_SERVICE_ROLE_KEY` (already used by the old page). Set `PUBLIC_BASE_URL` before printing QR codes, so they hold the permanent address.
+- No database change. **Bot impact:** the page opens a business's own bot with `?start=web` or `?start=qr`, and the shared bot with `?start=<link name>`. See `docs/WEB_CONTRACT.md`.
+
 ## 22 Dec 2026: Inbox for every business, empty until it is connected (Jun Hong)
 
 - **The Inbox is in the menu of every business** for the owner, admin and front desk (not tutors). It is empty and says it isn't connected yet, with a link to Today, where people waiting for a reply already show.

@@ -7,7 +7,7 @@ type T = { slug: string; name: string; headline: string; subjects: string[]; lev
 export default async function Tutors() {
   const tutors = await rpc<T[]>("web_list_tutors", { p_limit: 50 });
   return (
-    <main>
+    <main className="plainpage">
       <h1>Tutors</h1>
       {tutors.length === 0 && <p>No tutors listed yet.</p>}
       <ul>

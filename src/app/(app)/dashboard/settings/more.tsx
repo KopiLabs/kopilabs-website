@@ -1,10 +1,14 @@
 // The Business, Booking rules, FAQ and Privacy sections. All of these are settings the database and bot already understand.
-import { saveBusiness, savePrivacy, saveRules } from "../settings-actions";
+import { saveBusiness, savePrivacy, saveRules, saveShopfront } from "../settings-actions";
+import { Shopfront } from "../../../(public)/[slug]/Shopfront";
+import { SHOPFRONTS, type Shop, type ShopfrontId } from "@/lib/shopfronts";
+import { CopyLink } from "../invoices/[id]/CopyLink";
 import { Head } from "./head";
+import { UseThis } from "./UseThis";
 
 export type Biz = {
   name: string; address: string | null; phone: string | null; hours: string | null; slug: string; labels: Record<string, string> | null;
-  settings: { cancel_cutoff_hours?: number; buffer_between_bookings_min?: number; reminders_hours?: number[] } | null;
+  settings: { cancel_cutoff_hours?: number; buffer_between_bookings_min?: number; reminders_hours?: number[]; whatsapp_number?: string; shopfront?: string; calendar_look?: unknown } | null;
   pdpa_contact_name: string; pdpa_contact_email: string;
 };
 export type Faq = { id: string; title: string; keywords: string[] | null; answer: string };
@@ -13,7 +17,9 @@ const OwnerOnly = () => <p className="note">Only the owner can change these.</p>
 const choices = (usual: number[], now: number) => [...new Set([...usual, now])].sort((a, b) => a - b);
 const hrs = (h: number) => (h === 0 ? "Off" : h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"} before` : `${h} hour${h === 1 ? "" : "s"} before`);
 
-export function Business({ biz, owner, clients }: { biz: Biz; owner: boolean; clients: string }) {
+// link: the public page that sends people to Telegram or WhatsApp; qr: the same page as a picture (it adds ?from=qr)
+// shop: what the booking page shows, for the small pictures of each shopfront
+export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; owner: boolean; clients: string; link: string; qr: string; shop: Shop }) {
   return (
     <>
       <Head sign="business" title="Business" line={<>{clients} see this when they book, on your booking page and in the bot.</>} />
@@ -28,14 +34,46 @@ export function Business({ biz, owner, clients }: { biz: Biz; owner: boolean; cl
             <label className="fl">Phone<input className="input" name="phone" maxLength={20} inputMode="tel" defaultValue={biz.phone ?? ""} /></label>
             <label className="fl">Opening hours<input className="input" name="hours" maxLength={200} defaultValue={biz.hours ?? ""} placeholder="Mon to Sat, 10am to 8pm" /></label>
           </div>
-          <label className="fl">Booking page link
+          <label className="fl">WhatsApp number for bookings (optional)<input className="input" name="whatsapp" maxLength={20} inputMode="tel" defaultValue={biz.settings?.whatsapp_number ?? ""} placeholder="9123 4567" />
+            <span className="note">Adds a WhatsApp button to your booking page. Messages go to this number and your team replies. Leave empty for no button.</span>
+          </label>
+          <label className="fl">End of your booking link
             <span className="prefix"><span>/</span><input className="input" name="slug" minLength={3} maxLength={40} required pattern="[a-z0-9][a-z0-9\-]*[a-z0-9]" defaultValue={biz.slug} /></span>
-            <span className="note">Small letters, numbers and dashes. If you change it, old links and QR codes stop working. <a href={`/${biz.slug}`} target="_blank" rel="noreferrer">Open your page</a></span>
+            <span className="note">Small letters, numbers and dashes. If you change it, old links and QR codes stop working.</span>
           </label>
           </div>
         </fieldset>
         {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
       </form>
+      <section className="setbox booklink" aria-labelledby="booklink">
+        <h3 id="booklink">Your booking link</h3>
+        <div>
+          <p>Share this link or QR code. Customers open it to book on Telegram{biz.settings?.whatsapp_number ? " or WhatsApp" : ", or on WhatsApp if you add a number above"}.</p>
+          <CopyLink url={link} label="Your booking link" />
+          <div className="acts">
+            <a className="btn" href={link} target="_blank" rel="noreferrer">Open the page</a>
+            <a className="btn" href={qr} download={`${biz.slug}-booking-qr.png`}>Download QR code</a>
+          </div>
+        </div>
+        <img src={qr} width={148} height={148} alt="QR code for your booking link" />
+      </section>
+      <section className="setbox shoppick" aria-labelledby="shoppick">
+        <h3 id="shoppick">How your booking page looks</h3>
+        <p className="note">These show your own services and colours. Change the colours in <a href="/dashboard/settings?s=theme">Theme</a>.</p>
+        <form action={saveShopfront}>
+          {(Object.keys(SHOPFRONTS) as ShopfrontId[]).map((id) => {
+            const on = shop.shopfront === id;
+            return (
+              <div key={id} className={`shopcard${on ? " on" : ""}`}>
+                <div className="mini" aria-hidden inert><Shopfront shop={{ ...shop, shopfront: id }} demo /></div>
+                <b>{SHOPFRONTS[id].name}</b>
+                <span className="note">{SHOPFRONTS[id].line}</span>
+                {on ? <span className="now">In use</span> : owner && <UseThis id={id} name={SHOPFRONTS[id].name} />}
+              </div>
+            );
+          })}
+        </form>
+      </section>
     </>
   );
 }

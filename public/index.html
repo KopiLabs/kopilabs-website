@@ -22,6 +22,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kopi Labs · Bookings that sort themselves out</title>
+<!-- Password-reset emails asked for on a laptop (localhost) land here, not on the reset page: pass them on. -->
+<script>if (/[#&](type=recovery|error_code=otp_expired)(&|$)/.test(location.hash)) location.replace("/reset" + location.hash);</script>
 <!-- link preview when the page is shared in Telegram or WhatsApp.
      TODO(team): make og:image a full https:// address once the domain is final. -->
 <meta property="og:type" content="website">

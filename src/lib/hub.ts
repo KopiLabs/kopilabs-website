@@ -19,9 +19,15 @@ export type Workspace = {
 // The database's plan names, as customers know them from the pricing page.
 export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
 type Role = "owner" | "admin" | "front_desk" | "provider";
-export type Hub = { userId: string; email: string } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
+// many: this login belongs to more than one business, so the menu offers "Switch business"
+export type Hub = { userId: string; email: string; many?: boolean } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
 
-export const getHub = cache(async (): Promise<Hub> => {
+// Which business someone with several has opened. Only a choice, never a permission: it counts only if they belong to that business.
+export const BUSINESS_COOKIE = "kopi_business";
+export const BUSINESS_COOKIE_SET = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const; // readable by SameBusiness.tsx
+
+// Everyone's businesses, oldest first.
+export const myBusinesses = cache(async () => {
   const supabase = await supabaseServer();
   const {
     data: { user },
@@ -31,11 +37,19 @@ export const getHub = cache(async (): Promise<Hub> => {
     .from("members")
     .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look)")
     .eq("user_id", user.id)
-    .order("created_at")
-    .limit(1);
-  const row = data?.[0] as unknown as { role: Role; workspace: Workspace } | undefined;
-  if (!row?.workspace) return { userId: user.id, email: user.email ?? "", role: null, workspace: null };
-  return { userId: user.id, email: user.email ?? "", role: row.role, workspace: row.workspace };
+    .order("created_at");
+  const list = ((data ?? []) as unknown as { role: Role; workspace: Workspace | null }[]).filter((x): x is { role: Role; workspace: Workspace } => !!x.workspace);
+  return { userId: user.id, email: user.email ?? "", list };
+});
+
+export const getHub = cache(async (): Promise<Hub> => {
+  const { userId, email, list } = await myBusinesses();
+  if (!list.length) return { userId, email, role: null, workspace: null };
+  if (list.length === 1) return { userId, email, ...list[0] };
+  const chosen = (await cookies()).get(BUSINESS_COOKIE)?.value;
+  const row = list.find((x) => x.workspace.id === chosen);
+  if (!row) redirect("/dashboard/choose"); // several businesses and none picked yet: ask
+  return { userId, email, many: true, ...row };
 });
 
 // One fixed word list for every kind of business, so the product reads the same everywhere and we never have to guess what a business
