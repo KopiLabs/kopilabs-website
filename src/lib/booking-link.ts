@@ -39,30 +39,27 @@ export const shopServices = (all: (ShopService & { is_trial: boolean; active: bo
 export const previewOnly = () => !process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // What the page shows. null = no business has this link.
-// Telegram: the business's own bot if it is on (told where the customer came from), else the shared Kopi Labs bot (told which business).
+// Telegram: only the business's own bot, when it is on (told where the customer came from). With none, no Telegram button: the shared
+// Kopi Labs bot can't take a business's bookings yet (it isn't run on the live backend), so it would answer nothing useful.
 export async function bookingDoor(slug: string, from: string): Promise<BookingDoor | null> {
   if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/i.test(slug)) return null;
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url) throw new Error("Server is not configured");
   const preview = previewOnly();
   const db = key ? createClient(url, key, { auth: { persistSession: false } }) : await supabaseServer();
-  const [biz, shared] = await Promise.all([
-    db.from("workspaces").select("name,slug,template,address,hours,phone,settings,services(name,price_cents,duration_min,is_trial,active),channels!channels_workspace_id_fkey(id,type,status)").eq("slug", slug.toLowerCase()).maybeSingle(),
-    db.from("channels").select("id").is("workspace_id", null).eq("type", "telegram").eq("status", "active").order("created_at").limit(1),
-  ]);
+  const biz = await db.from("workspaces").select("name,slug,template,address,hours,phone,settings,services(name,price_cents,duration_min,is_trial,active),channels!channels_workspace_id_fkey(id,type,status)").eq("slug", slug.toLowerCase()).maybeSingle();
   if (preview && biz.error) return null; // logged out: the page asks them to log in
-  if (biz.error || shared.error) throw new Error("The booking page didn't load");
+  if (biz.error) throw new Error("The booking page didn't load");
   if (!biz.data) return null;
   const b = biz.data, settings = (b.settings ?? {}) as { calendar_look?: unknown; whatsapp_number?: unknown; shopfront?: unknown };
   const own = b.channels.find((c) => c.type === "telegram" && c.status === "active")?.id as string | undefined;
-  const channel = own ?? (shared.data[0]?.id as string | undefined);
-  const bot = channel && !preview ? await botUsername(channel).catch(() => "") : "";
+  const bot = own && !preview ? await botUsername(own).catch(() => "") : "";
   const number = typeof settings.whatsapp_number === "string" ? whatsappNumber(settings.whatsapp_number) : null;
   return {
     name: b.name, address: b.address ?? "", hours: b.hours ?? "", phone: b.phone ?? "", look: settings.calendar_look,
     kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services: shopServices(b.services),
     preview,
-    telegram: preview ? "#" : bot ? `https://t.me/${bot}?start=${own ? (/^[a-z0-9-]{1,24}$/.test(from) ? from : "web") : b.slug}` : null,
+    telegram: preview ? (own ? "#" : null) : bot ? `https://t.me/${bot}?start=${/^[a-z0-9-]{1,24}$/.test(from) ? from : "web"}` : null,
     whatsapp: number ? `https://wa.me/${number}?text=${encodeURIComponent(`Hi ${b.name}, I'd like to book.`)}` : null,
   };
 }

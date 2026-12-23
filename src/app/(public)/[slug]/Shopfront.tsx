@@ -60,7 +60,7 @@ export function Shopfront({ shop, demo = false }: { shop: Shop; demo?: boolean }
   const name = <Name className="name">{shop.name}</Name>;
   const more = left > 0 && <p className="rest">and {left} more in the chat</p>;
   const none = ways.length === 0 && (
-    <p className="none">You can&apos;t book from this page yet. {shop.phone ? <>Please call <a href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>{shop.phone}</a>.</> : "Please contact us directly."}</p>
+    <p className="none">Chat booking is coming soon. {shop.phone ? <>Please call <a href={`tel:${shop.phone.replace(/[^\d+]/g, "")}`}>{shop.phone}</a>.</> : "Please contact us directly."}</p>
   );
   const buttons = <>{none}{ways.map((w) => link(w, "way", <>{w.icon}<span><b>Book on {w.name}</b><small>{w.line}</small></span>{style === "simple" && <svg className="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m9 5 7 7-7 7" /></svg>}</>))}</>;
   const about = (shop.hours || shop.address) && <div className="about">{shop.hours && <p>{shop.hours}</p>}{shop.address && <p>{shop.address}</p>}</div>;

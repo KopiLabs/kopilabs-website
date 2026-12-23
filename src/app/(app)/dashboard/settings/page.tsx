@@ -119,7 +119,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
       {here.id === "business" && <Business key={JSON.stringify({ ...biz, settings: { ...biz.settings, shopfront: undefined } })} biz={biz} owner={owner} clients={v.clients} link={link} qr={await bookingQr(link)}
         shop={{ name: biz.name, kind: w.template ?? "general", address: biz.address ?? "", hours: biz.hours ?? "", phone: biz.phone ?? "", look: biz.settings?.calendar_look, shopfront: readShopfront(biz.settings?.shopfront),
-          services: shopServices(svcR.data ?? []), telegram: "#", whatsapp: whatsappNumber(biz.settings?.whatsapp_number ?? "") && "#" }} />}
+          services: shopServices(svcR.data ?? []), telegram: bots.some((b) => b.status === "active") ? "#" : null, whatsapp: whatsappNumber(biz.settings?.whatsapp_number ?? "") && "#" }} />}
       {here.id === "theme" && <Theme raw={w.look} owner={owner} session={v.session} />}
       {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
       {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}
