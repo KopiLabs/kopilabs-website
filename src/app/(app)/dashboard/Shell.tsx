@@ -61,8 +61,9 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         </label>
         {hub.many && <a className="nav" href="/dashboard/choose"><Icon of="switch" />Switch business</a>}
         <h4>Daily</h4>
-        {link("today", "/dashboard", <>Today {waiting > 0 && !tutor && <span className="badge">{waiting}</span>}</>)}
-        {!tutor && link("inbox", "/dashboard/inbox", "Inbox")}
+        {link("today", "/dashboard", "Today")}
+        {/* waiting: the chats waiting for a reply, counted by Today and the Inbox (the pages that read them) */}
+        {!tutor && link("inbox", "/dashboard/inbox", <>Inbox {waiting > 0 && <span className="badge">{waiting}</span>}</>)}
         {link("calendar", "/dashboard/calendar", "Calendar")}
         <h4>People</h4>
         {link("contacts", "/dashboard/customers", v.contacts)}

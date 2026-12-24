@@ -2,6 +2,20 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 23 Dec 2026: the Inbox is connected (Darell)
+
+- **Real chats:** everyone who asked for a person, with what was said since, the child and their next lesson. It reads again every 10 seconds and after every button. A chat with no saved messages yet shows only why they need the team: the bot saves a parent's messages only once the privacy notice says so.
+- **The buttons work:** Send (and Take over), Close chat, Keep open, Undo, Reopen and reply, and "Show closed chats for" (owner and admin). The database checks every one again (kopilabs-website#52). A refusal shows as a line on the page.
+- **When the bot takes over is the database's call** ("Finished", or the parent's goodbye after a staff reply), so the page and the bot always agree. `isBye` is gone from the page.
+- **Closed chats:** the setting is display only. Shortening it hides older closed chats; nothing is deleted. "Reopen and reply" keeps the earlier messages, with a "Reopened" line.
+- **Menu:** the number of chats waiting for a reply is next to Inbox (it was next to Today), on Today and the Inbox. Today no longer counts a chat that is counting down to the bot, and says "Reply in the Inbox". The reply box says "They get it in their chat with us" (not Telegram).
+- **Small things:** Send and Enter do nothing while a reply is going, so one press is one reply. A reply can be 2,000 characters, as the database allows. A customer on WhatsApp shows "On WhatsApp: reply from the Telegram alert for now" instead of the reply box and Close chat (the Inbox can't reach WhatsApp yet, so the bot couldn't tell them it's back). A chat the customer ended says "Closed, the bot is answering them". Until the bot saves customers' messages here (its privacy notice v7: `MESSAGES_SAVED` in `shape.ts`), each chat says "Their messages show in your Telegram staff chat for now."
+- **Several businesses (kopilabs-website#56):** the Inbox shows and changes the business picked at login or with Switch business, like every other page. A button pressed in a tab still on another business saves nothing, says "This tab was on another business, so nothing was saved.", and the page moves to the open business.
+- **[Open in Inbox] from a staff chat names the business:** `/dashboard/inbox?b=<business>&c=<chat>` goes through `/dashboard/inbox/open`, which opens that business only if you're a member of it (your own memberships, as the picker checks), else shows the picker. Test: `node --test --experimental-strip-types tests/web/inbox-door.test.mjs`.
+- **No Reopen for a WhatsApp chat:** the Inbox can't reply on WhatsApp yet, so a reopened WhatsApp chat got stuck with staff. A closed WhatsApp chat says so instead.
+- **Merge order:** first kopilabs-website#52 on the live database, then the bot restarted on its updated `wa-refactor` branch, then this. Today breaks before kopilabs-website#52 is live (it reads `handover_at`).
+- **Bot impact:** this needs the updated bot. An older one (its `main`) doesn't deliver Inbox replies, and doesn't stop a "Finished" countdown when the customer writes again.
+
 ## 23 Dec 2026: password reset works in any browser (Jun Hong)
 
 - **Fixed:** the link in the reset email only worked in the browser that asked for it. Opened anywhere else, such as on a phone, it said "That email link didn't work". Now it opens in any browser.

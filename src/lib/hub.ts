@@ -298,17 +298,18 @@ export async function setupSteps(w: Workspace): Promise<{ id: string; label: str
 }
 
 export type Waiting = { contactId: string | null; name: string; phone: string | null; text: string; quote: boolean; waitMin: number };
-// The bot saves why it passed someone on as a short code. Anything else is shown as it is.
-const ASKED: Record<string, string> = {
+// The bot saves why it passed someone on as a short code. Anything else is shown as it is. Also the Inbox's first line.
+export const ASKED: Record<string, string> = {
   button: "Asked to talk to a person", late_change: "Wants to change a booking after the cut-off",
   data_request: "Asked about their personal data", unmatched: "The bot didn't understand their message",
+  regular_lessons: "Asked about regular lessons (trial already used)",
 };
 // People who asked for a person and haven't had a reply yet, longest wait first. Owners, admins and front desk can read these (row
 // level security), so staff get an empty list. A reply counts when it is logged in `messages`, or when staff hand the chat back to the bot.
 export async function waitingFor(w: Workspace): Promise<Waiting[]> {
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("staff_threads").select("reason,handed_off_at,contact:contacts(id,name,phone)")
-    .eq("workspace_id", w.id).eq("status", "staff").order("handed_off_at");
+    .eq("workspace_id", w.id).eq("status", "staff").is("handover_at", null).order("handed_off_at"); // a chat counting down to the bot is finished, as in the Inbox
   if (error) throw new Error("Waiting chats didn't load"); // never show a failed load as "no one is waiting"
   const threads = data as unknown as { reason: string; handed_off_at: string; contact: { id: string; name: string; phone: string | null } | null }[];
   const ids = threads.flatMap((t) => (t.contact ? [t.contact.id] : []));
