@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 25 Dec 2026: the Inbox's note about Telegram, at every width (Darell)
+
+- **The note under a chat's name shows on a wide screen too.** It was hidden from 1360 px, where the side panel shows the next lesson. It now reads: "Before the new privacy notice, their messages aren't saved here. They reach your Telegram staff chat, if you have one." (Before, it said they show in the Telegram staff chat, which isn't so for a business with no staff on Telegram.) It still goes once the bot saves customers' messages here (`MESSAGES_SAVED`).
+
 ## 25 Dec 2026: no second free trial through the booking page (Rif)
 
 - GitHub issue 26 item 1 (from Darell): a child who took the free trial through the bot could take it again on the booking page. `web_book` now refuses a trial when a child with the same name under the same phone number already holds or used it (migration `20261230100000_web_book_one_trial.sql`). Darell asked for `web_book` to match the parent across bot contacts like `staff_book`; that would reverse the existing privacy rule (a web booking never attaches to a bot user's account, since anyone can type another person's number), so the check is by phone and name instead and the booking stays on its own record. Bot impact: none (`bot_book` and `book_service` untouched). Test `web_book_one_trial.sql` fails before and passes after; 64 tests pass.
