@@ -76,6 +76,7 @@ Dev DB: Supabase `ugmcgjxvzhrlzyygkgfn` (Seoul, **dev only, no real client data*
 | 20261224130000 | Security advisor clean-up: fixed `search_path` on 12 helper functions, trigger helpers no longer callable through the API. No behaviour change. |
 | 20261224140000 | `web_book` takes a per-business lock while the caps are checked, so requests arriving at the same instant cannot all slip under a cap (found by stress test: 30 at once on one phone let 5 to 7 through). Behaviour otherwise unchanged. Stress script: `supabase/chaos/booking_caps_chaos.sh`. |
 | 20261225100000 | lesson size: `bookings.capacity` (this lesson's own number of places, 1 to 100; empty = the service's usual number, as before), respected by `bookable_times`; `staff_book` takes `p_capacity`; people who join a lesson get its size (trigger `bookings_join_size_trg`); `lesson_times` and `staff_change_lesson` for changing a whole lesson from the calendar. A one-to-one lesson that staff opened up can be joined by staff only, not through the bot or the booking page. Existing calls keep working. Live since 22 Dec 2026. |
+| 20261230100000 | `web_book` refuses a free trial when a child with the same name under the same phone number already holds or used it (through the bot, front desk or booking page), closing a second-free-trial gap (GitHub issue 26 item 1). The booking still never attaches to a parent on the bot (privacy rule in `web_booking.sql`). |
 
 ## Tables
 
@@ -122,6 +123,7 @@ match_requests, match_offers, fees, subscriptions, reviews, reports.
 | is_member / is_owner / is_staff / is_own_provider | access helpers used by RLS | authenticated, service | via RLS tests | n/a |
 | export_customer_data(workspace, contact) | everything held about one customer and their children as JSON (customer, custom fields, consent, bookings, messages, notes, follow-ups, document names, packages, invoices with payments and refunds, old lead rows, hand-offs, notifications, chat links) | authenticated (owner or admin of that workspace) | customer_data_rights.sql | customer page: Download their data |
 | web_booking_caps.sql | web booking caps: per phone and per business, other phones and businesses unaffected, cancelled and older bookings do not count |
+| web_book_one_trial.sql | one free trial per child across bot and booking page: same name and phone (any format, case, spaces) refused; cancelled trial retakeable; other child, phone, business and non-trial class unaffected; never attaches to a bot parent |
 | platform_health.sql | health check: failed, stalled, off and missing jobs, bot not set up vs not answering, service role only |
 | function_hardening.sql | fixed search_path on the 12 helpers, trigger helpers not callable through the API, triggers still work |
 | web_book(...) | now also refuses a phone number that holds 8 upcoming or made 5 in the last hour, and a business that took 60 web bookings or 60 new web customers in the last hour (messages are shown to the visitor) | service role | web_booking_caps.sql | booking page |

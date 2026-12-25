@@ -2,6 +2,10 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 25 Dec 2026: no second free trial through the booking page (Rif)
+
+- GitHub issue 26 item 1 (from Darell): a child who took the free trial through the bot could take it again on the booking page. `web_book` now refuses a trial when a child with the same name under the same phone number already holds or used it (migration `20261230100000_web_book_one_trial.sql`). Darell asked for `web_book` to match the parent across bot contacts like `staff_book`; that would reverse the existing privacy rule (a web booking never attaches to a bot user's account, since anyone can type another person's number), so the check is by phone and name instead and the booking stays on its own record. Bot impact: none (`bot_book` and `book_service` untouched). Test `web_book_one_trial.sql` fails before and passes after; 64 tests pass.
+
 ## 25 Dec 2026: the Inbox doesn't miss parents or lose replies (Jun Hong)
 
 - **New switch in Settings > Bot and FAQ: "Reply from the Inbox"** (`settings.inbox_replies`, owner only, needs an active bot). It is **off until the owner turns it on**, and then the Inbox has no reply box and says to reply from the Telegram alert. Before, every business could press Send, even with no bot running to carry the reply.
