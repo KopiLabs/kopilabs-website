@@ -20,7 +20,7 @@ export const REPLY_MAX = 2000; // staff_send_reply's limit
 // The bot saves a customer's messages for the Inbox only once its privacy notice says so (notice v7, the bot's
 // NOTICES_THAT_KEEP_MESSAGES) and the business has settings.inbox_replies on. Until then they reach staff on Telegram, and
 // each chat says so. Set this to true when notice v7 is live.
-export const MESSAGES_SAVED = false;
+export const MESSAGES_SAVED = true;
 export const messagesHere = (replies: unknown) => MESSAGES_SAVED && replies === true; // replies: settings.inbox_replies
 export const KEEP = [[1, "24 hours"], [7, "7 days"], [30, "30 days"], [90, "3 months"], [365, "1 year"]] as const; // how long a closed chat shows in the Inbox, in days
 export const keepDaysOf = (v: unknown) => (KEEP.some(([d]) => d === v) ? (v as number) : 30);
