@@ -2,9 +2,77 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
-## 24 Dec 2026: no second free trial through the booking page (Rif)
+## 25 Dec 2026: no second free trial through the booking page (Rif)
 
-- GitHub issue 26 item 1 (from Darell): a child who took the free trial through the bot could take it again on the booking page. `web_book` now refuses a trial when a child with the same name under the same phone number already holds or used it (migration `20261224150000_web_book_one_trial.sql`). Darell asked for `web_book` to match the parent across bot contacts like `staff_book`; that would reverse the existing privacy rule (a web booking never attaches to a bot user's account, since anyone can type another person's number), so the check is by phone and name instead and the booking stays on its own record. Bot impact: none (`bot_book` and `book_service` untouched). Test `web_book_one_trial.sql` fails before and passes after; 64 tests pass.
+- GitHub issue 26 item 1 (from Darell): a child who took the free trial through the bot could take it again on the booking page. `web_book` now refuses a trial when a child with the same name under the same phone number already holds or used it (migration `20261230100000_web_book_one_trial.sql`). Darell asked for `web_book` to match the parent across bot contacts like `staff_book`; that would reverse the existing privacy rule (a web booking never attaches to a bot user's account, since anyone can type another person's number), so the check is by phone and name instead and the booking stays on its own record. Bot impact: none (`bot_book` and `book_service` untouched). Test `web_book_one_trial.sql` fails before and passes after; 64 tests pass.
+
+## 25 Dec 2026: the Inbox doesn't miss parents or lose replies (Jun Hong)
+
+- **New switch in Settings > Bot and FAQ: "Reply from the Inbox"** (`settings.inbox_replies`, owner only, needs an active bot). It is **off until the owner turns it on**, and then the Inbox has no reply box and says to reply from the Telegram alert. Before, every business could press Send, even with no bot running to carry the reply.
+- **"Passed to the bot" instead of "Sent":** the page can't see yet if a reply was delivered.
+- **A parent who writes back isn't hidden:** until their messages are saved here (`MESSAGES_SAVED`), a chat we replied to says new messages show in Telegram, and Today and the Inbox no longer say "All answered" while such chats are open.
+- **A dropped connection:** pressing Send again doesn't send the same reply twice, the page stays instead of turning into the browser's error page, and it says there is no connection.
+- **Typing is kept:** while another reply is sending, and after the page reloads (in that browser tab).
+- **Long chats load in full** (the database gives 1,000 rows at a time), and lessons that didn't load say so instead of "None booked".
+- **Screen readers** no longer hear the 10-minute countdown every second.
+- No database change. **Bot impact:** `settings.inbox_replies` can now be true. The bot also reads it to decide if parents' messages are saved, once the new privacy notice is live.
+
+## 23 Dec 2026: the Inbox is connected (Darell)
+
+- **Real chats:** everyone who asked for a person, with what was said since, the child and their next lesson. It reads again every 10 seconds and after every button. A chat with no saved messages yet shows only why they need the team: the bot saves a parent's messages only once the privacy notice says so.
+- **The buttons work:** Send (and Take over), Close chat, Keep open, Undo, Reopen and reply, and "Show closed chats for" (owner and admin). The database checks every one again (kopilabs-website#52). A refusal shows as a line on the page.
+- **When the bot takes over is the database's call** ("Finished", or the parent's goodbye after a staff reply), so the page and the bot always agree. `isBye` is gone from the page.
+- **Closed chats:** the setting is display only. Shortening it hides older closed chats; nothing is deleted. "Reopen and reply" keeps the earlier messages, with a "Reopened" line.
+- **Menu:** the number of chats waiting for a reply is next to Inbox (it was next to Today), on Today and the Inbox. Today no longer counts a chat that is counting down to the bot, and says "Reply in the Inbox". The reply box says "They get it in their chat with us" (not Telegram).
+- **Small things:** Send and Enter do nothing while a reply is going, so one press is one reply. A reply can be 2,000 characters, as the database allows. A customer on WhatsApp shows "On WhatsApp: reply from the Telegram alert for now" instead of the reply box and Close chat (the Inbox can't reach WhatsApp yet, so the bot couldn't tell them it's back). A chat the customer ended says "Closed, the bot is answering them". Until the bot saves customers' messages here (its privacy notice v7: `MESSAGES_SAVED` in `shape.ts`), each chat says "Their messages show in your Telegram staff chat for now."
+- **Several businesses (kopilabs-website#56):** the Inbox shows and changes the business picked at login or with Switch business, like every other page. A button pressed in a tab still on another business saves nothing, says "This tab was on another business, so nothing was saved.", and the page moves to the open business.
+- **[Open in Inbox] from a staff chat names the business:** `/dashboard/inbox?b=<business>&c=<chat>` goes through `/dashboard/inbox/open`, which opens that business only if you're a member of it (your own memberships, as the picker checks), else shows the picker. Test: `node --test --experimental-strip-types tests/web/inbox-door.test.mjs`.
+- **No Reopen for a WhatsApp chat:** the Inbox can't reply on WhatsApp yet, so a reopened WhatsApp chat got stuck with staff. A closed WhatsApp chat says so instead.
+- **Merge order:** first kopilabs-website#52 on the live database, then the bot restarted on its updated `wa-refactor` branch, then this. Today breaks before kopilabs-website#52 is live (it reads `handover_at`).
+- **Bot impact:** this needs the updated bot. An older one (its `main`) doesn't deliver Inbox replies, and doesn't stop a "Finished" countdown when the customer writes again.
+
+## 23 Dec 2026: password reset works in any browser (Jun Hong)
+
+- **Fixed:** the link in the reset email only worked in the browser that asked for it. Opened anywhere else, such as on a phone, it said "That email link didn't work". Now it opens in any browser.
+- **The reset page says whose password it is.** An old or used link says so, with a button to send a new one. Setting the password you already have tells you that you can log in with it.
+- **Resets asked for on a laptop (`localhost`)** open on the live site, because Supabase only allows links to go there. The home page passes them on to the reset page.
+- No database change, and no change to the Supabase settings. Bot impact: none.
+
+## 23 Dec 2026: pick a business at login, and a booking link page (Jun Hong)
+
+- **One login, several businesses:** after logging in, someone who belongs to more than one business is asked which one to open. "Switch business" is in the menu. People with one business see no change. Before this, the dashboard always opened the first business they joined.
+- **Two tabs can't mix businesses up:** after switching in one tab, the other tab moves to the new business when you go back to it, so nothing is saved to the wrong one.
+- **Booking link page (`/<link name>`):** a small shopfront in the business's own theme, with Telegram and WhatsApp buttons, its first four services and prices, hours and address. It replaces the unstyled web form, which is switched off but kept in the code. Prices were already public on the old form; a price left empty is not shown.
+- **Fixed in Settings:** saving a second time in a row worked, but the screen kept showing the old values. It now updates every time.
+- **Four shopfronts to pick from** in Settings > Business: Simple (the default), Shophouse, Lit window and Hawker stall. Owners only. The choice is saved in `workspaces.settings.shopfront`.
+- **On a laptop without the server key,** staff who are logged in can still preview their own business's booking page. The Telegram button there does nothing.
+- **Settings > Business:** the booking link to copy, its QR code to download, and an optional WhatsApp number. Without a number there is no WhatsApp button.
+- **Needs on Vercel:** `SUPABASE_SERVICE_ROLE_KEY` (already used by the old page). Set `PUBLIC_BASE_URL` before printing QR codes, so they hold the permanent address.
+- No database change. **Bot impact:** the page opens a business's own bot with `?start=web` or `?start=qr`, and the shared bot with `?start=<link name>`. See `docs/WEB_CONTRACT.md`.
+
+## 22 Dec 2026: Inbox for every business, empty until it is connected (Jun Hong)
+
+- **The Inbox is in the menu of every business** for the owner, admin and front desk (not tutors). It is empty and says it isn't connected yet, with a link to Today, where people waiting for a reply already show.
+- **The made-up parents are gone**, with everything that pretended to send. `src/lib/sample.ts` and `SAMPLE_CHATS` are no longer used. Today is the same in every business again.
+- **For whoever connects it:** `dashboard/inbox/chats.ts` lists what to read and which database function each button needs. Until then those buttons refuse, so no reply can look sent when it wasn't.
+- No database change. Bot impact: none.
+
+## 22 Dec 2026: calendar finishing touches (Jun Hong)
+
+- **Fixed:** a week or month with more than 1,000 bookings left out the last ones without saying so. All of them now load (also for the Today page).
+- **Lessons show who is coming:** the student's name, or for a group class how many places are taken ("3 of 6 places"). In every view, phones included.
+- **Working hours show on the calendar** ("By time" and Day): time nobody works is grey, and someone without hours says "No hours set". The grid is long enough to show everyone's hours. Closed days are striped again.
+- **Click an empty time to book it.** New booking opens with that day and time (and the person, if one is on screen) already chosen, and says so if they aren't free. Up to 3 weeks ahead, the same as New booking.
+- **Lesson panel:** Call, WhatsApp and Open customer for each person booked.
+- **New bookings appear by themselves,** about once a minute while the calendar is on screen. It waits while a form is in use.
+- **Drag a lesson to another time** (By time and Day, with a mouse). The free times show as dashed boxes, and days that person can't do turn grey and say why. Dropping it opens the side panel with the old time and the new one, where the day and time can still be changed. Nothing moves until "Move it" is pressed. A group moves together. It stays with the same person.
+- **Click a lesson to change it:** day, time, service, staff member, length and how many people it holds, for everyone in it at once or not at all. Only free times are offered. A new time or person tells the team and the customer; a new service, length or size alone messages nobody. "+ Add someone" books another person into a lesson with room. In a group, one person can still be moved alone. If somebody else changed the lesson while it was open, nothing is saved and the calendar says so.
+- **Bot impact:** `booking_rescheduled` can now arrive with `old_start` equal to `start_at` and an `old_provider`, when only the staff member changed. The message should then name the new person instead of saying the time moved. See `docs/BOT_CONTRACT.md`.
+- **"Edit details" for each person:** names, phone and email. This changes the customer's record and their other bookings under the same name; no message is sent.
+- **Easier for everyone to use:** the whole calendar works by keyboard (Escape closes the side panel and returns to the lesson), screen readers hear each lesson in full, small grey text is darker, and buttons are bigger on phones. Moving between days no longer reloads the page or loses the scroll position. "Skip to content" is on every dashboard page. An automatic check (axe-core, WCAG 2.2 AA) finds nothing left on the calendar in any view.
+- **Each lesson can have its own size.** "How many people?" is a question of its own in New booking, after the time (not for trials), and a box when changing a lesson. A number below the people already booked can't be chosen. Customers can't book themselves into a one-to-one lesson that staff opened up.
+- **Database change, `20261225100000_lesson_size.sql`:** live since 22 Dec 2026. It only adds, and the website from before this change keeps working with it.
+- **Also fixed:** doing the same thing twice in a row (attended, undo, attended) saved but showed the old screen; closing a day lost the staff filter; names were cut off on narrow lessons; "By staff member" left the row of someone without hours blank; the words on the red cancel button were too pale.
 
 ## 24 Dec 2026: booking caps hold under a rush (Rif)
 

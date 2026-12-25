@@ -1,17 +1,28 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
+import type { ComponentProps } from "react";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, midnight, minutesIn, providersOf, setupSteps, servicesOf, teachersOf, vocab, ymdIn } from "@/lib/hub";
+import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, joinSpans, lessonTimes, midnight, minutesIn, providersOf, reachOf, setupSteps, servicesOf, teachersOf, vocab, waNumber, workingHours, ymdIn, type Span } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
 import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
-import { cancelBooking, markBooking, rescheduleBooking } from "../booking-actions";
+import { cancelBooking, editBooking, markBooking, rescheduleBooking } from "../booking-actions";
+import { DragLessons } from "./DragLessons";
+import { Drawer } from "./Drawer";
+import { LessonForm } from "./LessonForm";
+import { LiveRefresh } from "./LiveRefresh";
 import { NewBooking } from "./NewBooking";
+import { Now } from "./Now";
 import Confirm from "../Confirm";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Calendar · Kopi Labs" };
+
+// Every link inside the calendar: the page isn't loaded from scratch, so the scroll position and the keyboard stay where they are.
+const Go = (p: ComponentProps<typeof Link>) => <Link scroll={false} prefetch={false} {...p} />;
 
 type View = "day" | "week" | "month";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -24,7 +35,7 @@ const addMonths = (ymd: string, n: number) => {
 };
 const validYmd = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; for?: string }> }) {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ closed?: string; v?: string; d?: string; p?: string; b?: string; m?: string; new?: string; for?: string; at?: string; with?: string; svc?: string; to?: string; drop?: string }> }) {
   const q = await searchParams;
   const hub = await getHub();
   if (!hub.workspace) return null;
@@ -91,6 +102,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const label = view === "day" ? fmtDay(ymd, { weekday: "short", day: "numeric", month: "long", year: "numeric" })
     : view === "month" ? fmtDay(ymd, { month: "long", year: "numeric" })
     : `${fmtDay(days[0], { day: "numeric", month: "short" })} – ${fmtDay(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
+  // what a lesson is called: the person coming, or for a group class its name and how many places are taken
+  const group = (l: Lesson) => l.capacity > 1 || l.students.length > 1;
+  const seats = (l: Lesson) => (l.capacity > 1 ? `${l.students.length} of ${l.capacity} places` : clientsLine(l));
+  const names = (l: Lesson): [string, string] => (l.students.length === 1 && l.capacity > 1 ? [l.students[0], `${l.title}, ${seats(l)}`] : group(l) ? [l.title, seats(l)] : [l.students[0] || l.title, l.title]);
   const clientsLine = (l: Lesson) => `${l.students.length} ${(l.students.length === 1 ? v.client : v.clients).toLowerCase()}`;
 
   /* time grid (day and week): 56px an hour (app.css uses the same number), 9 am to 6 pm, longer if there are lessons outside that */
@@ -101,6 +116,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   for (const l of lessons) {
     h0 = Math.min(h0, Math.floor(mins(l.start) / 60) * 60);
     h1 = Math.max(h1, Math.min(24 * 60, Math.ceil(mins(l.end) / 60) * 60));
+  }
+  // when people work: shaded where nobody on screen does, and the grid is long enough to show all of it
+  const hoursOf = view === "month" || byPerson ? () => null : await workingHours(w, days[0], days[count - 1]);
+  const openFor = (ids: string[], d: string): Span[] | null => {
+    const known = ids.map((id) => hoursOf(id, d)).filter((x) => !!x);
+    return known.length ? joinSpans(known.flat().map(([s, e]): Span => [s, e])) : null;
+  };
+  const onScreen = allProviders.filter((p) => shows(p.id)).map((p) => p.id);
+  for (const d of days) for (const [s, e] of openFor(onScreen, d) ?? []) {
+    h0 = Math.min(h0, Math.floor(s / 60) * 60);
+    h1 = Math.max(h1, Math.ceil(e / 60) * 60);
   }
   const asMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   if (view !== "month") for (const c of closedAll) if (c.start_time && c.end_time && days.includes(c.day)) {
@@ -113,6 +139,32 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const colH = (h1 - h0) * PX;
   // the striped block over closed hours
   const shutBand = (d: string) => { const c = closedOn(d); return c?.start_time && c.end_time ? <div className="shut-band" style={{ top: (asMin(c.start_time) - h0) * PX, height: (asMin(c.end_time) - asMin(c.start_time)) * PX }}><span className="shut-tag">Closed</span></div> : null; };
+  // behind the lessons: time nobody works, and a link on each free half hour that opens New booking with that time.
+  // Free times are only looked up 3 weeks ahead (freeTimes), so later weeks have no links.
+  const lastBook = addDays(todayYmd, 20);
+  const behind = (ids: string[], d: string) => {
+    if (shutAllDay(d)) return null;
+    if (ids.length === 1 && hoursOf(ids[0], d) === undefined) return <div className="off-band" style={{ top: 0, height: colH }}><span>No hours set</span></div>;
+    const open = openFor(ids, d);
+    if (!open) return null;
+    const shut: Span[] = [];
+    let from = h0;
+    for (const [s, e] of open) { if (s > from) shut.push([from, s]); from = Math.max(from, e); }
+    if (from < h1) shut.push([from, h1]);
+    const c = closedOn(d), gone: Span[] = c?.start_time && c.end_time ? [[asMin(c.start_time), asMin(c.end_time)]] : [];
+    const halves = d < todayYmd || d > lastBook ? [] : open.flatMap(([s, e]) => {
+      const list: number[] = [];
+      for (let m = Math.ceil(s / 30) * 30; m + 30 <= e; m += 30) if ((d > todayYmd || m > nowMin) && !gone.some(([a, b]) => m < b && m + 30 > a)) list.push(m);
+      return list;
+    });
+    return (
+      <>
+        {shut.map(([s, e]) => <div className="off-band" key={s} style={{ top: (s - h0) * PX, height: (e - s) * PX }}>{!open.length && <span>Not working</span>}</div>)}
+        {/* a shortcut for the mouse, hidden from the keyboard and screen readers: there would be dozens, and the New booking button does the same job */}
+        {halves.map((m) => <Go className="halfhr" key={m} tabIndex={-1} aria-hidden style={{ top: (m - h0) * PX }} href={`${href({ new: true, d })}&at=${m}${ids.length === 1 ? `&with=${ids[0]}` : ""}`} title={`Book ${timeLabel(m)}`}><span>+ {timeLabel(m)}</span></Go>)}
+      </>
+    );
+  };
   const hours = Array.from({ length: (h1 - h0) / 60 }, (_, i) => h0 + i * 60);
 
   // side-by-side columns for lessons that overlap in one column
@@ -135,18 +187,37 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     }
     return placed;
   };
+  // a lesson can be dragged while it is still to come and nobody in it has been marked
+  const canDrag = (l: Lesson) => !!l.providerId && new Date(l.start).getTime() > Date.now() && l.bookings.every((b) => b.status === "confirmed") && !!rows.find((r) => r.id === l.bookings[0].id)?.service_id;
+  const sel = q.b ? lessons.find((l) => l.bookings.some((b) => b.id === q.b)) : undefined;
+  // the whole lesson can move from the panel while nobody in it has been marked
+  const canMove = (l: Lesson) => !!l.providerId && l.bookings.every((b) => b.status === "confirmed") && !!rows.find((r) => r.id === l.bookings[0].id)?.service_id;
+  // ?to= is the new time being looked at in the side panel, and ?drop= says it came from dragging; nothing moves until that is confirmed
+  const to = sel && canMove(sel) && q.to && !Number.isNaN(Date.parse(q.to)) && Date.parse(q.to) !== Date.parse(sel.start) ? new Date(q.to) : undefined;
+  const ghost = (d: string, person?: string) => to && sel && ymdIn(tz, to) === d && (!person || person === sel.providerId) && (
+    <div className="spot on kept" style={{ top: (minutesIn(tz, to) - h0) * PX + 1, height: lenMin(sel) * PX - 3 }}>{timeLabel(minutesIn(tz, to))} {names(sel)[0]}</div>
+  );
+  // what a block leaves out or only shows by its colour or place, for a screen reader. It comes after the visible words, so voice control works too.
+  const alsoSay = (l: Lesson, ...more: (string | false)[]) => <span className="vh">, {[...more, `${v.provider.toLowerCase()} ${l.provider?.name ?? "not set"}`, fmtDay(ymdIn(tz, new Date(l.start)), { weekday: "long", day: "numeric", month: "long" }), `${lenMin(l)} minutes`].filter(Boolean).join(", ")}</span>;
+  const dayName = (d: string) => { const n = byDay(d).length; return `${fmtDay(d, { weekday: "long", day: "numeric", month: "long" })}${d === todayYmd ? ", today" : ""}${shutAllDay(d) ? ", closed" : ""}, ${n} ${(n === 1 ? v.session : v.sessions).toLowerCase()}`; };
   const ev = (p: ReturnType<typeof lanesFor>[number]) => {
-    const t = tintFor(allProviders, p.l.providerId);
+    const t = tintFor(allProviders, p.l.providerId), [main, sub] = names(p.l), len = p.e - p.s, who = p.l.provider?.name ?? "—";
+    const at = p.n > 3 ? timeLabel(p.s).replace(/(:00)? .m$/, "") : p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s);
+    const more = view === "week" && p.n === 1; // in Day view the column already says who it's with
     return (
-      <a className={`ev${p.n > 2 ? " slim" : ""}`} key={p.l.key} href={href({ b: p.l.bookings[0].id })} title={`${p.l.title} · ${timeLabel(p.s)} · ${p.l.provider?.name ?? ""}`}
-        style={{ top: (p.s - h0) * PX + 1, height: (p.e - p.s) * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 4 : 0}px)`, ...block(t) }}>
-        <b>{p.n > 3 ? timeLabel(p.s).replace(/(:00)? .m$/, "") : p.n > 1 ? timeLabel(p.s).replace(/ .m$/, "") : timeLabel(p.s)}</b>
-        <span>{p.l.provider?.name ?? "—"}{p.n > 1 ? "" : `, ${p.l.title}`}</span>
-        {p.e - p.s >= 75 && <span>{clientsLine(p.l)}</span>}
-      </a>
+      <Go className={`ev${p.n > 1 ? " slim" : ""}${to && p.l === sel ? " leaving" : ""}`} key={p.l.key} draggable={false} {...(canDrag(p.l) ? { "data-id": p.l.bookings[0].id, "data-p": p.l.providerId!, "data-go": href({ b: p.l.bookings[0].id }) } : {})} href={href({ b: p.l.bookings[0].id })} title={`${timeLabel(p.s)} · ${main} · ${sub} · ${who}`} aria-current={p.l === sel ? "true" : undefined} data-opens={p.l.bookings[0].id}
+        style={{ top: (p.s - h0) * PX + 1, height: len * PX - 3, left: `calc(3px + ${p.k} * (100% - 6px) / ${p.n})`, width: `calc((100% - 6px) / ${p.n} - ${p.n > 1 ? 4 : 0}px)`, ...block(t) }}>
+        {/* a lesson under 45 minutes only has room for one line */}
+        {len < 45 ? <b>{at} <i>{main}</i></b> : <>
+          <b>{at}{more ? <i> {who}</i> : p.n > 1 && p.l.capacity > 1 && <i> {p.l.students.length}/{p.l.capacity}</i>}</b>
+          <span>{main}{len < 75 && p.n === 1 ? `, ${sub}` : ""}</span>
+          {len >= 75 && <span>{sub}</span>}
+        </>}
+        {alsoSay(p.l, p.n > 1 && timeLabel(p.s), (len < 45 || (len < 75 && p.n > 1)) && sub)}
+      </Go>
     );
   };
-  const nowLine = <div className="nowx" style={{ top: (nowMin - h0) * PX }} aria-label="Now" />;
+  const nowLine = <div className="nowx" style={{ top: (nowMin - h0) * PX }} aria-hidden />;
   const showNow = nowMin >= h0 && nowMin <= h1;
 
   const lanePeople = allProviders.filter((p) => shows(p.id));
@@ -158,12 +229,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {days.map((d, i) => (
         <div className={`hd${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} title={closedOn(d)?.reason ?? undefined}>{DAYS[i]}<b>{fmtDay(d, { day: "numeric" })}</b>{shutAllDay(d) && <span className="shut-tag">Closed</span>}</div>
       ))}
-      <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
+      <div className="gut" aria-hidden>{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {days.map((d, i) => (
-        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}${shutAllDay(d) ? " shut" : ""}`} style={{ height: colH }} key={d}>
+        <div className={`day${i > 4 ? " we" : ""}${d === todayYmd ? " now" : ""}${shutAllDay(d) ? " shut" : ""}`} style={{ height: colH }} key={d} data-day={d} role="group" aria-label={dayName(d)}>
+          {behind(onScreen, d)}
           {shutBand(d)}
           {d === todayYmd && showNow && nowLine}
           {lanesFor(byDay(d)).map(ev)}
+          {ghost(d)}
         </div>
       ))}
     </div>
@@ -171,12 +244,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <div className="wk" style={{ ["--c" as string]: Math.max(1, dayLanes.length) }}>
       <div className="hd corner" />
       {dayLanes.map((p) => <div className="hd" key={p.id}><i className="dot" style={{ background: tintFor(allProviders, p.id).bd }} /><b>{p.name}</b></div>)}
-      <div className="gut">{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
+      <div className="gut" aria-hidden>{hours.map((m) => <div key={m}>{hourLabel(m)}</div>)}</div>
       {dayLanes.map((p) => (
-        <div className={`day${shutAllDay(ymd) ? " shut" : ""}`} style={{ height: colH }} key={p.id}>
+        <div className={`day${shutAllDay(ymd) ? " shut" : ""}`} style={{ height: colH }} key={p.id} data-day={ymd} data-p={p.id || "others"} role="group" aria-label={`${p.name}, ${dayName(ymd).replace(/, \d+ \D+$/, "")}`}>
+          {p.id && behind([p.id], ymd)}
           {shutBand(ymd)}
           {ymd === todayYmd && showNow && nowLine}
           {lanesFor(byDay(ymd).filter((l) => (p.id ? l.providerId === p.id : others.includes(l)))).map(ev)}
+          {ghost(ymd, p.id || "others")}
         </div>
       ))}
     </div>
@@ -198,16 +273,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <div className="tm-p" key={r.id || "others"}><span className="av" style={r.id ? { background: t.bg, color: t.tx } : undefined} aria-hidden>{Array.from(r.name)[0]?.toUpperCase()}</span><b>{r.name}</b></div>,
           ...days.map((d) => {
             const list = r.of.filter((l) => ymdIn(tz, new Date(l.start)) === d).sort((a, b) => a.start.localeCompare(b.start));
-            const off = !!r.id && !list.length && isOff(r.id, d);
+            const none = !!r.id && !list.length && isOff(r.id, d) === undefined, off = none || (!!r.id && !list.length && isOff(r.id, d));
             return (
               <div className={`tm-c${off ? " off" : ""}${d === todayYmd ? " now" : ""}`} key={`${r.id}${d}`}>
-                {off && (shutAllDay(d) ? "Closed" : "Day off")}
+                {off && <><span className="vh">{r.name}, {fmtDay(d, { weekday: "long" })}: </span>{shutAllDay(d) ? "Closed" : none ? "No hours set" : "Day off"}</>}
                 {list.map((l) => {
                   const c = tintFor(allProviders, l.providerId);
                   return (
-                    <a className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} style={block(c)}>
-                      <b>{timeLabel(mins(l.start))}</b><span>{l.title}</span>{!r.id && <span>{l.provider?.name ?? "—"}</span>}{l.students.length > 1 && <span>{clientsLine(l)}</span>}
-                    </a>
+                    <Go className="tm-e" key={l.key} href={href({ b: l.bookings[0].id })} aria-current={l === sel ? "true" : undefined} data-opens={l.bookings[0].id} style={block(c)}>
+                      <b>{timeLabel(mins(l.start))}</b>{names(l).map((x, i) => <span key={i}>{x}</span>)}{!r.id && <span>{l.provider?.name ?? "—"}</span>}{alsoSay(l)}
+                    </Go>
                   );
                 })}
               </div>
@@ -224,13 +299,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         const dl = byDay(d);
         return (
           <div key={d}>
-            <div className="ag-d">{fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}{d === todayYmd ? " · Today" : ""}{closedOn(d) && ` · Closed${shutHours(d) && ` ${shutHours(d)}`}`}</div>
+            <h3 className="ag-d">{fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}{d === todayYmd ? " · Today" : ""}{closedOn(d) && ` · Closed${shutHours(d) && ` ${shutHours(d)}`}`}</h3>
             {dl.length ? dl.map((l) => (
-              <a className="ag" key={l.key} href={href({ b: l.bookings[0].id })}>
+              <Go className="ag" key={l.key} href={href({ b: l.bookings[0].id })} data-opens={l.bookings[0].id}>
                 <span className="tm">{timeLabel(mins(l.start))}<small>{lenMin(l)} min</small></span>
                 <span className="st" style={{ background: tintFor(allProviders, l.providerId).bd }} />
-                <span><b>{l.title}</b><p>{l.provider?.name ?? "—"} · {clientsLine(l)}</p></span>
-              </a>
+                <span><b>{names(l)[0]}</b><p>{names(l)[1]} · {l.provider?.name ?? "—"}</p>{alsoSay(l)}</span>
+              </Go>
             )) : <div className="ag muted">Nothing booked</div>}
           </div>
         );
@@ -238,11 +313,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     </section>
   );
 
-  const sel = q.b ? lessons.find((l) => l.bookings.some((b) => b.id === q.b)) : undefined;
   const FLASH: Record<string, [string, boolean]> = {
     cancelled: [`Cancelled. Your team will be told.`, true],
     rescheduled: [`Moved. Your team will be told.`, true],
     marked: ["Saved.", true],
+    changed: ["Changed. Your team will be told.", true],
+    clash: ["Nothing was changed: that overlaps another booking. Choose a shorter length or another time.", false],
+    full: ["Nothing was changed: there isn't enough room for everyone there.", false],
+    level: ["Nothing was changed: that service isn't for this level.", false],
+    beaten: [`Nothing was changed: somebody else changed this ${v.session.toLowerCase()} while you had it open. This is how it is now. Check it, then try again.`, false],
+    stale: ["Nothing was changed: somebody else just joined or left. Check who is in it, then try again.", false],
     created: [`Booked. Your team will be told.`, true],
     closed_ok: ["Day closed. Nobody can book it, including the bot.", true],
     closed_part_ok: ["Closed for those hours. Nobody can book them, including the bot.", true],
@@ -259,6 +339,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     name: ["Type a name for the booking.", false],
     phone: ["That phone number doesn't look right.", false],
     email: ["That email doesn't look right.", false],
+    size: ["Choose a number of people from 1 to 100.", false],
     unavailable: [`That time isn't free, or it's outside working hours. Pick another time.`, false],
     early: ["You can only mark this once it has started.", false],
     denied: ["You aren't allowed to change that booking.", false],
@@ -275,7 +356,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. See below.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
-  const slots = sel && selRow?.service_id && selRow.provider_id ? await freeTimes(selRow.service_id, selRow.provider_id) : [];
+  const slots = sel && sel.bookings.length > 1 && !q.drop && selRow?.service_id && selRow.provider_id ? (await freeTimes(selRow.service_id, selRow.provider_id)).filter((t) => Date.parse(t) !== Date.parse(sel.start)) : [];
   const slotLabel = (iso: string) => `${fmtDay(ymdIn(tz, new Date(iso)), { weekday: "short", day: "numeric", month: "short" })} · ${timeLabel(mins(iso))}`;
   // a <select> of free times, with a heading for each day
   const times = (list: string[]) => {
@@ -287,28 +368,79 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </optgroup>
     ));
   };
+  // who booked each place in the open lesson, and how to reach them
+  const bookedBy = new Map(rows.filter((r) => sel?.bookings.some((b) => b.id === r.id)).map((r) => [r.id, r.parent]));
+  const reach = await reachOf(w, [...new Set([...bookedBy.values()].flatMap((x) => (x ? [x.id] : [])))]);
+  // where the open lesson can really start: the next 5 weeks, or around its own day when that is further away
+  const asSlot = (iso: string) => { const d = ymdIn(tz, new Date(iso)), min = mins(iso); return { at: iso, day: d, dayLabel: fmtDay(d, { weekday: "short", day: "numeric", month: "short" }), min, label: timeLabel(min) }; };
+  const around = sel && ymdIn(tz, to ?? new Date(sel.start)), from = around && around > addDays(todayYmd, 28) ? addDays(around, -7) : todayYmd;
+  const could = sel && canMove(sel) && selRow?.service_id && selRow.provider_id
+    ? await lessonTimes(sel.bookings.map((b) => b.id), { service: selRow.service_id, provider: selRow.provider_id, minutes: lenMin(sel), places: sel.capacity }, from, addDays(from, 35)).catch(() => null) : null;
+  const dropped = !!to && !!q.drop;
+  const wantNew = q.new === "1" && !sel && allProviders.length > 0;
+  const needsOffers = wantNew || (!!sel && canMove(sel));
+  const services = needsOffers ? await servicesOf(w) : [];
+  // only offer who can really be booked: people who do the service, and services somebody does
+  const teachers = needsOffers && services.length ? await teachersOf(services.map((x) => x.id)) : new Map<string, string[]>();
+  const mayBook = tutor ? allProviders.filter((p) => p.id === own) : allProviders;
+  const offers = services.map((x) => ({ id: x.id, name: x.name, min: x.duration_min, trial: x.is_trial, holds: x.capacity, by: mayBook.filter((p) => teachers.get(x.id)?.includes(p.id)).map((p) => ({ id: p.id, name: p.name })) }));
+  // what the open lesson can be changed to. What it is now is always there, even if it's hidden in Settings.
+  const mine = sel && selRow && canMove(sel) ? offers.filter((o) => o.id === selRow.service_id || (!o.trial && o.by.length > 0)) : [];
+  if (sel?.providerId && selRow && canMove(sel)) {
+    const has = mine.find((o) => o.id === selRow.service_id), me = { id: sel.providerId, name: sel.provider?.name ?? "—" };
+    if (!has) mine.unshift({ id: selRow.service_id!, name: sel.title, min: lenMin(sel), trial: sel.trial, holds: sel.capacity, by: [me] });
+    else if (!has.by.some((p) => p.id === me.id)) has.by.unshift(me);
+  }
   const started = sel ? new Date(sel.start).getTime() <= Date.now() : false;
+  // room for one more, up to the 3 weeks ahead that New booking covers
+  const canAdd = !!sel && !started && sel.capacity > sel.bookings.length && canMove(sel) && Date.parse(sel.start) < Date.now() + 21 * 864e5;
   const drawer = sel && (
     <>
-      <aside className="drawer" role="dialog" aria-label={`${v.session} details`}>
-        <div className="dh">
-          <div>
-            <h2>{sel.title} {sel.trial && <span className="tag red">Trial</span>}</h2>
-            <p>{fmtDay(ymdIn(tz, new Date(sel.start)), { weekday: "long", day: "numeric", month: "long" })} · {timeLabel(mins(sel.start))} to {timeLabel(mins(sel.end))} ({lenMin(sel)} min)</p>
-            <p>{v.provider}: <b>{sel.provider?.name ?? "—"}</b></p>
-          </div>
-          <a className="btn sm ghost" href={href({})}>Close</a>
-        </div>
-        {sel.bookings.map((b) => {
+      <Drawer key={`${sel.key}${q.drop ?? ""}`} opens={sel.bookings[0].id} close={href({})} title={<>{sel.title} {sel.trial && <span className="tag red">Trial</span>}</>}
+        head={<>
+          <p>{fmtDay(ymdIn(tz, new Date(sel.start)), { weekday: "long", day: "numeric", month: "long" })} · {timeLabel(mins(sel.start))} to {timeLabel(mins(sel.end))} ({lenMin(sel)} min)</p>
+          <p>{v.provider}: <b>{sel.provider?.name ?? "—"}</b></p>
+          <p>{sel.students.length === 1 ? v.client : v.clients}: <b>{sel.students.slice(0, 5).join(", ")}{sel.students.length > 5 && ` and ${sel.students.length - 5} more`}</b></p>
+          {sel.capacity > 1 && <p><b>{seats(sel)}</b> taken</p>}
+        </>}>
+        {canMove(sel) && (
+          <LessonForm key={sel.end} ids={sel.bookings.map((b) => b.id)} asking={dropped} times={could && could.map(asSlot)} offers={mine} names={sel.students}
+            now={{ ...asSlot(sel.start), service: selRow!.service_id!, provider: sel.providerId!, len: lenMin(sel), places: sel.capacity }} start={asSlot(to ? to.toISOString() : sel.start)}
+            words={{ session: v.session.toLowerCase(), provider: v.provider, client: v.client.toLowerCase() }}
+            here={`${href({ b: sel.bookings[0].id })}${q.drop ? `&drop=${encodeURIComponent(q.drop)}` : ""}`} back={href({ b: sel.bookings[0].id })} keep={href({})} />
+        )}
+        {!dropped && sel.bookings.map((b) => {
           const here = href({ b: sel.bookings[0].id });
+          const person = bookedBy.get(b.id), phone = person && reach.get(person.id)?.phone;
+          const self = !b.by || b.by === b.name; // booked for themselves: one name to edit, not two
           const hidden = (<><input type="hidden" name="id" value={b.id} /><input type="hidden" name="back" value={here} /></>);
           return (
-            <div className="dc" key={b.id}>
+            <div className="dc" key={b.id} role="group" aria-label={b.name}>
               <div className="dr">
                 <div><b>{b.name}</b>{b.by && b.by !== b.name && <p>{v.guardian ?? "Booked by"}: {b.by}</p>}</div>
                 {b.status === "attended" && <span className="tag teal">Attended</span>}
                 {b.status === "no_show" && <span className="tag red">No-show</span>}
               </div>
+              {person && (
+                <div className="acts">
+                  {phone && <a className="btn sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>Call {phone}</a>}
+                  {phone && <a className="btn sm" href={`https://wa.me/${waNumber(phone)}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp (opens in a new tab)">WhatsApp</a>}
+                  <a className="btn sm" href={`/dashboard/customers/${person.id}`}>Open customer</a>
+                </div>
+              )}
+              <details key={`${b.name}${b.by}${phone}${person && reach.get(person.id)?.email}`}>
+                <summary>Edit details</summary>
+                <form action={editBooking} className="edit">{hidden}
+                  <label className="fl">{self ? "Name" : `${v.client}'s name`}<input className="input" name="student" required maxLength={80} autoComplete="off" defaultValue={b.name} /></label>
+                  {!self && person && <label className="fl">{v.guardian ? `${v.guardian}'s name` : "Booked by"}<input className="input" name="name" required maxLength={80} autoComplete="off" defaultValue={b.by ?? ""} /></label>}
+                  {person && <>
+                    <label className="fl">Phone<input className="input" name="phone" type="tel" maxLength={20} autoComplete="off" pattern="[0-9 +\(\)\-]{6,20}" title="A phone number, like 9123 4567" defaultValue={phone ?? ""} /></label>
+                    <label className="fl">Email<input className="input" name="email" type="email" maxLength={120} autoComplete="off" defaultValue={reach.get(person.id)?.email} /></label>
+                  </>}
+                  <p className="note">This also changes their customer page and other {v.sessions.toLowerCase()}.</p>
+                  <button className="btn sm primary" type="submit">Save details</button>
+                </form>
+              </details>
               {b.status === "confirmed" ? (
                 <>
                   {started && (
@@ -317,17 +449,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       <form action={markBooking}>{hidden}<input type="hidden" name="status" value="no_show" /><button className="btn sm" type="submit">Mark no-show</button></form>
                     </div>
                   )}
-                  <details>
-                    <summary>Reschedule</summary>
+                  {sel.bookings.length > 1 && <details>
+                    <summary>Move only {b.name}</summary>
                     <form action={rescheduleBooking} className="inl">{hidden}
-                      <select className="input" name="when" required defaultValue="">
+                      <select className="input" name="when" required defaultValue="" aria-label={`New time for ${b.name}`}>
                         <option value="" disabled>{slots.length ? "Pick a new time…" : "No free times in the next 3 weeks"}</option>
                         {times(slots)}
                       </select>
                       <button className="btn sm primary" type="submit" disabled={!slots.length}>Move</button>
                     </form>
                     <p className="note">Your team will be told about the new time.</p>
-                  </details>
+                  </details>}
                   <Confirm trigger={`Cancel this ${v.session.toLowerCase()}`} title={`Cancel this ${v.session.toLowerCase()}?`}>
                     <p className="note">This tells your team, and the {v.client.toLowerCase()} if they&apos;re on the bot. It can&apos;t be undone from here.</p>
                     <form action={cancelBooking}>{hidden}<button className="btn sm danger" type="submit">Yes, cancel it</button></form>
@@ -341,16 +473,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             </div>
           );
         })}
-      </aside>
+        {!dropped && canAdd && <Go className="btn" href={`${href({ new: true, d: ymdIn(tz, new Date(sel.start)) })}&at=${mins(sel.start)}&with=${sel.providerId}&svc=${selRow!.service_id}`}>+ Add someone to this {v.session.toLowerCase()}</Go>}
+      </Drawer>
     </>
   );
 
-  const wantNew = q.new === "1" && !sel && allProviders.length > 0;
-  const services = wantNew ? await servicesOf(w) : [];
-  // only offer who can really be booked: people who do the service, and services somebody does
-  const teachers = wantNew && services.length ? await teachersOf(services.map((x) => x.id)) : new Map<string, string[]>();
-  const mayBook = tutor ? allProviders.filter((p) => p.id === own) : allProviders;
-  const offers = services.map((x) => ({ id: x.id, name: x.name, min: x.duration_min, trial: x.is_trial, by: mayBook.filter((p) => teachers.get(x.id)?.includes(p.id)).map((p) => ({ id: p.id, name: p.name })) }));
   // saved customers to pick from, and who the panel was opened for (row level security limits who can be looked up)
   const people = wantNew ? (await contactsAndBookings(w)).contacts : [];
   const forWho = people.find((c) => c.id === q.for);
@@ -358,20 +485,20 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "",
     students: people.filter((k) => k.parent_id === c.id && k.kind === "student").map((k) => k.name),
   }));
+  // opened from an empty time on the calendar: the day, the minute and (if one person was on screen) who
+  const clicked = /^\d{1,4}$/.test(q.at ?? "") && Number(q.at) < 1440 && validYmd(q.d) ? { day: ymd, dayLabel: fmtDay(ymd, { weekday: "short", day: "numeric", month: "short" }), time: timeLabel(Number(q.at)) } : undefined;
   const newCard = wantNew && (
-    <aside className="drawer" role="dialog" aria-label={`New ${v.session.toLowerCase()}`}>
-      <div className="dh"><h2>New booking</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
-      <NewBooking key={forWho?.id ?? "new"} offers={offers} tutor={tutor}
+    <Drawer key="new" opens="new" close={href({})} title="New booking">
+      <NewBooking key={`${forWho?.id ?? "new"}${q.d}${q.at}${q.svc}`} clicked={clicked} person={q.with} service={q.svc} offers={offers} tutor={tutor}
         problems={Object.fromEntries(Object.entries(FLASH).filter(([, [, ok]]) => !ok).map(([k, [text]]) => [k, text]))} people={saved} who={forWho?.id} guardian={v.guardian} client={v.client} session={v.session.toLowerCase()} />
-    </aside>
+    </Drawer>
   );
 
   // opened by the "Closed days" button; its messages show in here, next to what was just done
   const wantClosed = q.closed === "1" && !sel && !wantNew;
   const message = flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />;
   const closedCard = wantClosed && (
-    <aside className="drawer" role="dialog" aria-label="Closed days">
-      <div className="dh"><h2>Closed days</h2><a className="btn sm ghost" href={href({})}>Close</a></div>
+    <Drawer key="closed" opens="closed" close={href({})} title="Closed days">
       {message}
       <p className="note">When the whole business is shut, like a public holiday or an early closing. Nobody can book those times, including through the bot.</p>
       {closedAll.length > 0 && (
@@ -380,13 +507,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <li key={c.day}>
               <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
               <span className="note">{shutHours(c.day) || "All day"}{c.reason ? ` · ${c.reason}` : ""}</span>
-              {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit">Reopen</button></form>}
+              {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="p" value={tutor ? "" : picked.join(",")} /><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit" aria-label={`Reopen ${fmtDay(c.day, { weekday: "short", day: "numeric", month: "short" })}`}>Reopen</button></form>}
             </li>
           ))}
         </ul>
       )}
       {canClose ? (
-        <CloseForm key={closedAll.length} view={view} min={todayYmd} day={ymd >= todayYmd ? ymd : todayYmd} />
+        <CloseForm key={closedAll.length} view={view} who={picked.join(",")} min={todayYmd} day={ymd >= todayYmd ? ymd : todayYmd} />
       ) : <p className="note">The owner or an admin can close days.</p>}
       {clashes.length > 0 && (
         <section className="clash" aria-label={`${v.sessions} on closed days`}>
@@ -407,7 +534,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           ))}
         </section>
       )}
-    </aside>
+    </Drawer>
   );
 
   // a line under the date: how many on screen, and the busiest day
@@ -418,6 +545,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   return (
     <Shell hub={hub} v={v} active="calendar">
       <div className="top"><h1>Calendar</h1></div>
+      <LiveRefresh />
+      <Now text={`${label}, ${summary}`} />
+      {view !== "month" && !byPerson && <DragLessons px={PX} from={h0} first={days[0]} last={days[count - 1]} />}
       {drawer}
       {newCard}
       {closedCard}
@@ -442,68 +572,67 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ) : (
           <>
             <div className={`cal-band${look.pattern && look.theme !== "plain" ? " tiled" : ""}`}>
-              <div className="cal-title"><h2>{label}</h2><p>{summary}</p></div>
+              <div className="cal-title"><h2 tabIndex={-1}>{label}</h2><p>{summary}</p></div>
               <div className="cal-step">
-                <a className="btn sm" href={href({ d: prev })} aria-label="Previous">‹</a>
-                <a className="btn sm" href={href({ d: todayYmd })}>Today</a>
-                <a className="btn sm" href={href({ d: nextD })} aria-label="Next">›</a>
+                <Go className="btn sm" href={href({ d: prev })} aria-label={`Previous ${view}`}>‹</Go>
+                <Go className="btn sm" href={href({ d: todayYmd })}>Today</Go>
+                <Go className="btn sm" href={href({ d: nextD })} aria-label={`Next ${view}`}>›</Go>
               </div>
               <div className="pills" role="group" aria-label="View">
                 {(["day", "week", "month"] as const).map((x) => (
-                  <a key={x} href={href({ v: x })} aria-pressed={view === x}>{x[0].toUpperCase() + x.slice(1)}</a>
+                  <Go key={x} href={href({ v: x })} aria-current={view === x ? "true" : undefined}>{x[0].toUpperCase() + x.slice(1)}</Go>
                 ))}
               </div>
               <span className="tool-add">
-                <a className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed}>{canClose ? "+ " : ""}Closed days{unseen.length > 0 ? <span className="count bad" title={`${v.sessions} are still booked on a closed day`} aria-label={`Attention needed: ${v.sessions.toLowerCase()} are still booked on a closed day`}>!</span> : closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</a>
-                <a className="btn sm primary" href={href({ new: true })}>+ New booking</a>
+                <Go className="btn sm primary" href={href({ closed: true })} aria-expanded={wantClosed} data-opens="closed">{canClose ? "+ " : ""}Closed days{unseen.length > 0 ? <span className="count bad" title={`${v.sessions} are still booked on a closed day`} aria-label={`Attention needed: ${v.sessions.toLowerCase()} are still booked on a closed day`}>!</span> : closedAll.length > 0 && <span className="count" aria-label={`${closedAll.length} coming up`}>{closedAll.length}</span>}</Go>
+                <Go className="btn sm primary" href={href({ new: true })} aria-expanded={wantNew} data-opens="new">+ New booking</Go>
               </span>
             </div>
             {view === "day" && closedOn(ymd) && <div className="shut-bar">The business is closed {shutHours(ymd) ? `from ${shutHours(ymd)}` : "on this day"}{closedOn(ymd)?.reason ? ` (${closedOn(ymd)!.reason})` : ""}. Nobody can book {shutHours(ymd) ? "those hours" : "it"}.</div>}
             {!tutor && (
               <div className="tool">
                 <div className="pills" role="group" aria-label={`Filter by ${v.provider.toLowerCase()}`}>
-                  <a href={href({ p: [] })} aria-pressed={!picked.length}>All</a>
+                  <Go href={href({ p: [] })} aria-current={!picked.length ? "true" : undefined}>All</Go>
                   {allProviders.map((p, i) => (
-                    <a key={p.id} href={href({ p: picked.includes(p.id) ? picked.filter((x) => x !== p.id) : [...picked, p.id] })} aria-pressed={picked.includes(p.id)}><i className="dot" style={{ background: TINTS[i % TINTS.length].bd }} />{p.name}</a>
+                    <Go key={p.id} href={href({ p: picked.includes(p.id) ? picked.filter((x) => x !== p.id) : [...picked, p.id] })} aria-current={picked.includes(p.id) ? "true" : undefined}><i className="dot" style={{ background: TINTS[i % TINTS.length].bd }} />{p.name}</Go>
                   ))}
                 </div>
                 <span className="sp" />
                 {hub.role === "owner" && <a className="btn sm theme-btn" href="/dashboard/settings?s=theme"><i aria-hidden />Theme</a>}
                 {view === "week" && teamView && (
-                  <form action={setWeekLayout} className="pills hide-s" role="group" aria-label="Week layout">
+                  <form action={setWeekLayout} className="hide-s"><div className="pills" role="group" aria-label="Week layout">
                     <button type="submit" name="layout" value="time" aria-pressed={!byPerson}>By time</button>
                     <button type="submit" name="layout" value="person" aria-pressed={byPerson}>By {v.provider.toLowerCase()}</button>
-                  </form>
+                  </div></form>
                 )}
               </div>
             )}
 
             {view === "month" ? (
               <section className="panel">
-                <div className="mon">{DAYS.map((d) => <div className="wd" key={d}>{d}</div>)}</div>
+                <div className="mon" aria-hidden>{DAYS.map((d) => <div className="wd" key={d}>{d}</div>)}</div>
                 <div className="mon">
                   {days.map((d) => {
                     const dl = byDay(d);
                     const out = d.slice(0, 7) !== ymd.slice(0, 7);
                     return (
-                      <a className={`mc${out ? " out" : ""}${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} href={href({ v: "day", d })}
-                        aria-label={`${fmtDay(d, { weekday: "short", day: "numeric", month: "short" })}, ${dl.length} ${(dl.length === 1 ? v.session : v.sessions).toLowerCase()}`}>
-                        <span className="n">{fmtDay(d, { day: "numeric" })}</span>
+                      <Go className={`mc${out ? " out" : ""}${d === todayYmd ? " today" : ""}${shutAllDay(d) ? " shut" : ""}`} key={d} href={href({ v: "day", d })}>
+                        <span className="vh">{dayName(d)}. </span><span className="n" aria-hidden>{fmtDay(d, { day: "numeric" })}</span>
                         {closedOn(d) && <span className="shut-tag">Closed{shutHours(d) ? ` ${shutHours(d)}` : closedOn(d)?.reason ? `: ${closedOn(d)!.reason}` : ""}</span>}
                         {dl.slice(0, 3).map((l) => {
                           const t = tintFor(allProviders, l.providerId);
-                          return <span className="chp" key={l.key} style={block(t)}>{timeLabel(mins(l.start))} {l.title}</span>;
+                          return <span className="chp" key={l.key} style={block(t)}>{timeLabel(mins(l.start))} {names(l)[0]}</span>;
                         })}
                         {dl.length > 3 && <span className="more">+{dl.length - 3} more</span>}
                         <span className="dots">{dl.slice(0, 4).map((l) => <i key={l.key} style={{ background: tintFor(allProviders, l.providerId).bd }} />)}</span>
-                      </a>
+                      </Go>
                     );
                   })}
                 </div>
               </section>
             ) : (
               <>
-                <section className="panel cal hide-s">{team || grid}</section>
+                <section className="panel cal hide-s" tabIndex={0} aria-label={view === "day" ? "Day calendar" : "Week calendar"}>{team || grid}</section>
                 <div className="only-s">{agenda(days)}</div>
               </>
             )}

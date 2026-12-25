@@ -15,13 +15,20 @@ export type Workspace = {
   plan: "starter" | "growth" | "pro";
   labels: Record<string, string>;
   look?: unknown; // the theme the owner picked; read it with readLook
+  replies?: unknown; // true: staff may reply from the Inbox (settings.inbox_replies, switched in Settings > Bot and FAQ)
 };
 // The database's plan names, as customers know them from the pricing page.
 export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
 type Role = "owner" | "admin" | "front_desk" | "provider";
-export type Hub = { userId: string; email: string } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
+// many: this login belongs to more than one business, so the menu offers "Switch business"
+export type Hub = { userId: string; email: string; many?: boolean } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
 
-export const getHub = cache(async (): Promise<Hub> => {
+// Which business someone with several has opened. Only a choice, never a permission: it counts only if they belong to that business.
+export const BUSINESS_COOKIE = "kopi_business";
+export const BUSINESS_COOKIE_SET = { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" } as const; // readable by SameBusiness.tsx
+
+// Everyone's businesses, oldest first.
+export const myBusinesses = cache(async () => {
   const supabase = await supabaseServer();
   const {
     data: { user },
@@ -29,13 +36,21 @@ export const getHub = cache(async (): Promise<Hub> => {
   if (!user) redirect("/login");
   const { data } = await supabase
     .from("members")
-    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look)")
+    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look,replies:settings->inbox_replies)")
     .eq("user_id", user.id)
-    .order("created_at")
-    .limit(1);
-  const row = data?.[0] as unknown as { role: Role; workspace: Workspace } | undefined;
-  if (!row?.workspace) return { userId: user.id, email: user.email ?? "", role: null, workspace: null };
-  return { userId: user.id, email: user.email ?? "", role: row.role, workspace: row.workspace };
+    .order("created_at");
+  const list = ((data ?? []) as unknown as { role: Role; workspace: Workspace | null }[]).filter((x): x is { role: Role; workspace: Workspace } => !!x.workspace);
+  return { userId: user.id, email: user.email ?? "", list };
+});
+
+export const getHub = cache(async (): Promise<Hub> => {
+  const { userId, email, list } = await myBusinesses();
+  if (!list.length) return { userId, email, role: null, workspace: null };
+  if (list.length === 1) return { userId, email, ...list[0] };
+  const chosen = (await cookies()).get(BUSINESS_COOKIE)?.value;
+  const row = list.find((x) => x.workspace.id === chosen);
+  if (!row) redirect("/dashboard/choose"); // several businesses and none picked yet: ask
+  return { userId, email, many: true, ...row };
 });
 
 // One fixed word list for every kind of business, so the product reads the same everywhere and we never have to guess what a business
@@ -101,20 +116,24 @@ export function weekDays(tz: string, now = new Date()) {
 export type BookingRow = {
   id: string; student_name: string; start_at: string; end_at: string; created_at: string;
   status: "confirmed" | "cancelled" | "attended" | "no_show";
-  service_id: string | null; provider_id: string | null;
+  service_id: string | null; provider_id: string | null; capacity: number | null; // this lesson's own number of places; null = the service's
   service: { name: string; duration_min: number; is_trial: boolean; capacity: number } | null;
   provider: { name: string } | null;
   parent: { id: string; name: string } | null;
 };
 const BOOKING_COLS =
-  "id,student_name,start_at,end_at,created_at,status,service_id,provider_id,service:services(name,duration_min,is_trial,capacity),provider:providers(name),parent:contacts!bookings_parent_contact_id_fkey(id,name)";
+  "id,student_name,start_at,end_at,created_at,status,service_id,provider_id,capacity,service:services(name,duration_min,is_trial,capacity),provider:providers(name),parent:contacts!bookings_parent_contact_id_fkey(id,name)";
 
 export async function bookingsBetween(w: Workspace, from: Date, to: Date): Promise<BookingRow[]> {
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).neq("status", "cancelled")
-    .gte("start_at", from.toISOString()).lt("start_at", to.toISOString()).order("start_at");
-  if (error) throw new Error("Bookings didn't load"); // never show a failed load as "nothing booked" (dashboard/error.tsx shows instead)
-  return (data ?? []) as unknown as BookingRow[];
+  const all: BookingRow[] = [];
+  for (let at = 0; ; at += 1000) { // the database returns at most 1000 rows a call, and a busy month has more
+    const { data, error } = await supabase.from("bookings").select(BOOKING_COLS).eq("workspace_id", w.id).neq("status", "cancelled")
+      .gte("start_at", from.toISOString()).lt("start_at", to.toISOString()).order("start_at").order("id").range(at, at + 999);
+    if (error) throw new Error("Bookings didn't load"); // never show a failed load as "nothing booked" (dashboard/error.tsx shows instead)
+    all.push(...((data ?? []) as unknown as BookingRow[]));
+    if ((data?.length ?? 0) < 1000) return all;
+  }
 }
 
 // Bookings still to come that overlap any of these times (used for closed days). Asked in groups, so the web address never gets too long.
@@ -172,7 +191,7 @@ export async function providersOf(w: Workspace): Promise<Provider[]> {
 
 // Says if someone is off for a whole day: no weekly hours on that weekday (and no extra hours added), or a day off marked.
 // Someone with no hours set at all isn't called "off", and if this doesn't load nobody is.
-export async function daysOff(w: Workspace, first: string, last: string): Promise<(provider: string, ymd: string) => boolean> {
+export async function daysOff(w: Workspace, first: string, last: string): Promise<(provider: string, ymd: string) => boolean | undefined> {
   const supabase = await supabaseServer();
   const [{ data: rules, error: e1 }, { data: changes, error: e2 }] = await Promise.all([
     supabase.from("availability_rules").select("provider_id,weekday").eq("workspace_id", w.id),
@@ -184,8 +203,45 @@ export async function daysOff(w: Workspace, first: string, last: string): Promis
     if (that.some((x) => x.kind === "extra")) return false;
     if (that.some((x) => x.kind === "off" && !x.start_time)) return true;
     const own = rules.filter((r) => r.provider_id === provider);
-    return own.length > 0 && !own.some((r) => r.weekday === new Date(`${ymd}T00:00:00Z`).getUTCDay());
+    if (!own.length) return undefined; // no hours set at all
+    return !own.some((r) => r.weekday === new Date(`${ymd}T00:00:00Z`).getUTCDay());
   };
+}
+
+// When someone works on a day, as minutes from midnight ([[540, 780], [840, 1080]]), worked out the way the bot does it: weekly hours
+// plus extra hours, minus time off. undefined = they have no hours set at all. null = this didn't load, so nothing should be shaded.
+export type Span = [from: number, to: number];
+export async function workingHours(w: Workspace, first: string, last: string): Promise<(provider: string, ymd: string) => Span[] | null | undefined> {
+  const supabase = await supabaseServer();
+  const [{ data: rules, error: e1 }, { data: changes, error: e2 }] = await Promise.all([
+    supabase.from("availability_rules").select("provider_id,weekday,start_time,end_time").eq("workspace_id", w.id),
+    supabase.from("availability_exceptions").select("provider_id,day,kind,start_time,end_time").eq("workspace_id", w.id).gte("day", first).lte("day", last),
+  ]);
+  if (e1 || e2) return () => null;
+  const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return (provider, ymd) => {
+    const own = rules.filter((r) => r.provider_id === provider), that = changes.filter((x) => x.provider_id === provider && x.day === ymd);
+    if (!own.length && !that.some((x) => x.kind === "extra")) return undefined;
+    const weekday = new Date(`${ymd}T00:00:00Z`).getUTCDay();
+    const open = joinSpans([...own.filter((r) => r.weekday === weekday), ...that.filter((x) => x.kind === "extra")].map((x): Span => [min(x.start_time), min(x.end_time)]));
+    return that.filter((x) => x.kind === "off").reduce<Span[]>((left, x) => {
+      const a = x.start_time ? min(x.start_time) : 0, b = x.end_time ? min(x.end_time) : 1440;
+      return left.flatMap(([s, e]): Span[] => [[s, Math.min(e, a)] as Span, [Math.max(s, b), e] as Span].filter(([f, t]) => t > f));
+    }, open);
+  };
+}
+// Puts overlapping or touching spans together, earliest first.
+export const joinSpans = (list: Span[]) => [...list].sort((a, b) => a[0] - b[0]).reduce<Span[]>((out, [s, e]) => {
+  const end = out.at(-1);
+  if (end && s <= end[1]) end[1] = Math.max(end[1], e); else out.push([s, e]);
+  return out;
+}, []);
+
+// How to reach a few customers, for the lesson panel. Row level security limits who can be looked up.
+export async function reachOf(w: Workspace, ids: string[]): Promise<Map<string, { phone: string; email: string }>> {
+  if (!ids.length) return new Map();
+  const { data } = await (await supabaseServer()).from("contacts").select("id,phone,email").eq("workspace_id", w.id).in("id", ids);
+  return new Map((data ?? []).map((c) => [c.id as string, { phone: (c.phone as string) ?? "", email: (c.email as string) ?? "" }]));
 }
 
 // How much of the bookable time is taken: for a person (or everyone) on a day, minutes open and minutes booked inside them.
@@ -243,25 +299,27 @@ export async function setupSteps(w: Workspace): Promise<{ id: string; label: str
 }
 
 export type Waiting = { contactId: string | null; name: string; phone: string | null; text: string; quote: boolean; waitMin: number };
-// The bot saves why it passed someone on as a short code. Anything else is shown as it is.
-const ASKED: Record<string, string> = {
+// The bot saves why it passed someone on as a short code. Anything else is shown as it is. Also the Inbox's first line.
+export const ASKED: Record<string, string> = {
   button: "Asked to talk to a person", late_change: "Wants to change a booking after the cut-off",
   data_request: "Asked about their personal data", unmatched: "The bot didn't understand their message",
+  regular_lessons: "Asked about regular lessons (trial already used)",
 };
 // People who asked for a person and haven't had a reply yet, longest wait first. Owners, admins and front desk can read these (row
 // level security), so staff get an empty list. A reply counts when it is logged in `messages`, or when staff hand the chat back to the bot.
-export async function waitingFor(w: Workspace): Promise<Waiting[]> {
+// replied: chats still open where the last word we know of is ours.
+export async function waitingFor(w: Workspace): Promise<{ waiting: Waiting[]; replied: number }> {
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("staff_threads").select("reason,handed_off_at,contact:contacts(id,name,phone)")
-    .eq("workspace_id", w.id).eq("status", "staff").order("handed_off_at");
+    .eq("workspace_id", w.id).eq("status", "staff").is("handover_at", null).order("handed_off_at"); // a chat counting down to the bot is finished, as in the Inbox
   if (error) throw new Error("Waiting chats didn't load"); // never show a failed load as "no one is waiting"
   const threads = data as unknown as { reason: string; handed_off_at: string; contact: { id: string; name: string; phone: string | null } | null }[];
   const ids = threads.flatMap((t) => (t.contact ? [t.contact.id] : []));
-  if (!ids.length && !threads.length) return [];
+  if (!ids.length && !threads.length) return { waiting: [], replied: 0 };
   const { data: said } = await supabase.from("messages").select("contact_id,direction,body,created_at").eq("workspace_id", w.id).in("contact_id", ids)
     .gte("created_at", threads[0].handed_off_at).order("created_at", { ascending: false }).limit(500);
   const now = Date.now();
-  return threads.flatMap((t) => {
+  const waiting = threads.flatMap((t) => {
     const chat = (said ?? []).filter((x) => x.contact_id === t.contact?.id && x.created_at >= t.handed_off_at); // newest first
     if (chat[0]?.direction === "out") return []; // the last word was ours
     // waiting since their first message after our last reply, or since they asked
@@ -274,6 +332,7 @@ export async function waitingFor(w: Workspace): Promise<Waiting[]> {
       waitMin: Math.max(0, Math.round((now - new Date(since).getTime()) / 60000)),
     }];
   }).sort((a, b) => b.waitMin - a.waitMin);
+  return { waiting, replied: threads.length - waiting.length };
 }
 
 // wa.me wants a country code; a bare 8-digit number is a Singapore one.
@@ -309,6 +368,15 @@ export async function freeTimes(serviceId: string, providerId: string, days = 21
   return ((data ?? []) as { start_at: string }[]).map((r) => r.start_at);
 }
 
+// Where a whole lesson could start between two days, if it had this service, person, length and number of places. The database answers, with
+// room for everyone in it, and its own bookings don't block it. `ids` is everyone in the lesson.
+export async function lessonTimes(ids: string[], l: { service: string; provider: string; minutes: number; places: number }, first: string, last: string): Promise<string[]> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc("lesson_times", { p_bookings: ids, p_service: l.service, p_provider: l.provider, p_from: first, p_to: last, p_minutes: l.minutes, p_capacity: l.places });
+  if (error) throw new Error("Free times didn't load");
+  return ((data ?? []) as { start_at: string }[]).map((r) => r.start_at);
+}
+
 // Who does what: each active service id with the ids of the people who do it.
 export async function teachersOf(serviceIds: string[]): Promise<Map<string, string[]>> {
   const supabase = await supabaseServer();
@@ -319,10 +387,10 @@ export async function teachersOf(serviceIds: string[]): Promise<Map<string, stri
   return by;
 }
 
-export type Service = { id: string; name: string; duration_min: number; is_trial: boolean };
+export type Service = { id: string; name: string; duration_min: number; is_trial: boolean; capacity: number };
 export async function servicesOf(w: Workspace): Promise<Service[]> {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("services").select("id,name,duration_min,is_trial").eq("workspace_id", w.id).eq("active", true).order("name");
+  const { data } = await supabase.from("services").select("id,name,duration_min,is_trial,capacity").eq("workspace_id", w.id).eq("active", true).order("name");
   return (data ?? []) as Service[];
 }
 

@@ -1,3 +1,4 @@
+import { messagesHere } from "./inbox/shape";
 import type { ReactNode } from "react";
 import {
   addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, dayRange, followUpsDue, fullness, getHub, midnight, minutesIn, newEnquiries, providersOf, setupSteps, vocab,
@@ -6,7 +7,6 @@ import {
 import { groupLessons, hourLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { sampleChatsFor } from "@/lib/sample";
 import { supabaseServer } from "@/lib/supabase";
 import { createBusiness } from "../actions";
 import { markBooking } from "./booking-actions";
@@ -15,7 +15,6 @@ import { INDUSTRIES } from "@/lib/industries";
 import { Logo } from "../Logo";
 import { DayPick } from "./DayPick";
 import { Flash } from "./Flash";
-import { WaitingBox } from "./inbox/Waiting";
 import { Trend } from "./reports/charts";
 import { Shell } from "./Shell";
 
@@ -106,12 +105,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const week = weekDays(tz, now);
   // a week back for attendance not marked yet, to a week ahead for how full the days are
   const tomorrowEnd = midnight(addDays(todayYmd, 2), tz);
-  const [providers, allRows, closed, due, waiting, enquiries, { contacts, bookings }, priced] = await Promise.all([
+  const [providers, allRows, closed, due, chats, enquiries, { contacts, bookings }, priced] = await Promise.all([
     providersOf(w),
     pick ? bookingsBetween(w, day.start, day.end) : bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), midnight(addDays(todayYmd, 8), tz)),
     closedDaysOf(w, pick && pick < todayYmd ? pick : undefined),
     followUpsDue(w, day.end, tutor ? hub.userId : undefined),
-    lead ? waitingFor(w) : Promise.resolve([] as Waiting[]),
+    lead ? waitingFor(w) : Promise.resolve({ waiting: [] as Waiting[], replied: 0 }),
     lead ? newEnquiries(w, pick ? day : undefined) : Promise.resolve([] as Enquiry[]),
     contactsAndBookings(w), // a tutor only gets their own (row level security)
     manager ? (await supabaseServer()).from("services").select("name,price_cents").eq("workspace_id", w.id) : Promise.resolve({ data: [] }),
@@ -129,7 +128,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const listed = pick || lessons.length <= ROWS ? lessons : ahead.length ? ahead.slice(0, ROWS) : lessons.slice(-ROWS);
   const hiddenDone = lessons.filter((l) => ended(l) && !listed.includes(l)).length, hiddenLater = lessons.length - listed.length - hiddenDone;
   const unmarked = groupLessons(rows.filter((b) => b.status === "confirmed" && new Date(b.end_at) <= now), providers).reverse(); // newest first
-  const queue = waiting; // longest wait first
+  const queue = chats.waiting; // longest wait first
+  // until customers' messages are saved here, we can't tell if someone we replied to has written back, so don't say "all answered"
+  const unsure = messagesHere(w.replies) ? 0 : chats.replied;
   const total = clashes.length + followUps.length + unmarked.length;
 
   const time = (iso: string) => new Intl.DateTimeFormat("en-SG", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).toLowerCase();
@@ -329,7 +330,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             ) : (
               <p>{date(now)} · {lessons.length ? `${pl(lessons.length, session, sessions)} today` : `no ${sessions} today`}
                 {queue.length > 0 && <> · <a className="hot" href="#replies">{queue.length} waiting for your reply</a></>}
-                {total > 0 ? <> · <a href="#needs">{pl(total, "thing", "things")} to do</a></> : queue.length === 0 && " · nothing needs you"}</p>
+                {total > 0 ? <> · <a href="#needs">{pl(total, "thing", "things")} to do</a></> : queue.length === 0 && !unsure && " · nothing needs you"}</p>
             )}
           </div>
           {!steps && (
@@ -363,12 +364,13 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               })}
             </section>
 
-            {lead && !pick && (sampleChatsFor(hub.workspace.slug) ? <WaitingBox real={queue.length}>{queue.length > 0 && waitingList}</WaitingBox> : (
+            {lead && !pick && (
               <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
-                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply from the alert in your Telegram staff chat" : "All answered"}</span></header>
-                {queue.length === 0 ? <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
+                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply in the Inbox" : unsure ? "Check Telegram" : "All answered"}</span></header>
+                {unsure > 0 && <p className="none">{unsure === 1 ? "1 chat you replied to is" : `${unsure} chats you replied to are`} still open. If they write back, it only shows in Telegram for now.</p>}
+                {queue.length === 0 ? !unsure && <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
               </section>
-            ))}
+            )}
           </>
         )}
 

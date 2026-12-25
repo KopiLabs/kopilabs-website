@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
 import { lookVars, readLook } from "@/lib/calendar-look";
-import { sampleChatsFor } from "@/lib/sample";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
-import { WaitingBadge } from "./inbox/Waiting";
+import { SameBusiness } from "./SameBusiness";
 
 type Ready = Extract<Hub, { workspace: Workspace }>;
 
 // One small line icon per menu item, so pages don't read like the headings above them.
 const ICONS: Record<string, string> = {
+  switch: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
   today: "M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6",
   calendar: "M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
   contacts: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 3.5a4 4 0 0 1 0 7M18.5 14.5A6 6 0 0 1 22 20v1",
@@ -39,14 +39,15 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
 
   const look = readLook(hub.workspace.look);
   const manager = hub.role === "owner" || hub.role === "admin";
-  const inbox = sampleChatsFor(hub.workspace.slug) && !tutor; // a sample for now: only in the businesses listed in lib/sample.ts, not on the live site for everyone
-  const later = (tutor ? ["Inbox"] : solo ? ["Matches", "Inbox"] : ["Leads", "Inbox"]).filter((x) => !(inbox && x === "Inbox")); // Payments is live for owner and admin
+  const later = tutor ? [] : solo ? ["Matches"] : ["Leads"]; // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
     <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
   );
 
   return (
     <div className={`shell themed${look.theme === "plain" ? " plain" : ""}`} style={lookVars(look)}>
+      <a className="skip" href="#main">Skip to content</a>
+      {hub.many && <SameBusiness id={hub.workspace.id} />}
       <aside className="side">
         <a className="biz" href="/dashboard">
           <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
@@ -56,11 +57,13 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         <input type="checkbox" id="menu-open" className="menu-box" aria-label="Show menu" />
         <label htmlFor="menu-open" className="menu-btn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-          Menu{inbox ? <WaitingBadge real={waiting} /> : waiting > 0 && !tutor && <span className="badge">{waiting}</span>}
+          Menu{waiting > 0 && !tutor && <span className="badge">{waiting}</span>}
         </label>
+        {hub.many && <a className="nav" href="/dashboard/choose"><Icon of="switch" />Switch business</a>}
         <h4>Daily</h4>
-        {link("today", "/dashboard", <>Today {waiting > 0 && !tutor && <span className="badge">{waiting}</span>}</>)}
-        {inbox && link("inbox", "/dashboard/inbox", <>Inbox <WaitingBadge /></>)}
+        {link("today", "/dashboard", "Today")}
+        {/* waiting: the chats waiting for a reply, counted by Today and the Inbox (the pages that read them) */}
+        {!tutor && link("inbox", "/dashboard/inbox", <>Inbox {waiting > 0 && <span className="badge">{waiting}</span>}</>)}
         {link("calendar", "/dashboard/calendar", "Calendar")}
         <h4>People</h4>
         {link("contacts", "/dashboard/customers", v.contacts)}
@@ -75,7 +78,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
         {manager && link("invoices", "/dashboard/invoices", "Invoices")}
         {manager && link("payments", "/dashboard/payments", "Payments")}
         {manager ? link("settings", "/dashboard/settings", "Settings") : link("account", "/dashboard/account", "My settings")}
-        <h4>Coming soon</h4>
+        {later.length > 0 && <h4>Coming soon</h4>}
         {later.map((l) => (
           <span className="nav off" key={l}><Icon of={l} />{l}</span>
         ))}
@@ -88,7 +91,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
           <button className="btn" type="submit">Log out</button>
         </form>
       </aside>
-      <div className="main">{children}</div>
+      <main className="main" id="main" tabIndex={-1}>{children}</main>
     </div>
   );
 }

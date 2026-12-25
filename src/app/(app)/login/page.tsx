@@ -18,6 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <h1>Log in</h1>
         <p className="sub">Welcome back to Kopi Labs.</p>
         {e === "confirm" && <div className="info">Check your email to confirm your account, then log in.</div>}
+        {e === "saved" && <div className="info">Your new password is saved. Log in with it.</div>}
         {e && MESSAGES[e] && <div className="alert" role="alert">{MESSAGES[e]}</div>}
         <div className="field">
           <label htmlFor="email">Email</label>
