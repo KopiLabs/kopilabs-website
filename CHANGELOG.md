@@ -2,6 +2,11 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 25 Dec 2026: privacy page says how long chat messages are kept (Rif)
+
+- `public/privacy.html`: chat messages with a business's team, and the team's replies, are kept for up to 12 months after the chat ends, then deleted. Before, the page said messages stay as long as the business keeps the customer. This matches the daily clean-up in kopilabs-website#55, which must be live first, and the bot's privacy notice v7.
+- No database change. Bot impact: none; notice v7 waits for this page.
+
 ## 25 Dec 2026: the Inbox doesn't miss parents or lose replies (Jun Hong)
 
 - **New switch in Settings > Bot and FAQ: "Reply from the Inbox"** (`settings.inbox_replies`, owner only, needs an active bot). It is **off until the owner turns it on**, and then the Inbox has no reply box and says to reply from the Telegram alert. Before, every business could press Send, even with no bot running to carry the reply.
