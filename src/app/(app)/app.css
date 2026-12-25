@@ -889,6 +889,7 @@ a.blk { text-decoration: none; }
 .tokenform { display: flex; align-items: flex-end; gap: 10px; max-width: 560px; }
 .tokenform .fl { flex: 1; }
 .tokenform .btn { height: 40px; }
+.setbody #replies { margin-top: 16px; }
 .botmanage .tokenform { margin-top: 10px; }
 .faqs { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 12px; }
 .faqhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

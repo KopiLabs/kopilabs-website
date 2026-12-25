@@ -21,9 +21,12 @@ export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padSt
 // One shared copy, so every part of the page changes together. drafts are kept per chat; undoId is the last chat finished;
 // taking: chats whose next reply takes them from a colleague; error: the last refusal, in words; business: the one these chats
 // are from, sent with every button only so the server can refuse a tab left on another business (actions.ts).
+// tried: replies that got no answer back (the connection dropped), by chat: the words, and the time of the last staff message before them.
+// offline: the last look for new messages couldn't reach us.
 type Store = { now: number; chats: Chat[]; drafts: Record<string, string>; undoId: string | null; keepDays: number;
-  taking: Record<string, boolean>; error: string | null; busy: boolean; business: string };
-const FIRST: Store = { now: 0, chats: [], drafts: {}, undoId: null, keepDays: 30, taking: {}, error: null, busy: false, business: "" };
+  taking: Record<string, boolean>; error: string | null; busy: boolean; business: string;
+  me: string; tried: Record<string, { text: string; after: number }>; offline: boolean };
+const FIRST: Store = { now: 0, chats: [], drafts: {}, undoId: null, keepDays: 30, taking: {}, error: null, busy: false, business: "", me: "", tried: {}, offline: false };
 let state = FIRST, ticking = 0, reload = () => {};
 const watchers = new Set<() => void>();
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -32,8 +35,33 @@ function set(patch: Partial<Store>) {
   state = { ...state, ...patch, now: seconds() };
   watchers.forEach((f) => f());
 }
-export const showChats = (chats: Chat[], keepDays: number, business: string) => set({ chats, keepDays, business });
+// Half-written replies are also kept in this browser tab, for this person in this business, so a page that reloads doesn't lose them.
+const boxKey = (business: string, me: string) => `inbox-drafts:${business}:${me}`;
+function setDrafts(drafts: Record<string, string>, more: Partial<Store> = {}) {
+  set({ drafts, ...more });
+  try { window.sessionStorage.setItem(boxKey(state.business, state.me), JSON.stringify(drafts)); } catch { /* no storage: only a reload loses them */ }
+}
+function savedDrafts(business: string, me: string): Record<string, string> {
+  try { return Object.fromEntries(Object.entries(JSON.parse(window.sessionStorage.getItem(boxKey(business, me)) ?? "{}")).filter((x): x is [string, string] => typeof x[1] === "string")); } catch { return {}; }
+}
+const lastStaff = (c?: Chat) => (c ? c.msgs.filter((m) => m.by === "staff").at(-1)?.at ?? c.msgs[0].at - 1 : 0);
+export function showChats(chats: Chat[], keepDays: number, business: string, me: string) {
+  const same = business === state.business && me === state.me;
+  set({ chats, keepDays, business, me, offline: false, ...(same ? {} : { drafts: savedDrafts(business, me), tried: {}, taking: {}, undoId: null, error: null }) });
+  // a reply that got no answer back turns out to be here: it was sent, so take it out of the box
+  for (const [id, t] of Object.entries(state.tried)) {
+    if (!chats.find((c) => c.id === id)?.msgs.some((m) => m.by === "staff" && m.at > t.after && m.text === t.text)) continue;
+    const draft = state.drafts[id] ?? "", rest = draft === t.text ? "" : draft.startsWith(t.text + "\n") ? draft.slice(t.text.length + 1) : draft;
+    setDrafts(rest ? { ...state.drafts, [id]: rest } : without(state.drafts, id), { tried: without(state.tried, id), taking: without(state.taking, id), error: null });
+  }
+}
 export const whenChanged = (f: () => void) => { reload = f; }; // how to read the chats again (Inbox.tsx: router.refresh)
+// Reads the chats again, but first checks that we can be reached: Next.js turns a failed refresh into a full page load, which on a
+// dropped connection swaps the Inbox for the browser's "no internet" page.
+export async function readAgain() {
+  const up = navigator.onLine && await fetch("/favicon.svg", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(5000) }).then(() => true, () => false);
+  if (up) reload(); else set({ offline: true });
+}
 export const expired = (chats: Chat[], now: number, days: number) => chats.filter((c) => c.closed && now - c.closed.at >= days * DAY);
 // one tick a second while there are chats, for the waiting times and the countdown
 function subscribe(f: () => void) {
@@ -48,20 +76,28 @@ function without<T>(o: Record<string, T>, id: string): Record<string, T> {
   delete rest[id];
   return rest;
 }
-// Runs one button: shows its refusal if there is one, then reads the chats again either way. True if it worked.
-async function call(job: Promise<Done>, then: Partial<Store> = {}) {
+// Runs one button: shows its refusal if there is one, then reads the chats again either way.
+async function call(job: Promise<Done>, then: Partial<Store> = {}): Promise<Done> {
   set({ busy: true });
-  const done = await job.catch((): Done => ({ error: "That didn't go through. Check your connection and try again." }));
+  const done = await job.catch((): Done => ({ error: "That didn't go through. Check your connection and try again.", lost: true }));
   set(done.error ? { busy: false, error: done.error } : { busy: false, error: null, ...then });
-  reload();
-  return !done.error;
+  void readAgain();
+  return done;
 }
 export const act = {
-  type: (id: string, text: string) => set({ drafts: { ...state.drafts, [id]: text } }),
+  type: (id: string, text: string) => setDrafts({ ...state.drafts, [id]: text }),
   dismiss: () => set({ undoId: null, error: null }),
   send: async (id: string, text: string) => { // staff_send_reply; a second press (or Enter) while one is going does nothing
     if (state.busy) return;
-    if (await call(sendReply(state.business, id, text, !!state.taking[id]))) set({ drafts: without(state.drafts, id), taking: without(state.taking, id) });
+    const before = state.tried[id], again = before?.text === text;
+    const after = again ? before.after : lastStaff(state.chats.find((c) => c.id === id)), business = state.business;
+    setDrafts(without(state.drafts, id)); // the box empties now, so what is typed while this one goes is a new reply
+    const done = await call(sendReply(business, id, text, !!state.taking[id], again ? after : null));
+    if (state.business !== business) return;
+    if (!done.error) return set({ taking: without(state.taking, id), tried: without(state.tried, id) });
+    // not sent: back in the box, above anything typed since
+    setDrafts({ ...state.drafts, [id]: [text, state.drafts[id]].filter(Boolean).join("\n") },
+      done.lost ? { tried: { ...state.tried, [id]: { text, after } }, error: "The connection dropped, so that may not have been sent. Press Send again: the same words won't go twice." } : {});
   },
   takeOver: (id: string) => set({ taking: { ...state.taking, [id]: true } }), // the next reply is staff_send_reply with p_take_over
   close: (id: string) => call(closeChat(state.business, id), { undoId: id }), // staff_close_chat: the bot takes over after HANDOVER seconds

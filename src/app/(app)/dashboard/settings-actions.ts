@@ -244,6 +244,20 @@ export async function connectBot(f: FormData) {
   done("bot", !error ? "bot_on" : /already connected/.test(error.message) ? "bot_taken" : /Only the owner/.test(error.message) ? "owner" : "failed");
 }
 
+// Whether staff may reply to parents from the Inbox (settings.inbox_replies). Owner only, like the other business settings. The bot
+// carries each reply, so it needs an active one.
+export async function saveReplies(f: FormData) {
+  const { w, owner, supabase } = await staff("bot");
+  if (!owner) done("bot", "owner");
+  const on = str(f, "on") === "1";
+  const { data: bots, error: e0 } = await supabase.from("channels").select("id").eq("workspace_id", w.id).eq("type", "telegram").eq("status", "active");
+  if (e0) done("bot", "failed");
+  if (on && !bots?.length) done("bot", "replies_bot");
+  const { data: cur, error: e1 } = await supabase.from("workspaces").select("settings").eq("id", w.id).maybeSingle();
+  if (e1 || !cur) done("bot", "failed"); // never save over settings that didn't load
+  const { data, error } = await supabase.from("workspaces").update({ settings: { ...((cur!.settings as object) ?? {}), inbox_replies: on } }).eq("id", w.id).select("id");
+  done("bot", error || !data?.length ? "failed" : on ? "replies_on" : "replies_off");
+}
 export async function disconnectBot(f: FormData) {
   const { w, supabase } = await staff("bot");
   const id = str(f, "id");
