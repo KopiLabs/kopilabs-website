@@ -15,6 +15,7 @@ export type Workspace = {
   plan: "starter" | "growth" | "pro";
   labels: Record<string, string>;
   look?: unknown; // the theme the owner picked; read it with readLook
+  replies?: unknown; // true: staff may reply from the Inbox (settings.inbox_replies, switched in Settings > Bot and FAQ)
 };
 // The database's plan names, as customers know them from the pricing page.
 export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
@@ -35,7 +36,7 @@ export const myBusinesses = cache(async () => {
   if (!user) redirect("/login");
   const { data } = await supabase
     .from("members")
-    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look)")
+    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look,replies:settings->inbox_replies)")
     .eq("user_id", user.id)
     .order("created_at");
   const list = ((data ?? []) as unknown as { role: Role; workspace: Workspace | null }[]).filter((x): x is { role: Role; workspace: Workspace } => !!x.workspace);
@@ -306,18 +307,19 @@ export const ASKED: Record<string, string> = {
 };
 // People who asked for a person and haven't had a reply yet, longest wait first. Owners, admins and front desk can read these (row
 // level security), so staff get an empty list. A reply counts when it is logged in `messages`, or when staff hand the chat back to the bot.
-export async function waitingFor(w: Workspace): Promise<Waiting[]> {
+// replied: chats still open where the last word we know of is ours.
+export async function waitingFor(w: Workspace): Promise<{ waiting: Waiting[]; replied: number }> {
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("staff_threads").select("reason,handed_off_at,contact:contacts(id,name,phone)")
     .eq("workspace_id", w.id).eq("status", "staff").is("handover_at", null).order("handed_off_at"); // a chat counting down to the bot is finished, as in the Inbox
   if (error) throw new Error("Waiting chats didn't load"); // never show a failed load as "no one is waiting"
   const threads = data as unknown as { reason: string; handed_off_at: string; contact: { id: string; name: string; phone: string | null } | null }[];
   const ids = threads.flatMap((t) => (t.contact ? [t.contact.id] : []));
-  if (!ids.length && !threads.length) return [];
+  if (!ids.length && !threads.length) return { waiting: [], replied: 0 };
   const { data: said } = await supabase.from("messages").select("contact_id,direction,body,created_at").eq("workspace_id", w.id).in("contact_id", ids)
     .gte("created_at", threads[0].handed_off_at).order("created_at", { ascending: false }).limit(500);
   const now = Date.now();
-  return threads.flatMap((t) => {
+  const waiting = threads.flatMap((t) => {
     const chat = (said ?? []).filter((x) => x.contact_id === t.contact?.id && x.created_at >= t.handed_off_at); // newest first
     if (chat[0]?.direction === "out") return []; // the last word was ours
     // waiting since their first message after our last reply, or since they asked
@@ -330,6 +332,7 @@ export async function waitingFor(w: Workspace): Promise<Waiting[]> {
       waitMin: Math.max(0, Math.round((now - new Date(since).getTime()) / 60000)),
     }];
   }).sort((a, b) => b.waitMin - a.waitMin);
+  return { waiting, replied: threads.length - waiting.length };
 }
 
 // wa.me wants a country code; a bare 8-digit number is a Singapore one.

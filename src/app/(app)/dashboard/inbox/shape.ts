@@ -8,10 +8,11 @@
 export type Msg = { by: "parent" | "staff" | "note"; text: string; at: number };
 // ends: when the bot takes over (staff_threads.handover_at), set by "Finished" or, with bye, by the parent's goodbye after a staff
 // reply. The database decides both (its inbox_is_bye rule), so the page and the bot always agree; the page only counts down.
+// noLessons: the lessons didn't load, which isn't the same as none booked.
 // whatsapp: the customer is on WhatsApp, which the Inbox can't reach yet: staff reply from the Telegram alert.
 export type Chat = {
   id: string; name: string; child: string; lesson: string; owner: string; keep?: boolean; ends?: number; bye?: boolean;
-  closed?: { at: number; by: string }; whatsapp?: boolean; msgs: Msg[];
+  closed?: { at: number; by: string }; whatsapp?: boolean; noLessons?: boolean; msgs: Msg[];
 };
 
 export const YOU = "You", HANDOVER = 600, DAY = 86400; // HANDOVER: seconds from "Finished" until the bot takes over
@@ -20,6 +21,7 @@ export const REPLY_MAX = 2000; // staff_send_reply's limit
 // NOTICES_THAT_KEEP_MESSAGES) and the business has settings.inbox_replies on. Until then they reach staff on Telegram, and
 // each chat says so. Set this to true when notice v7 is live.
 export const MESSAGES_SAVED = false;
+export const messagesHere = (replies: unknown) => MESSAGES_SAVED && replies === true; // replies: settings.inbox_replies
 export const KEEP = [[1, "24 hours"], [7, "7 days"], [30, "30 days"], [90, "3 months"], [365, "1 year"]] as const; // how long a closed chat shows in the Inbox, in days
 export const keepDaysOf = (v: unknown) => (KEEP.some(([d]) => d === v) ? (v as number) : 30);
 

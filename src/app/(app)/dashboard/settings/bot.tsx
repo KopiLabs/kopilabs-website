@@ -1,5 +1,5 @@
 // Settings → Bot and FAQ: whether the bot is on, how to connect it, and the answers it gives, shown the way people see them.
-import { connectBot, deleteFaq, disconnectBot, saveFaq } from "../settings-actions";
+import { connectBot, deleteFaq, disconnectBot, saveFaq, saveReplies } from "../settings-actions";
 import type { Faq } from "./more";
 import { Head } from "./head";
 import Confirm from "../Confirm";
@@ -38,7 +38,7 @@ const Token = ({ label, button }: { label: string; button: string }) => (
   </form>
 );
 
-export function BotAndFaq({ bots, faqs, edit, owner, clients, sessions }: { bots: BotRow[]; faqs: Faq[]; edit?: string; owner: boolean; clients: string; sessions: string }) {
+export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions }: { replies: boolean; bots: BotRow[]; faqs: Faq[]; edit?: string; owner: boolean; clients: string; sessions: string }) {
   const on = bots.some((b) => b.status === "active");
   const state = on ? ["on", "Bot active", `${clients} can book and get reminders in Telegram.`]
     : bots.length ? ["wait", "Activation pending", "The bot is saved. Kopi Labs still needs to activate it."]
@@ -89,6 +89,16 @@ export function BotAndFaq({ bots, faqs, edit, owner, clients, sessions }: { bots
               <form action={disconnectBot}><input type="hidden" name="id" value={b.id} /><button className="btn danger" type="submit">Yes, disconnect it</button></form>
             </Confirm>
           ))}
+        </div>
+      )}
+
+      {(on || replies) && (
+        <div className="sitem" id="replies">
+          <div><b>Reply from the Inbox</b> <span className={`tag${replies ? " teal" : ""}`}>{replies ? "On" : "Off"}</span>
+            <p>{replies ? "Your team can reply in the Inbox, and the bot passes it on. Replies only arrive while the bot is running."
+              : "Your team replies from the Telegram alert. Turn this on once Kopi Labs says your bot is running."}</p>
+            {!owner && <p>Only the owner can change this.</p>}</div>
+          {owner && <form action={saveReplies}><input type="hidden" name="on" value={replies ? "0" : "1"} /><button className="btn" type="submit" aria-label={`Turn ${replies ? "off" : "on"} replies from the Inbox`}>{replies ? "Turn off" : "Turn on"}</button></form>}
         </div>
       )}
 

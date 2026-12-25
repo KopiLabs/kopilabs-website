@@ -2,6 +2,17 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 25 Dec 2026: the Inbox doesn't miss parents or lose replies (Jun Hong)
+
+- **New switch in Settings > Bot and FAQ: "Reply from the Inbox"** (`settings.inbox_replies`, owner only, needs an active bot). It is **off until the owner turns it on**, and then the Inbox has no reply box and says to reply from the Telegram alert. Before, every business could press Send, even with no bot running to carry the reply.
+- **"Passed to the bot" instead of "Sent":** the page can't see yet if a reply was delivered.
+- **A parent who writes back isn't hidden:** until their messages are saved here (`MESSAGES_SAVED`), a chat we replied to says new messages show in Telegram, and Today and the Inbox no longer say "All answered" while such chats are open.
+- **A dropped connection:** pressing Send again doesn't send the same reply twice, the page stays instead of turning into the browser's error page, and it says there is no connection.
+- **Typing is kept:** while another reply is sending, and after the page reloads (in that browser tab).
+- **Long chats load in full** (the database gives 1,000 rows at a time), and lessons that didn't load say so instead of "None booked".
+- **Screen readers** no longer hear the 10-minute countdown every second.
+- No database change. **Bot impact:** `settings.inbox_replies` can now be true. The bot also reads it to decide if parents' messages are saved, once the new privacy notice is live.
+
 ## 23 Dec 2026: the Inbox is connected (Darell)
 
 - **Real chats:** everyone who asked for a person, with what was said since, the child and their next lesson. It reads again every 10 seconds and after every button. A chat with no saved messages yet shows only why they need the team: the bot saves a parent's messages only once the privacy notice says so.

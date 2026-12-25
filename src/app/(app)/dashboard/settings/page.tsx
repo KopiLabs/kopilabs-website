@@ -36,6 +36,8 @@ const FLASH: Record<string, [string, boolean]> = {
   price: ["Price must be a number like 45 or 45.50.", false],
   links: ["The name was saved, but not which services they do. Check the ticks and save again.", false],
   bot_on: ["Bot saved. Kopi Labs will finish switching it on.", true], bot_off: ["Bot disconnected.", true],
+  replies_on: ["Your team can now reply from the Inbox.", true], replies_off: ["Replies from the Inbox are off.", true],
+  replies_bot: ["Connect a bot first. It carries the replies.", false],
   bot_format: ["That doesn't look like a bot token. Copy the whole line BotFather gave you.", false],
   bot_unknown: ["Telegram doesn't recognise that token. Copy it again from BotFather.", false],
   bot_offline: ["We couldn't reach Telegram to check the token. Try again in a minute.", false],
@@ -236,7 +238,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </>
       )}
 
-      {here.id === "bot" && <BotAndFaq bots={bots} faqs={faqs} edit={edit} owner={owner} clients={v.clients} sessions={v.sessions} />}
+      {here.id === "bot" && <BotAndFaq replies={w.replies === true} bots={bots} faqs={faqs} edit={edit} owner={owner} clients={v.clients} sessions={v.sessions} />}
 
       {!ready && !editing && isDone(here.id) && next && <div className="snext"><a className="btn" href={href(next.id)}>Next: {next.label} →</a></div>}
     </SettingsFrame>
