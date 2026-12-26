@@ -29,7 +29,7 @@ Useful facts when investigating: `audit_log` records who changed which record an
 
 1. Agree the end date in writing.
 2. Give the owner what they need: customers CSV (Customers > export), and a data download for any customer who asks. Invoices and receipts stay available to them as PDFs.
-3. After the end date, delete the business's data: erase its customers (Delete customer), then remove the workspace and its files from storage (the `contact-files` and `payment-proofs` buckets). Keep only what the law requires, and say so to the business.
+3. After the end date, delete the business's data: erase its customers (Delete customer), then remove the workspace and its files from storage (the `contact-files`, `payment-proofs` and `business-logos` buckets). Keep only what the law requires, and say so to the business.
 4. Record the date it was done. Backups expire on the provider's schedule.
 
 ## 4. Keep these true (review every 6 months)

@@ -2,6 +2,11 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 26 Dec 2026: a place for each business's logo (Rif)
+
+- New public storage `business-logos` and the function `set_business_logo`, so owners and admins can upload, change or remove their business's logo. PNG, JPG or WebP, up to 2 MB; no SVG, because it can carry code. Anyone with a logo's link can see it, as the booking page is public.
+- Database only (`20261231100000_business_logo.sql`, add only). The upload button in Settings and the logo on the booking page come next (Jun Hong). Bot impact: none.
+
 ## 26 Dec 2026: a new booking page, with six themes (Jun Hong)
 
 - **One clean layout for every business's booking page:** initials, name, one strong Book button, then rows for WhatsApp, lessons and prices, the map and opening hours.
