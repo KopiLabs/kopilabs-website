@@ -366,8 +366,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
             {lead && !pick && (
               <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
-                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply in the Inbox" : unsure ? "Check Telegram" : "All answered"}</span></header>
-                {unsure > 0 && <p className="none">{unsure === 1 ? "1 chat you replied to is" : `${unsure} chats you replied to are`} still open. If they write back, it only shows in Telegram for now.</p>}
+                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply in the Inbox" : unsure ? "Replied" : "All answered"}</span></header>
+                {unsure > 0 && <p className="none">{unsure === 1 ? "1 chat you replied to is" : `${unsure} chats you replied to are`} still open. If they write back, it doesn&apos;t show here yet. It goes to your Telegram staff chat, if you have one.</p>}
                 {queue.length === 0 ? !unsure && <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
               </section>
             )}
