@@ -17,7 +17,7 @@ const EMPTY: Record<Tab, string> = { open: "No open chats. When someone asks the
 // messagesHere: the customers' messages are saved here (else each chat says so: they only reach staff who are on Telegram);
 // business: the open business these chats are from (page.tsx, getHub), so a button pressed here can't save to another one
 export function Inbox({ first, canSet, canReply, owner, me, chats, keepDays, messagesHere, at, business }: { first: string | null; canSet: boolean; canReply: boolean; owner: boolean; me: string; chats: Chat[]; keepDays: number; messagesHere: boolean; at: number; business: string }) {
-  const { now: ticked, drafts, undoId, taking, error, busy, offline } = useChats(), now = ticked || at;
+  const { now: ticked, drafts, undoId, taking, error, busy, sending, offline } = useChats(), now = ticked || at;
   const router = useRouter();
   const [openId, setOpenId] = useState(first);
   const [tab, setTab] = useState<Tab>("open");
@@ -83,6 +83,7 @@ export function Inbox({ first, canSet, canReply, owner, me, chats, keepDays, mes
 
   return (
     <section className={`pc ib${chat ? " reading" : ""}`} ref={root} aria-label="Inbox">
+      {busy && !sending && <i className="kopi page" />}
       <div className="ib-list">
         <div className="ib-tools">
           <input className="input" type="search" placeholder="Search name or message" aria-label="Search chats" value={find} onChange={(e) => setFind(e.target.value)} />
@@ -146,7 +147,7 @@ export function Inbox({ first, canSet, canReply, owner, me, chats, keepDays, mes
                   <div className="pc-write">
                     <textarea ref={input} rows={2} aria-label={`Reply to ${chat.name}`} placeholder={`Reply to ${chat.name}. They get it in their chat with us.`} maxLength={REPLY_MAX} value={draft} onChange={(e) => act.type(chat.id, e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && onLaptop()) { e.preventDefault(); send(chat); } }} />
-                    <button className="btn primary" type="submit" disabled={!draft.trim() || busy}>Send</button>
+                    <button className="btn primary" type="submit" data-busy={sending || undefined} aria-busy={sending || undefined} disabled={!draft.trim() || busy}>Send</button>
                   </div>
                 </form>}
               </>

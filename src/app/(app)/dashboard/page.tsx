@@ -17,6 +17,7 @@ import { DayPick } from "./DayPick";
 import { Flash } from "./Flash";
 import { Trend } from "./reports/charts";
 import { Shell } from "./Shell";
+import { Submit } from "../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ function SetupForm({ error }: { error?: string }) {
           </select>
           <span className="note">This sets the words you see, like Client or Patient. You can change them later.</span>
         </div>
-        <button className="btn primary block" type="submit">Create</button>
+        <Submit className="btn primary block">Create</Submit>
       </form>
     </main>
   );
@@ -399,7 +400,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                         <form action={setFollowUpDone}>
                           <input type="hidden" name="id" value={x.contact_id} /><input type="hidden" name="fu" value={x.id} />
                           <input type="hidden" name="done" value="1" /><input type="hidden" name="from" value="today" />{pick && <input type="hidden" name="d" value={pick} />}
-                          <button className="btn sm" type="submit" aria-label={`Done: ${x.title}`}>Done</button>
+                          <Submit className="btn sm" aria-label={`Done: ${x.title}`}>Done</Submit>
                         </form>
                       </Need>
                     );
@@ -418,7 +419,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                                   ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
                                     <form action={markBooking} key={status}>
                                       <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value={`/dashboard?${pick ? `d=${pick}` : `p=${days}`}&mark=1`} />
-                                      <button className="btn sm" type="submit" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</button>
+                                      <Submit className="btn sm" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</Submit>
                                     </form>
                                   ))
                                 ) : <a className="btn sm" href={open(l)}>Mark</a>}

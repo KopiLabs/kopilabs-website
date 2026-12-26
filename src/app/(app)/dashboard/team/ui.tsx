@@ -2,6 +2,7 @@
 // The invite form: pick a role by what it can do, then get a link to send. The link is shown once, here, never in the address bar.
 import { useActionState, useState } from "react";
 import { createInvite, type InviteState } from "../team-actions";
+import { Submit } from "../../Busy";
 
 type Role = "admin" | "front_desk" | "provider";
 const ROLES: { id: Role; name: string; what: string }[] = [
@@ -11,7 +12,7 @@ const ROLES: { id: Role; name: string; what: string }[] = [
 ];
 
 export function InviteForm({ canInviteAdmin, tutors, tutorWord }: { canInviteAdmin: boolean; tutors: { id: string; name: string }[]; tutorWord: string }) {
-  const [state, action, pending] = useActionState<InviteState, FormData>(createInvite, null);
+  const [state, action] = useActionState<InviteState, FormData>(createInvite, null);
   const [role, setRole] = useState<Role>("front_desk");
   const [copied, setCopied] = useState(false);
   if (state?.link) {
@@ -51,7 +52,7 @@ export function InviteForm({ canInviteAdmin, tutors, tutorWord }: { canInviteAdm
           <span className="note">This is what lets customers book them, and shows them their own schedule.</span>
         </label>
       )}
-      <div><button className="btn primary" type="submit" disabled={pending}>{pending ? "Creating…" : "Create invite link"}</button></div>
+      <div><Submit className="btn primary">Create invite link</Submit></div>
     </form>
   );
 }

@@ -15,6 +15,7 @@ import { BotAndFaq } from "./bot";
 import { SettingsFrame, pagesFor } from "./frame";
 import { Head } from "./head";
 import { Business, Privacy, Rules, type Biz, type Faq } from "./more";
+import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -136,7 +137,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 {x.active && activeProviders.length > 0 && !activeProviders.some((p) => does(p.id).some((d) => d.id === x.id)) && <p className="warn">Nobody does this yet, so it can&apos;t be booked. Choose who under {solo ? "You" : "Team"}.</p>}
               </div>
               {x.active ? <a className="btn" href={href("services", x.id)} aria-label={`Edit ${x.name}`}>Edit</a> : (
-                <form action={setServiceActive}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="active" value="1" /><button className="btn" type="submit">Show again</button></form>
+                <form action={setServiceActive}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="active" value="1" /><Submit className="btn">Show again</Submit></form>
               )}
             </div>
           ))}
@@ -156,11 +157,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {!service && <label className="fl">How many people at once<input className="input" name="capacity" type="number" min={1} max={100} required defaultValue={1} /><span className="note">1 for one-to-one, more for a group. This can&apos;t be changed later.</span></label>}
             <label className="chk"><input type="checkbox" name="trial" defaultChecked={service?.is_trial} /> This is a first-time offer</label>
             {service && <p className="note">{v.sessions} already booked keep their old length.</p>}
-            <div className="acts"><button className="btn primary" type="submit">Save</button><a className="btn" href={href("services")}>Cancel</a></div>
+            <div className="acts"><Submit className="btn primary">Save</Submit><a className="btn" href={href("services")}>Cancel</a></div>
           </form>
           {service && (
             <form action={setServiceActive} className="sfoot"><input type="hidden" name="id" value={service.id} /><input type="hidden" name="active" value="0" />
-              <p>Stop offering this? Hide it. {v.sessions} already booked stay.</p><button className="btn" type="submit">Hide service</button></form>
+              <p>Stop offering this? Hide it. {v.sessions} already booked stay.</p><Submit className="btn">Hide service</Submit></form>
           )}
         </>
       )}
@@ -176,7 +177,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 {p.active && (does(p.id).length ? <p>{does(p.id).map((x) => x.name).join(", ")}</p> : <p className="warn">No services chosen, so can&apos;t be booked.</p>)}
               </div>
               {p.active ? <a className="btn" href={href("team", p.id)} aria-label={`Edit ${p.name}`}>Edit</a> : (
-                <form action={setProviderActive}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value="1" /><button className="btn" type="submit">Show again</button></form>
+                <form action={setProviderActive}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value="1" /><Submit className="btn">Show again</Submit></form>
               )}
             </div>
           ))}
@@ -205,11 +206,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <label className="chk" key={x.id}><input type="checkbox" name="service" value={x.id} defaultChecked={provider ? links.some((l) => l.provider_id === provider.id && l.service_id === x.id) : true} /> {x.name}</label>
               ))}
             </fieldset>
-            <div className="acts"><button className="btn primary" type="submit">Save</button><a className="btn" href={href("team")}>Cancel</a></div>
+            <div className="acts"><Submit className="btn primary">Save</Submit><a className="btn" href={href("team")}>Cancel</a></div>
           </form>
           {provider && !solo && (
             <form action={setProviderActive} className="sfoot"><input type="hidden" name="id" value={provider.id} /><input type="hidden" name="active" value="0" />
-              <p>Not working here any more? Hide them. {v.sessions} already booked stay.</p><button className="btn" type="submit">Hide {one}</button></form>
+              <p>Not working here any more? Hide them. {v.sessions} already booked stay.</p><Submit className="btn">Hide {one}</Submit></form>
           )}
         </>
       )}

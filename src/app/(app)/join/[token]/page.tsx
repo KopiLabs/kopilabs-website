@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { acceptInvite } from "../../dashboard/team-actions";
 import { Logo } from "../../Logo";
+import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export default async function JoinPage({ params, searchParams }: { params: Promi
               <form action={acceptInvite}>
                 <input type="hidden" name="token" value={token} />
                 <p className="note" style={{ marginBottom: 12 }}>You&apos;re logged in as {auth.user.email}.</p>
-                <button className="btn primary block" type="submit">Join {inv.business}</button>
+                <Submit className="btn primary block">Join {inv.business}</Submit>
               </form>
             ) : (
               <>

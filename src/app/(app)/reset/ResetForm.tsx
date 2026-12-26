@@ -3,6 +3,7 @@
 // Browsers never send the part after "#" to a server; it is taken off the address straight away and only sent with the new password.
 import { useActionState, useEffect, useState } from "react";
 import { setPassword } from "../actions";
+import { Submit } from "../Busy";
 
 const MESSAGES: Record<string, string> = {
   short: "Pick a password with at least 8 characters.",
@@ -24,7 +25,7 @@ function emailIn(token: string) {
 }
 
 export function ResetForm({ signedInAs }: { signedInAs: string }) {
-  const [state, action, saving] = useActionState(setPassword, null);
+  const [state, action] = useActionState(setPassword, null);
   const [key, setKey] = useState<Key | null>(null);
   const [checked, setChecked] = useState(false);
   const [badLink, setBadLink] = useState(false);
@@ -39,7 +40,7 @@ export function ResetForm({ signedInAs }: { signedInAs: string }) {
     setChecked(true);
   }, []);
 
-  if (!checked) return <p className="sub">Checking your link…</p>;
+  if (!checked) return <p className="sub"><i className="kopi" /> Checking your link…</p>;
 
   if (badLink || state?.e === "link" || (!key && !signedInAs))
     return (
@@ -66,7 +67,7 @@ export function ResetForm({ signedInAs }: { signedInAs: string }) {
         <label htmlFor="password">New password</label>
         <input className="input" id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
       </div>
-      <button className="btn primary block" type="submit" disabled={saving}>{saving ? "Saving…" : "Save password"}</button>
+      <Submit className="btn primary block">Save password</Submit>
       {state?.e === "same" && (
         <p className="auth-foot">
           <a href="/login">Log in instead</a>

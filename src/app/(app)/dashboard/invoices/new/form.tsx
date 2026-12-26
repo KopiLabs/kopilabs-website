@@ -2,6 +2,7 @@
 import { startTransition, useActionState, useState } from "react";
 import { createInvoice, type InvoiceState } from "../../invoice-actions";
 import { money } from "@/lib/money";
+import { Submit } from "../../../Busy";
 
 type Row = { key: number; description: string; quantity: string; price: string; pkg: string };
 type Props = {
@@ -109,7 +110,7 @@ export function InvoiceForm({ unit, customers, services, chosen, packages, kidsO
         <div className="addfields"><label className="field wide">Note<textarea className="input" name="notes" rows={3} maxLength={500} /></label></div>
       </section>
 
-      <div className="addbar"><button className="btn primary" type="submit" disabled={pending}>{pending ? "Creating…" : "Create invoice"}</button></div>
+      <div className="addbar"><Submit className="btn primary" busy={pending}>Create invoice</Submit></div>
     </form>
   );
 }

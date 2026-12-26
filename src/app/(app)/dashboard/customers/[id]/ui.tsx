@@ -2,6 +2,7 @@
 // Small interactive pieces of the customer page: the file picker, the follow-up form with quick dates, and the timeline filter.
 import { useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { Submit } from "../../../Busy";
 
 export function FilePick({ action, id }: { action: (f: FormData) => void | Promise<void>; id: string }) {
   const [name, setName] = useState("");
@@ -16,7 +17,7 @@ export function FilePick({ action, id }: { action: (f: FormData) => void | Promi
           <small>{name ? "Ready to upload" : "PDF, PNG or JPG, up to 10 MB"}</small>
         </span>
       </label>
-      <button className="btn primary" type="submit" disabled={!name}>Upload</button>
+      <Submit className="btn primary" disabled={!name}>Upload</Submit>
     </form>
   );
 }
@@ -48,7 +49,7 @@ export function FollowUpForm({ action, id, quick, team }: {
           </select>
         </label>
       )}
-      <div><button className="btn primary" type="submit">Save follow-up</button></div>
+      <div><Submit className="btn primary">Save follow-up</Submit></div>
     </form>
   );
 }

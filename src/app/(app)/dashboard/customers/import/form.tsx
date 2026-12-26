@@ -125,7 +125,7 @@ export function ImportForm({ clientWord }: { clientWord: string | null }) {
               </label>
             ))}
           </div>
-          <button className="btn primary" type="button" disabled={busy || map.name === undefined} onClick={() => run(false)}>{busy ? "Checking..." : "Check the rows"}</button>
+          <button className="btn primary" type="button" disabled={busy || map.name === undefined} onClick={() => run(false)}>{busy ? <><i className="kopi" />Checking...</> : "Check the rows"}</button>
           {map.name === undefined && <p className="note">Pick which column is the name.</p>}
         </div>
       )}
@@ -145,7 +145,7 @@ export function ImportForm({ clientWord }: { clientWord: string | null }) {
             <p><button className="btn" type="button" onClick={() => setAsking(true)}>Review {result.maybes.length} possible {result.maybes.length === 1 ? "duplicate" : "duplicates"}</button></p>
           )}
           <button className="btn primary" type="button" disabled={busy || (!result.ready && !result.children)} onClick={() => run(true)}>
-            {busy ? "Importing..." : result.ready ? `Import ${added(result)}` : "Save changes"}
+            {busy ? <><i className="kopi" />Importing...</> : result.ready ? `Import ${added(result)}` : "Save changes"}
           </button>
           <p className="note">Nothing is sent to anyone, and no one is marked as agreeing to marketing.</p>
         </div>

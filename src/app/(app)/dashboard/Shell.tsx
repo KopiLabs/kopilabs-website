@@ -4,6 +4,7 @@ import { lookVars, readLook } from "@/lib/calendar-look";
 import { logout } from "../actions";
 import { Logo } from "../Logo";
 import { SameBusiness } from "./SameBusiness";
+import { Submit } from "../Busy";
 
 type Ready = Extract<Hub, { workspace: Workspace }>;
 
@@ -88,7 +89,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
             <b>{hub.email}</b>
             <span>{role}{!tutor && !deskOnly && ` · ${PLAN_NAMES[hub.workspace.plan]}`}</span>
           </div>
-          <button className="btn" type="submit">Log out</button>
+          <Submit className="btn">Log out</Submit>
         </form>
       </aside>
       <main className="main" id="main" tabIndex={-1}>{children}</main>

@@ -6,6 +6,7 @@ import { editField, moveField, setFieldHidden } from "../../field-actions";
 import { AddBox } from "./ui";
 import { SettingsFrame } from "../frame";
 import { Head } from "../head";
+import { Submit } from "../../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
                   <div className="arrows">
                     {(["up", "down"] as const).map((dir) => (
                       <form action={moveField} key={dir}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="dir" value={dir} />
-                        <button className="btn sm" type="submit" aria-label={`Move ${f.label} ${dir}`} disabled={dir === "up" ? i === 0 : i === shown.length - 1}>{dir === "up" ? "↑" : "↓"}</button>
+                        <Submit className="btn sm" aria-label={`Move ${f.label} ${dir}`} disabled={dir === "up" ? i === 0 : i === shown.length - 1}>{dir === "up" ? "↑" : "↓"}</Submit>
                       </form>
                     ))}
                   </div>
@@ -62,11 +63,11 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
                         <label className="note">Who sees it
                           <select className="input" name="who" defaultValue={f.staff_can_see ? "everyone" : "not_staff"}><option value="everyone">Everyone on the team</option><option value="not_staff">Owner, admin and front desk only</option></select>
                         </label>
-                        <div><button className="btn sm primary" type="submit">Save</button></div>
+                        <div><Submit className="btn sm primary">Save</Submit></div>
                       </form>
                     </details>
                   </div>
-                  <form action={setFieldHidden}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="hidden" value="1" /><button className="btn sm danger" type="submit">Remove</button></form>
+                  <form action={setFieldHidden}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="hidden" value="1" /><Submit className="btn sm danger">Remove</Submit></form>
                 </div>
               ))}
             </div>
@@ -79,7 +80,7 @@ export default async function FieldsPage({ searchParams }: { searchParams: Promi
                   <div className="fieldrow gone" key={f.id}>
                     <span />
                     <div className="who"><b>{f.label}</b><p className="note">{KIND[f.type]}</p></div>
-                    <form action={setFieldHidden}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="hidden" value="0" /><button className="btn sm" type="submit">Bring back</button></form>
+                    <form action={setFieldHidden}><input type="hidden" name="id" value={f.id} /><input type="hidden" name="hidden" value="0" /><Submit className="btn sm">Bring back</Submit></form>
                   </div>
                 ))}
               </div>
