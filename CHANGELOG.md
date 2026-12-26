@@ -2,6 +2,16 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 26 Dec 2026: a new booking page, with six themes (Jun Hong)
+
+- **One clean layout for every business's booking page:** initials, name, one strong Book button, then rows for WhatsApp, lessons and prices, the map and opening hours.
+- **Six themes to pick from** in Settings > Business: Clean (the default), Bold and Night use the business's own colour; Sunset, Matcha and Sky have their own. They replace Simple, Shophouse, Lit window and Hawker stall; a business that used one of those now shows Clean.
+- **The next free times show on the Book button,** for the first service that has any (trial first). They come from the same database function as the bot's times and are at most a minute old. If they don't load, the page opens without them.
+- **All active services and prices** open from one row, instead of only the first four.
+- **Settings > Business > On your booking page:** one line about the business and up to five links. Instagram, Facebook, TikTok and YouTube links without words show as small icons. Owners only.
+- Not yet: the business's own logo. It needs a public storage place in the database.
+- No database change; the new choices are saved in `workspaces.settings.page` and `settings.shopfront`. Bot impact: none.
+
 ## 26 Dec 2026: a stirring cup while things load (Jun Hong)
 
 - **Buttons show that they were pressed.** The Kopi Labs cup, seen from above, is stirred on the button until the work is done. The button keeps its size.

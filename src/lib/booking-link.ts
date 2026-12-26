@@ -1,9 +1,9 @@
 // A business's booking link (/<slug>): the page where a customer picks Telegram or WhatsApp, and its QR code. Server only.
 import { unstable_cache } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import { rpc } from "./db";
-import { readShopfront, type Shop, type ShopService } from "./shopfronts";
+import { readPage, readShopfront, type NextFree, type Shop, type ShopService } from "./shopfronts";
 import { supabaseServer } from "./supabase";
 
 // wa.me wants the country code and digits only. A bare 8-digit number is a Singapore one, and only mobiles (8 or 9) have WhatsApp.
@@ -32,8 +32,39 @@ const botUsername = unstable_cache(async (channel: string): Promise<string> => {
 export type BookingDoor = Shop & { preview: boolean };
 
 // What customers can book, trial lessons first.
-export const shopServices = (all: (ShopService & { is_trial: boolean; active: boolean })[]): ShopService[] =>
-  all.filter((s) => s.active).sort((a, b) => Number(b.is_trial) - Number(a.is_trial) || a.name.localeCompare(b.name)).map(({ name, price_cents, duration_min }) => ({ name, price_cents, duration_min }));
+type Listed = ShopService & { id: string; is_trial: boolean; active: boolean };
+const listed = (all: Listed[]) => all.filter((s) => s.active).sort((a, b) => Number(b.is_trial) - Number(a.is_trial) || a.name.localeCompare(b.name));
+export const shopServices = (all: Listed[]): ShopService[] => listed(all).map(({ name, price_cents, duration_min }) => ({ name, price_cents, duration_min }));
+
+// "Today" and "4 pm", "Sat" and "10:30 am", or "Sat 9 Jan" when it is a week or more away. In the business's own time zone.
+export function sayTime(at: string, now: Date, timeZone: string): { day: string; time: string } {
+  const part = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-SG", { timeZone, ...o }).format(d);
+  const day = (d: Date) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone }).format(d)) / 86_400_000;
+  const d = new Date(at), away = day(d) - day(now);
+  const time = part(d, { hour: "numeric", minute: "2-digit", hour12: true }).replace(":00", "").replace(/\u202f/g, " ").toLowerCase();
+  const week = part(d, { weekday: "short" });
+  return { day: away === 0 ? "Today" : away < 7 ? week : `${week} ${part(d, { day: "numeric", month: "short" })}`, time };
+}
+// Three to show: the first free time on three different days, or more from the same days when there are fewer.
+export function pickTimes(starts: string[], timeZone: string): string[] {
+  const all = [...new Set(starts)].sort((a, b) => Date.parse(a) - Date.parse(b));
+  const day = (s: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(s));
+  const first = all.filter((s, i) => i === 0 || day(s) !== day(all[i - 1])).slice(0, 3);
+  return [...first, ...all.filter((s) => !first.includes(s)).slice(0, 3 - first.length)].sort((a, b) => Date.parse(a) - Date.parse(b));
+}
+// The next free times in the coming two weeks, for the first service (trial first) that has any. The database works them out, the same
+// way as for the bot. The page must open even if this fails, so any problem is just "no times shown".
+export async function nextFree(db: Pick<SupabaseClient, "rpc">, all: Listed[], timeZone: string): Promise<NextFree> {
+  try {
+    const now = new Date(), date = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(d);
+    const tries = await Promise.all(listed(all).slice(0, 3).map(async (s) => {
+      const { data, error } = await db.rpc("bookable_times", { p_service: s.id, p_from: date(now), p_to: date(new Date(+now + 13 * 86_400_000)) }).order("start_at").abortSignal(AbortSignal.timeout(3000));
+      return { service: s.name, starts: error ? [] : (data as { start_at: string }[]).map((t) => t.start_at).filter((t) => Date.parse(t) > +now) };
+    }));
+    const hit = tries.find((t) => t.starts.length > 0);
+    return hit ? { service: hit.service, times: pickTimes(hit.starts, timeZone).map((t) => sayTime(t, now, timeZone)) } : null;
+  } catch { return null; }
+}
 
 // A laptop without the server key can't open the page as a customer. There, staff see their own business's page through their own login.
 export const previewOnly = () => !process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -47,17 +78,23 @@ export async function bookingDoor(slug: string, from: string): Promise<BookingDo
   if (!url) throw new Error("Server is not configured");
   const preview = previewOnly();
   const db = key ? createClient(url, key, { auth: { persistSession: false } }) : await supabaseServer();
-  const biz = await db.from("workspaces").select("name,slug,template,address,hours,phone,settings,services(name,price_cents,duration_min,is_trial,active),channels!channels_workspace_id_fkey(id,type,status)").eq("slug", slug.toLowerCase()).maybeSingle();
+  const biz = await db.from("workspaces").select("id,name,slug,template,timezone,address,hours,phone,settings,services(id,name,price_cents,duration_min,is_trial,active),channels!channels_workspace_id_fkey(id,type,status)").eq("slug", slug.toLowerCase()).maybeSingle();
   if (preview && biz.error) return null; // logged out: the page asks them to log in
   if (biz.error) throw new Error("The booking page didn't load");
   if (!biz.data) return null;
-  const b = biz.data, settings = (b.settings ?? {}) as { calendar_look?: unknown; whatsapp_number?: unknown; shopfront?: unknown };
+  const b = biz.data, settings = (b.settings ?? {}) as { calendar_look?: unknown; whatsapp_number?: unknown; shopfront?: unknown; page?: unknown };
   const own = b.channels.find((c) => c.type === "telegram" && c.status === "active")?.id as string | undefined;
-  const bot = own && !preview ? await botUsername(own).catch(() => "") : "";
+  const services = shopServices(b.services), tz = b.timezone || "Asia/Singapore";
+  // Free times are kept for a minute, so a busy link doesn't ask the database for every visitor.
+  const free = () => nextFree(db, b.services, tz);
+  const [bot, next] = await Promise.all([
+    own && !preview ? botUsername(own).catch(() => "") : "",
+    preview ? free() : unstable_cache(free, ["next-free", b.id], { revalidate: 60 })(),
+  ]);
   const number = typeof settings.whatsapp_number === "string" ? whatsappNumber(settings.whatsapp_number) : null;
   return {
     name: b.name, address: b.address ?? "", hours: b.hours ?? "", phone: b.phone ?? "", look: settings.calendar_look,
-    kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services: shopServices(b.services),
+    kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services, page: readPage(settings.page), next,
     preview,
     telegram: preview ? (own ? "#" : null) : bot ? `https://t.me/${bot}?start=${/^[a-z0-9-]{1,24}$/.test(from) ? from : "web"}` : null,
     whatsapp: number ? `https://wa.me/${number}?text=${encodeURIComponent(`Hi ${b.name}, I'd like to book.`)}` : null,

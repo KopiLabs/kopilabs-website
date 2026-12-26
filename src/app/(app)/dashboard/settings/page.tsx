@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { bookingQr, shopServices, whatsappNumber } from "@/lib/booking-link";
-import { readShopfront } from "@/lib/shopfronts";
+import { bookingQr, nextFree, shopServices, whatsappNumber } from "@/lib/booking-link";
+import { readPage, readShopfront } from "@/lib/shopfronts";
 import { linkBase } from "@/lib/public-doc";
 import { clock } from "@/lib/clock";
 import { getHub, vocab } from "@/lib/hub";
@@ -30,6 +30,7 @@ const FLASH: Record<string, [string, boolean]> = {
   toolong: ["That's too long.", false], bizphone: ["That phone number looks wrong.", false], number: ["Pick a value from the list.", false],
   slug: ["That link can't be used. Use 3 to 40 small letters, numbers or dashes.", false], slug_taken: ["Another business already uses that link.", false],
   whatsapp: ["That WhatsApp number looks wrong. Use a mobile number, like 9123 4567 or +60 12 345 6789.", false],
+  weblink: ["One of the links looks wrong. Copy it again from the page it opens. Nothing was changed.", false],
   email: ["That email looks wrong.", false], faq_len: ["A question (up to 120 letters) and an answer (up to 1000) are both needed.", false],
   duration: ["Length must be between 5 and 480 minutes.", false], capacity: ["How many people at once must be between 1 and 100.", false],
   hours: ["Each time block needs a start and an end, and the end must be after the start. Nothing was changed.", false],
@@ -120,7 +121,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
 
       {here.id === "business" && <Business key={JSON.stringify({ ...biz, settings: { ...biz.settings, shopfront: undefined } })} biz={biz} owner={owner} clients={v.clients} link={link} qr={await bookingQr(link)}
         shop={{ name: biz.name, kind: w.template ?? "general", address: biz.address ?? "", hours: biz.hours ?? "", phone: biz.phone ?? "", look: biz.settings?.calendar_look, shopfront: readShopfront(biz.settings?.shopfront),
-          services: shopServices(svcR.data ?? []), telegram: bots.some((b) => b.status === "active") ? "#" : null, whatsapp: whatsappNumber(biz.settings?.whatsapp_number ?? "") && "#" }} />}
+          services: shopServices(services), page: readPage(biz.settings?.page), next: await nextFree(supabase, services, w.timezone || "Asia/Singapore"), telegram: bots.some((b) => b.status === "active") ? "#" : null, whatsapp: whatsappNumber(biz.settings?.whatsapp_number ?? "") && "#" }} />}
       {here.id === "theme" && <Theme raw={w.look} owner={owner} session={v.session} />}
       {here.id === "rules" && <Rules key={JSON.stringify(biz.settings)} biz={biz} owner={owner} sessions={v.sessions} />}
       {here.id === "privacy" && <Privacy biz={biz} owner={owner} clients={v.contacts} />}

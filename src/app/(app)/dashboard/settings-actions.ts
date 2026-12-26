@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { getHub } from "@/lib/hub";
 import { whatsappOk } from "@/lib/booking-link";
-import { SHOPFRONTS } from "@/lib/shopfronts";
+import { LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, cleanUrl, type PageLink } from "@/lib/shopfronts";
 
 type Section = "business" | "rules" | "services" | "team" | "hours" | "bot" | "privacy";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -39,6 +39,27 @@ export async function saveShopfront(f: FormData) {
   const { data, error } = await supabase.from("workspaces").update({ settings: { ...((cur!.settings as object) ?? {}), shopfront } }).eq("id", w.id).select("id");
   if (error || !data?.length) done("business", "failed");
   revalidatePath("/dashboard", "layout"); // no redirect: the page stays where it is and the new one shows as "In use"
+}
+
+// The booking page's own line and links (settings.page). Owner only; the other settings are kept as they are.
+export async function savePage(f: FormData) {
+  const { w, owner, supabase } = await staff("business");
+  if (!owner) done("business", "owner");
+  const line = str(f, "line");
+  if (line.length > LINE_MAX) done("business", "toolong");
+  const links: PageLink[] = [];
+  for (let i = 0; i < MAX_LINKS; i++) {
+    const name = str(f, `link_name_${i}`), typed = str(f, `link_url_${i}`);
+    if (!name && !typed) continue;
+    if (name.length > LINK_NAME_MAX) done("business", "toolong");
+    const url = cleanUrl(typed);
+    if (!url) done("business", "weblink");
+    links.push({ name, url: url! });
+  }
+  const { data: cur, error: e0 } = await supabase.from("workspaces").select("settings").eq("id", w.id).maybeSingle();
+  if (e0 || !cur) done("business", "failed"); // never save over settings that didn't load
+  const { data, error } = await supabase.from("workspaces").update({ settings: { ...((cur!.settings as object) ?? {}), page: { line, links } } }).eq("id", w.id).select("id");
+  done("business", error || !data?.length ? "failed" : "saved");
 }
 
 // Owner only (the database says so too). Changing the words changes what the dashboard, booking page and bot call things.

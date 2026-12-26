@@ -1387,13 +1387,17 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 
 /* Settings > Business: pick a shopfront. Each card holds the real booking page, drawn small. */
 .setbody .shoppick { display: block; margin-top: 18px; container-type: inline-size; }
-.shoppick form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
-@container (max-width: 580px) { .shoppick form { grid-template-columns: 1fr 1fr; } }
+.shoppick form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
 .shopcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--panel); }
 .shopcard.on { border-color: var(--c-mark, var(--teal)); background: var(--c-tint, var(--teal-bg)); }
-.shopcard .mini { position: relative; align-self: center; width: 118px; max-width: 100%; height: 222px; margin-bottom: 6px; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); }
-.shopcard .mini .door { position: absolute; top: 0; left: 50%; width: 390px; min-height: 734px; margin-left: -195px; transform: scale(.3026); transform-origin: 50% 0; }
+.shopcard .mini { position: relative; align-self: center; width: 164px; max-width: 100%; height: 292px; margin-bottom: 6px; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); }
+.shopcard .mini .door { position: absolute; top: 0; left: 50%; width: 390px; min-height: 734px; margin-left: -195px; transform: scale(.4205); transform-origin: 50% 0; }
+.pageform fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pageform legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.links > div { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; margin-top: 10px; }
+@media (max-width: 560px) { .links > div { grid-template-columns: 1fr; gap: 6px; margin-top: 16px; } }
 .shopcard .btn, .shopcard .now { margin-top: auto; }
+@container (max-width: 580px) { .shoppick form { grid-template-columns: 1fr 1fr; } .shopcard .mini { width: 118px; height: 222px; } .shopcard .mini .door { transform: scale(.3026); } }
 .shopcard .now { padding: 8px 0; font-weight: 600; }
 
 /* Stirring: the Kopi Labs cup from above, with the milk going round, while something is being saved or loaded (Busy.tsx) */
