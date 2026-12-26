@@ -1,9 +1,9 @@
 "use client";
 // The side panel of the calendar. Opening it moves the keyboard (and a screen reader) to its title, Escape or Close puts it away,
 // and closing goes back to whatever opened it. The calendar behind stays usable, so this is not a modal.
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
+import { BusyLink } from "../../Busy";
 
 // What opened it carries data-opens with the same name. The grid and the phone list are both on the page, so take the one that shows.
 const opener = (name: string) => [...document.querySelectorAll<HTMLElement>(`[data-opens="${CSS.escape(name)}"]`)].find((x) => x.offsetParent !== null);
@@ -32,7 +32,7 @@ export function Drawer({ opens, close, title, head, children }: { opens: string;
     <div className="drawer" role="dialog" aria-labelledby="drawer-h">
       <div className="dh">
         <div><h2 id="drawer-h" ref={top} tabIndex={-1}>{title}</h2>{head}</div>
-        <Link className="btn sm ghost" href={close} scroll={false} prefetch={false}>Close</Link>
+        <BusyLink className="btn sm ghost" href={close} scroll={false} prefetch={false}>Close</BusyLink>
       </div>
       {children}
     </div>

@@ -8,6 +8,7 @@ import { FilePick, FollowUpForm, Timeline, type TimelineItem } from "./ui";
 import { useCredit } from "../../package-actions";
 import { addFollowUp, addNote, deleteFile, saveContact, saveMarketing, setFollowUpDone, uploadFile } from "../../contact-actions";
 import Confirm from "../../Confirm";
+import { Submit } from "../../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -196,7 +197,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 <form action={addNote} className="pbody stack">
                   <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="kind" value="note" />
                   <textarea className="input" name="body" rows={2} maxLength={2000} placeholder="Write a note for the team, e.g. prefers weekday afternoons" aria-label="Note" />
-                  <div><button className="btn primary" type="submit">Add note</button></div>
+                  <div><Submit className="btn primary">Add note</Submit></div>
                 </form>
               </Timeline>
             </section>
@@ -232,7 +233,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                   )}
                   <label className="note wide">Tags (separate with commas)<input className="input" name="tags" defaultValue={tags.join(", ")} maxLength={200} placeholder="VIP, trial" /></label>
                 </div>
-                <div><button className="btn primary" type="submit">Save details</button></div>
+                <div><Submit className="btn primary">Save details</Submit></div>
               </form>
             </section>
 
@@ -255,7 +256,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       </label>
                     ))}
                   </div>
-                  <div><button className="btn primary" type="submit">Save</button></div>
+                  <div><Submit className="btn primary">Save</Submit></div>
                 </form>
               </section>
             )}
@@ -275,7 +276,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                         <p className="note">{f.name} is deleted for good. This cannot be undone.</p>
                         <form action={deleteFile}>
                           <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="file" value={f.id} />
-                          <button className="btn sm danger" type="submit">Yes, remove it</button>
+                          <Submit className="btn sm danger">Yes, remove it</Submit>
                         </form>
                       </Confirm>
                     </div>
@@ -297,8 +298,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       <div><b>{c.name}</b><p className="note">{c.sessions_used} of {c.sessions_total} used</p></div>
                       <div className="left" aria-label={`${c.sessions_total - c.sessions_used} ${v.sessions.toLowerCase()} left`}>{c.sessions_total - c.sessions_used} left</div>
                       <div>
-                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="1" /><button className="btn sm" type="submit" disabled={c.sessions_used >= c.sessions_total}>Use one</button></form>{" "}
-                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="-1" /><button className="btn sm ghost" type="submit" disabled={c.sessions_used === 0}>Undo</button></form>
+                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="1" /><Submit className="btn sm" disabled={c.sessions_used >= c.sessions_total}>Use one</Submit></form>{" "}
+                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="-1" /><Submit className="btn sm ghost" disabled={c.sessions_used === 0}>Undo</Submit></form>
                       </div>
                     </div>
                   ))}
@@ -317,7 +318,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                   return (
                     <form action={setFollowUpDone} className={`fu-card ${state}`} key={f.id}>
                       <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="fu" value={f.id} /><input type="hidden" name="done" value="1" />
-                      <button className="fu-tick" type="submit" aria-label={`Mark done: ${f.title}`} title="Mark as done"><Icon name="done" /></button>
+                      <Submit className="fu-tick" aria-label={`Mark done: ${f.title}`} title="Mark as done"><Icon name="done" /></Submit>
                       <div><b>{f.title}</b><p className="note"><span className="due">{label}</span>{f.assigned_to ? ` · ${who(f.assigned_to)}` : ""}</p></div>
                     </form>
                   );
@@ -337,7 +338,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 <form action={addNote} className="stack">
                   <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="kind" value="health" />
                   <input className="input" name="body" maxLength={2000} placeholder="e.g. allergic to peanuts" aria-label="Health or allergy note" />
-                  <div><button className="btn" type="submit">Add</button></div>
+                  <div><Submit className="btn">Add</Submit></div>
                 </form>
                 <p className="note">Anyone who can open this customer can read this.</p>
               </div>
@@ -352,7 +353,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                     <input type="hidden" name="id" value={cust.id} />
                     <label className="check"><input type="checkbox" name="marketing_ok" defaultChecked={!!extra.marketing_ok} /> Happy to receive promotions and news</label>
                     {extra.marketing_ok && extra.marketing_ok_at && <p className="note">Opted in on {dateOnly(extra.marketing_ok_at)}</p>}
-                    <div><button className="btn" type="submit">Save preference</button></div>
+                    <div><Submit className="btn">Save preference</Submit></div>
                   </form>
                 ) : (
                   <p className="note">Promotions and news: <b>{extra.marketing_ok ? "allowed" : "not allowed"}</b></p>
@@ -381,7 +382,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       <form action={deleteCustomer} className="stack delform">
                         <input type="hidden" name="id" value={cust.id} />
                         <label className="note"><span>Type <b>{cust.name}</b> to confirm</span><input className="input" name="confirm" autoComplete="off" required /></label>
-                        <div><button className="btn danger" type="submit">Delete permanently</button></div>
+                        <div><Submit className="btn danger">Delete permanently</Submit></div>
                       </form>
                   )}
                 </div>

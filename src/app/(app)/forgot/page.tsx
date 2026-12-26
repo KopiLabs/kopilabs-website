@@ -1,5 +1,6 @@
 import { sendReset } from "../actions";
 import { Logo } from "../Logo";
+import { Submit } from "../Busy";
 
 const MESSAGES: Record<string, string> = {
   email: "That email doesn't look right.",
@@ -20,7 +21,7 @@ export default async function ForgotPage({ searchParams }: { searchParams: Promi
           <label htmlFor="email">Email</label>
           <input className="input" id="email" name="email" type="email" autoComplete="email" required />
         </div>
-        <button className="btn primary block" type="submit">Send the link</button>
+        <Submit className="btn primary block">Send the link</Submit>
         <p className="auth-foot">
           <a href="/login">Back to log in</a>
         </p>

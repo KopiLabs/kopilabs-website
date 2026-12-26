@@ -2,6 +2,15 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 26 Dec 2026: a stirring cup while things load (Jun Hong)
+
+- **Buttons show that they were pressed.** The Kopi Labs cup, seen from above, is stirred on the button until the work is done. The button keeps its size.
+- **Pages and menus too:** the cup replaces the icon of the menu item you pressed, sits on calendar arrows, days and lessons, and waits at the top of the page for rows, text links and filters.
+- **Pressing twice while it saves does nothing,** so a slow connection no longer makes two notes or two payments.
+- **"Are you sure?" pop-ups stay open until it is done,** then close themselves. They used to close at once and showed nothing.
+- For people who asked their device for less movement, the cup fades instead of turning.
+- No database change. Bot impact: none.
+
 ## 26 Dec 2026: the parent's phone in the Inbox, and clearer words (Jun Hong)
 
 - **The parent's phone number shows at the top of their chat** in the Inbox, if they gave one. Tap it to call.

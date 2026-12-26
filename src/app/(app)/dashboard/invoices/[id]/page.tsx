@@ -14,6 +14,7 @@ import { InvoiceDoc } from "./InvoiceDoc";
 import { CopyLink } from "./CopyLink";
 import { linkBase } from "@/lib/public-doc";
 import { headers } from "next/headers";
+import { Submit } from "../../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {(invoice.status === "unpaid" || invoice.status === "paid") && invoice.paid === invoice.refunded && (
             <Confirm trigger="Void" triggerClass="btn danger" title={`Void ${invoice.number}?`}>
               <p className="note">A voided invoice cannot be used again. Its number stays in your records. To bill the customer, create a new invoice.</p>
-              <form action={setInvoiceStatus}>{hidden("void")}<button className="btn danger" type="submit">Yes, void it</button></form>
+              <form action={setInvoiceStatus}>{hidden("void")}<Submit className="btn danger">Yes, void it</Submit></form>
             </Confirm>
           )}
           <a className="btn" href={`${base}/pdf${isReceipt ? "?type=receipt" : ""}`}>Download PDF</a>
@@ -92,10 +93,10 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <CopyLink url={linkUrl} />
             <p className="note">Anyone with {invoice.paid > 0 ? "a link" : "this link"} can see this invoice, so share it only with the customer. It stops working if the invoice is voided or you replace it.{invoice.paid > 0 && " The customer also gets the receipt link in the chat when a payment is recorded."}{sent?.state === "no_chat" && " This customer is not on the chat, so copy the link and send it yourself."}{sent?.state === "sent" && ` Last sent ${new Date(sent.at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone })}.`}</p>
             <div className="row">
-              {invoice.status === "unpaid" && (process.env.INVOICE_SEND === "1" || process.env.NODE_ENV !== "production") && <form action={sendInvoiceToChat}><input type="hidden" name="id" value={d.id} /><button className="btn" type="submit">{sent?.state === "sent" ? "Send again" : "Send to customer's chat"}</button></form>}
+              {invoice.status === "unpaid" && (process.env.INVOICE_SEND === "1" || process.env.NODE_ENV !== "production") && <form action={sendInvoiceToChat}><input type="hidden" name="id" value={d.id} /><Submit className="btn">{sent?.state === "sent" ? "Send again" : "Send to customer's chat"}</Submit></form>}
               <Confirm trigger="Replace link" triggerClass="btn ghost" title="Replace this link?">
                 <p className="note">The current link stops working straight away, even if the customer already has it. A new one is made. Use this if the link went to the wrong person.</p>
-                <form action={replaceInvoiceLink}><input type="hidden" name="id" value={d.id} /><button className="btn danger" type="submit">Yes, replace it</button></form>
+                <form action={replaceInvoiceLink}><input type="hidden" name="id" value={d.id} /><Submit className="btn danger">Yes, replace it</Submit></form>
               </Confirm>
             </div>
           </section>
@@ -113,7 +114,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 {invoice.plan.length > 0 && <option value="1">No plan (pay in one go)</option>}
               </select></label>
               <label>First payment due<input className="input" type="date" name="first_due" defaultValue={invoice.plan[0]?.dueOn ?? today} min={invoice.issuedOn} /></label>
-              <button className="btn" type="submit">Save plan</button>
+              <Submit className="btn">Save plan</Submit>
             </form>
             <p className="note">The total is split equally, one payment a month on the same day. You record each payment as it arrives, and the invoice follows the plan. The plan is locked once the first payment is recorded.</p>
           </details>
@@ -142,7 +143,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                           <form action={reversePayment} className="undoform"><input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="payment" value={p.id} />
                             <label>Why is it being undone?<select className="input" name="reason" required defaultValue=""><option value="" disabled>Choose a reason</option>{Object.entries(REASONS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
                             <label>Note (needed for Other)<input className="input" name="note" maxLength={200} autoComplete="off" /></label>
-                            <button className="btn danger" type="submit">Yes, undo this payment</button></form>
+                            <Submit className="btn danger">Yes, undo this payment</Submit></form>
                         </Confirm>
                       )}</td>
                     </tr>
@@ -173,7 +174,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                           <p className="note">Use this if the refund was entered by mistake or never sent. It stays in the history marked as reversed. Lessons it took back are put back.</p>
                           <form action={reverseRefund} className="undoform"><input type="hidden" name="invoice" value={d.id} /><input type="hidden" name="refund" value={r.id} />
                             <label>Note (required)<input className="input" name="note" required minLength={3} maxLength={200} autoComplete="off" /></label>
-                            <button className="btn danger" type="submit">Yes, reverse this refund</button></form>
+                            <Submit className="btn danger">Yes, reverse this refund</Submit></form>
                         </Confirm>
                       )}</td>
                     </tr>
@@ -193,7 +194,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                     <label>Transaction reference (optional)<input className="input" name="reference" maxLength={100} autoComplete="off" /></label>
                     <label>Date refunded<input className="input" type="date" name="refunded_on" defaultValue={ymdIn(w.timezone, new Date())} min={invoice.issuedOn} max={ymdIn(w.timezone, new Date())} /></label>
                     <label className="check"><input type="checkbox" name="remove_credits" /> Also take back the lessons this customer has not used yet</label>
-                    <button className="btn danger" type="submit">Record refund</button></form>
+                    <Submit className="btn danger">Record refund</Submit></form>
                 </Confirm>
               </div>
             )}

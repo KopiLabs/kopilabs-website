@@ -4,7 +4,7 @@ import { Shopfront } from "../../../(public)/[slug]/Shopfront";
 import { SHOPFRONTS, type Shop, type ShopfrontId } from "@/lib/shopfronts";
 import { CopyLink } from "../invoices/[id]/CopyLink";
 import { Head } from "./head";
-import { UseThis } from "./UseThis";
+import { Submit } from "../../Busy";
 
 export type Biz = {
   name: string; address: string | null; phone: string | null; hours: string | null; slug: string; labels: Record<string, string> | null;
@@ -43,7 +43,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
           </label>
           </div>
         </fieldset>
-        {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
       </form>
       <section className="setbox booklink" aria-labelledby="booklink">
         <h3 id="booklink">Your booking link</h3>
@@ -68,7 +68,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
                 <div className="mini" aria-hidden inert><Shopfront shop={{ ...shop, shopfront: id }} demo /></div>
                 <b>{SHOPFRONTS[id].name}</b>
                 <span className="note">{SHOPFRONTS[id].line}</span>
-                {on ? <span className="now">In use</span> : owner && <UseThis id={id} name={SHOPFRONTS[id].name} />}
+                {on ? <span className="now">In use</span> : owner && <Submit className="btn" name="shopfront" value={id} aria-label={`Use ${SHOPFRONTS[id].name}`}>Use this</Submit>}
               </div>
             );
           })}
@@ -110,7 +110,7 @@ export function Rules({ biz, owner, sessions }: { biz: Biz; owner: boolean; sess
           </div>
           </div>
         </fieldset>
-        {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
       </form>
     </>
   );
@@ -129,7 +129,7 @@ export function Privacy({ biz, owner, clients }: { biz: Biz; owner: boolean; cli
           <label className="fl">Privacy contact email<input className="input" name="contact_email" type="email" maxLength={120} defaultValue={biz.pdpa_contact_email} /></label>
           </div>
         </fieldset>
-        {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
       </form>
       <div className="sfoot">
         <p>Download your {clients.toLowerCase()} list as a spreadsheet. It holds personal data, so keep it somewhere safe.</p>

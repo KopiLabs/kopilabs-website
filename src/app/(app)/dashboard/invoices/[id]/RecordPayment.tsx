@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { setInvoiceStatus } from "../../invoice-actions";
 import { Icon } from "../../customers/[id]/icons";
+import { Submit } from "../../../Busy";
 
 const REFERENCE: Record<string, [string, string, string]> = {
   cash: ["Receipt number (optional)", "The number on the paper receipt you gave them", "Photo of the paper receipt (optional)"],
@@ -85,7 +86,7 @@ export function RecordPayment({ id, total, balance, paid, next, today, issuedOn,
           )}
           <span className="note">Kept with the payment for your records. Only the owner and admin can see it.</span>
         </div>
-        <button className="btn primary big" type="submit">{next && typed === due && isPart ? `Record payment ${next.seq} of ${next.of}: $${(typed / 100).toFixed(2)}` : isPart ? `Record part payment of $${(typed / 100).toFixed(2)}` : `Record payment of $${(Number.isFinite(typed) ? typed / 100 : balance / 100).toFixed(2)}`}</button>
+        <Submit className="btn primary big">{next && typed === due && isPart ? `Record payment ${next.seq} of ${next.of}: $${(typed / 100).toFixed(2)}` : isPart ? `Record part payment of $${(typed / 100).toFixed(2)}` : `Record payment of $${(Number.isFinite(typed) ? typed / 100 : balance / 100).toFixed(2)}`}</Submit>
       </form>
     </section>
   );

@@ -1395,3 +1395,22 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .shopcard .mini .door { position: absolute; top: 0; left: 50%; width: 390px; min-height: 734px; margin-left: -195px; transform: scale(.3026); transform-origin: 50% 0; }
 .shopcard .btn, .shopcard .now { margin-top: auto; }
 .shopcard .now { padding: 8px 0; font-weight: 600; }
+
+/* Stirring: the Kopi Labs cup from above, with the milk going round, while something is being saved or loaded (Busy.tsx) */
+:root { --kopi: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'%3E%3Cmask id='m'%3E%3Ccircle cx='42' cy='42' r='22' fill='%23fff'/%3E%3Ccircle cx='33' cy='51' r='22' fill='%23000'/%3E%3C/mask%3E%3Ccircle cx='42' cy='42' r='42' fill='%232a1a12'/%3E%3Ccircle cx='42' cy='42' r='34' fill='%23c08a5b' stroke='%23fbf5ea' stroke-width='7'/%3E%3Cpath fill='%23fff6e2' mask='url(%23m)' d='M0 0h84v84H0z'/%3E%3C/svg%3E"); }
+@keyframes stir { to { transform: rotate(1turn); } }
+@keyframes stir-calm { 50% { opacity: .45; } } /* for people who asked for less movement */
+.kopi { display: inline-block; flex: none; width: 18px; height: 18px; vertical-align: -4px; border-radius: 50%; background: var(--kopi) center / 100% no-repeat; animation: stir .8s linear infinite; }
+:is(.btn, .pills a, .pills button, .logname button, .nav, .setnav a, .fu-tick, .looks button, .pickbiz li button, .tm-e, .ag, .mc)[data-busy] { position: relative; }
+:is(.btn, .pills a, .pills button, .logname button, .nav, .setnav a, .fu-tick, .looks button, .pickbiz li button, .ev, .tm-e, .ag, .mc)[data-busy]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; border-radius: 50%; background: var(--kopi) center / 100% no-repeat; animation: stir .8s linear infinite; }
+/* on a button the cup takes the place of the words, so the button keeps its size */
+:is(.btn, .pills a, .pills button, .logname button, .fu-tick)[data-busy] { color: transparent !important; opacity: 1 !important; cursor: progress; }
+:is(.btn, .pills a, .pills button, .logname button, .fu-tick, .nav)[data-busy] > :is(svg, i, .count), .setnav a[data-busy] > * { opacity: 0; }
+:is(.looks button, .pickbiz li button, .ev, .tm-e, .ag, .mc)[data-busy] > * { opacity: .35; }
+.side .nav[data-busy]::after { inset: 0 auto 0 10px; margin: auto 0; }
+.setnav a[data-busy][data-busy]::after { inset: 0 9px 0 auto; margin: auto 0; }
+/* a link in a row or a sentence, or a filter that sends itself: the cup waits at the top of the page */
+.kopi.page, body:has(a[data-busy]:not(.btn, .nav, .pills a, .setnav a, .ev, .tm-e, .ag, .mc), form[data-busy])::after { content: ""; position: fixed; z-index: 90; top: 14px; left: 0; right: 0; margin: 0 auto; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; background: #fff var(--kopi) center / 26px no-repeat; box-shadow: 0 0 14px rgb(42 26 18 / .22); animation: stir .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .kopi.kopi, .kopi.page, [data-busy][data-busy]::after, body:has([data-busy])::after { animation: stir-calm 1.6s ease-in-out infinite !important; }
+}

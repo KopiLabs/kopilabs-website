@@ -2,6 +2,7 @@
 // "Add a box", one plain question at a time, with a live preview of how it will look on a customer's page.
 import { useState } from "react";
 import { addField } from "../../field-actions";
+import { Submit } from "../../../Busy";
 
 const KINDS = [
   { id: "text", name: "Words", eg: "Hilltop Primary" },
@@ -63,7 +64,7 @@ export function AddBox({ template, used }: { template: string; used: string[] })
             : <input className="input" type={type} readOnly tabIndex={-1} />}
         </label>
       </div>
-      <div><button className="btn primary" type="submit" disabled={!label.trim() || taken || (type === "select" && list.length < 2)}>Add field</button></div>
+      <div><Submit className="btn primary" disabled={!label.trim() || taken || (type === "select" && list.length < 2)}>Add field</Submit></div>
     </form>
   );
 }

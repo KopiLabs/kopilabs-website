@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState, type ReactNode } from "rea
 import { PLACES, REPEATS } from "@/lib/calendar";
 import { freeDays, staffBook, type FreeDay } from "../booking-actions";
 import WhoFields, { type Saved } from "./WhoFields";
+import { Submit } from "../../Busy";
 
 type Offer = { id: string; name: string; min: number; trial: boolean; holds: number; by: { id: string; name: string }[] };
 type Step = "service" | "provider" | "day" | "time" | "size" | "who";
@@ -79,7 +80,7 @@ export function NewBooking({ clicked, person: startWith, service: startService, 
       {!tutor && nobody.length > 0 && <p className="note">Not shown because nobody does {nobody.length === 1 ? "it" : "them"} yet: {nobody.map((o) => o.name).join(", ")}. Change this in <a href="/dashboard/settings?s=team">Settings</a>.</p>}
     </>,
     provider: <div className="nbrows">{offer?.by.map((p) => <button type="button" key={p.id} aria-pressed={p.id === provider} onClick={() => pickProvider(p.id)}><span>{p.name}</span></button>)}</div>,
-    day: days === undefined ? <p className="note" role="status">Finding free days…</p>
+    day: days === undefined ? <p className="note" role="status"><i className="kopi" /> Finding free days…</p>
       : days === null ? <p className="note" role="alert">Free times didn&apos;t load. <button type="button" className="nbedit" onClick={() => load(service, provider)}>Try again</button></p>
       : !days.length ? <p className="note" role="status">No free times in the next 3 weeks. {tutor ? "Check your working hours and days off." : <>Check {person?.name}&apos;s working hours in <a href="/dashboard/settings?s=hours">Settings</a>, or change an answer above.</>}</p>
       : <div className="nbgrid">{days.map((d) => <button type="button" key={d.day} aria-pressed={d.day === day} onClick={() => pickDay(d.day)}>{d.label}</button>)}</div>,
@@ -119,7 +120,7 @@ export function NewBooking({ clicked, person: startWith, service: startService, 
           )}
           <p className="note">If this {client.toLowerCase()} is already on the bot, they get a message. If not, your team is told and nobody can message them.</p>
           {problem && result!.problem !== "unavailable" && <p className="alert-bar" role="alert">{problem}</p>}
-          <button className="btn primary" type="submit" disabled={booking}>{booking ? "Booking…" : "Book it"}</button>
+          <Submit className="btn primary">Book it</Submit>
         </WhoFields>
       </form>
     </div>

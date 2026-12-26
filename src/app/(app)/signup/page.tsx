@@ -1,5 +1,6 @@
 import { signup } from "../actions";
 import { Logo } from "../Logo";
+import { Submit } from "../Busy";
 
 const MESSAGES: Record<string, string> = {
   email: "That email doesn't look right.",
@@ -29,7 +30,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
           <input className="input" id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
           <span className="note">At least 8 characters.</span>
         </div>
-        <button className="btn primary block" type="submit">Create account</button>
+        <Submit className="btn primary block">Create account</Submit>
         <p className="auth-foot">
           Already have one? <a href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}>Log in</a>
         </p>

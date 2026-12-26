@@ -3,6 +3,7 @@ import { connectBot, deleteFaq, disconnectBot, saveFaq, saveReplies } from "../s
 import type { Faq } from "./more";
 import { Head } from "./head";
 import Confirm from "../Confirm";
+import { Submit } from "../../Busy";
 
 export type BotRow = { id: string; external_id: string; status: string };
 
@@ -34,7 +35,7 @@ const unfinished = (answer: string) => /edit this answer|please ask us/i.test(an
 const Token = ({ label, button }: { label: string; button: string }) => (
   <form action={connectBot} className="tokenform">
     <label className="fl">{label}<input className="input" name="token" type="password" autoComplete="off" spellCheck={false} maxLength={100} placeholder="Paste the token" required /></label>
-    <button className="btn primary" type="submit">{button}</button>
+    <Submit className="btn primary">{button}</Submit>
   </form>
 );
 
@@ -54,7 +55,7 @@ export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions 
       <label className="fl">Question<input className="input" name="title" required maxLength={120} defaultValue={f ? plain(f.title) : start?.title} placeholder="Where do I park?" /></label>
       <label className="fl">Your answer<textarea className="input" name="answer" required rows={3} maxLength={1000} defaultValue={f?.answer} placeholder="Write it the way you would reply to a message" /></label>
       <label className="fl">Words that should find it<input className="input" name="keywords" maxLength={300} defaultValue={f?.keywords?.join(", ") ?? start?.keywords} placeholder="parking, carpark, drive" /><span className="note">If a message has one of these words, the bot sends this answer. Separate with commas.</span></label>
-      <div className="acts"><button className="btn primary" type="submit">{f ? "Save" : "Add question"}</button><a className="btn" href={BASE}>Cancel</a></div>
+      <div className="acts"><Submit className="btn primary">{f ? "Save" : "Add question"}</Submit><a className="btn" href={BASE}>Cancel</a></div>
     </form>
   );
   const adding = edit === "new" || !!start;
@@ -86,7 +87,7 @@ export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions 
           {bots.map((b) => (
             <Confirm key={b.id} trigger={`Disconnect${bots.length > 1 ? ` bot ${b.external_id}` : " the bot"}`} title="Disconnect the bot?">
               <p className="note">Everyone linked to this bot stops getting messages, and has to open the new bot&apos;s link to come back. {sessions} stay as they are.</p>
-              <form action={disconnectBot}><input type="hidden" name="id" value={b.id} /><button className="btn danger" type="submit">Yes, disconnect it</button></form>
+              <form action={disconnectBot}><input type="hidden" name="id" value={b.id} /><Submit className="btn danger">Yes, disconnect it</Submit></form>
             </Confirm>
           ))}
         </div>
@@ -99,7 +100,7 @@ export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions 
               : "Your team can only reply from the Telegram alert, if they get one. Turn this on once Kopi Labs says your bot is running."}</p>
             <p>Turning it on or off takes up to 5 minutes to reach the bot.</p>
             {!owner && <p>Only the owner can change this.</p>}</div>
-          {owner && <form action={saveReplies}><input type="hidden" name="on" value={replies ? "0" : "1"} /><button className="btn" type="submit" aria-label={`Turn ${replies ? "off" : "on"} replies from the Inbox`}>{replies ? "Turn off" : "Turn on"}</button></form>}
+          {owner && <form action={saveReplies}><input type="hidden" name="on" value={replies ? "0" : "1"} /><Submit className="btn" aria-label={`Turn ${replies ? "off" : "on"} replies from the Inbox`}>{replies ? "Turn off" : "Turn on"}</Submit></form>}
         </div>
       )}
 
@@ -126,7 +127,7 @@ export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions 
                 <a className="btn sm" href={`${BASE}&edit=${f.id}`} aria-label={`Edit ${plain(f.title)}`}>Edit</a>
                 <Confirm trigger="Delete" title="Delete this question?">
                   <p className="note">{plain(f.title)}</p>
-                  <form action={deleteFaq}><input type="hidden" name="id" value={f.id} /><button className="btn sm danger" type="submit">Yes, delete</button></form>
+                  <form action={deleteFaq}><input type="hidden" name="id" value={f.id} /><Submit className="btn sm danger">Yes, delete</Submit></form>
                 </Confirm>
               </span>
             </footer>
