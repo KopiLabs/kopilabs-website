@@ -42,7 +42,7 @@ Status: **Done** (verified), **Open** (needs doing), **Decide** (needs a decisio
 
 - Database and server functions in Singapore (`ap-southeast-1`; website functions in `sin1`).
 - Each business sees only its own data (row-level security, covered by the SQL tests; 59 test files pass).
-- Customer files and payment proofs are in **private** storage (`contact-files`, `payment-proofs`); nothing is public.
+- Customer files and payment proofs are in **private** storage (`contact-files`, `payment-proofs`). The only public storage is `business-logos` (each business's own logo, shown on its booking page).
 - Consent is recorded per contact (notice version, channel, time) and the booking page and bot refuse to book without it.
 - Customer invoice and receipt links are 64-character random codes, switched off when the invoice is voided or the link is replaced.
 - A change log (`audit_log`) records who changed which record and which fields (never the values).
