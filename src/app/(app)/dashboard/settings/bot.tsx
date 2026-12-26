@@ -96,7 +96,8 @@ export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions 
         <div className="sitem" id="replies">
           <div><b>Reply from the Inbox</b> <span className={`tag${replies ? " teal" : ""}`}>{replies ? "On" : "Off"}</span>
             <p>{replies ? "Your team can reply in the Inbox, and the bot passes it on. Replies only arrive while the bot is running."
-              : "Your team replies from the Telegram alert. Turn this on once Kopi Labs says your bot is running."}</p>
+              : "Your team can only reply from the Telegram alert, if they get one. Turn this on once Kopi Labs says your bot is running."}</p>
+            <p>Turning it on or off takes up to 5 minutes to reach the bot.</p>
             {!owner && <p>Only the owner can change this.</p>}</div>
           {owner && <form action={saveReplies}><input type="hidden" name="on" value={replies ? "0" : "1"} /><button className="btn" type="submit" aria-label={`Turn ${replies ? "off" : "on"} replies from the Inbox`}>{replies ? "Turn off" : "Turn on"}</button></form>}
         </div>

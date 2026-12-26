@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 26 Dec 2026: the parent's phone in the Inbox, and clearer words (Jun Hong)
+
+- **The parent's phone number shows at the top of their chat** in the Inbox, if they gave one. Tap it to call.
+- **Words that were wrong for a team with nobody on Telegram:** the Inbox and Today no longer say that new messages show in Telegram. They say the messages don't show here yet, and go to the Telegram staff chat if there is one. With replies off, front desk and admins are told to ask the owner to turn them on.
+- **Settings > Bot and FAQ:** the "Reply from the Inbox" switch says that a change takes up to 5 minutes to reach the bot.
+- No database change. Bot impact: none.
+
 ## 25 Dec 2026: the Inbox's note about Telegram, at every width (Darell)
 
 - **The note under a chat's name shows on a wide screen too.** It was hidden from 1360 px, where the side panel shows the next lesson. It now reads: "Before the new privacy notice, their messages aren't saved here. They reach your Telegram staff chat, if you have one." (Before, it said they show in the Telegram staff chat, which isn't so for a business with no staff on Telegram.) It still goes once the bot saves customers' messages here (`MESSAGES_SAVED`).
