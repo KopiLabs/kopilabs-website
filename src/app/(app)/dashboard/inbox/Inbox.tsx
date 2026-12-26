@@ -117,7 +117,7 @@ export function Inbox({ first, canSet, canReply, owner, me, chats, keepDays, mes
               {next && <button type="button" className="btn ib-next" onClick={() => setOpenId(next.id)}>Next: {next.name}</button>}
             </div>
             <p className="ib-ctx">{chat.lesson ? <><span>Next lesson</span> {chat.lesson}</> : chat.noLessons ? "Lessons didn't load. Refresh to try again." : "No lessons booked yet"}</p>
-            {!messagesHere && <p className="ib-ctx">Their messages show in your Telegram staff chat for now.</p>}
+            {!messagesHere && <p className="ib-ctx ib-note">Before the new privacy notice, their messages aren&apos;t saved here. They reach your Telegram staff chat, if you have one.</p>}
             <div className="pc-msgs" ref={msgs} aria-live="polite" tabIndex={0} aria-label="Messages">
               {chat.msgs.map((m, i) => (
                 <div key={i} className={m.by}><p>{m.text}</p>

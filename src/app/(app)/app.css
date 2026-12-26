@@ -1279,7 +1279,7 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 .ib-about dt { font-size: 13px; color: var(--ink2); }
 .ib-about dd { margin: 0; }
 .ib-about dd b { font-weight: 600; }
-@media (min-width: 1360px) { .ib.reading { grid-template-columns: 340px minmax(0, 1fr) 280px; } .ib-about { display: block; } .ib-ctx { display: none; } }
+@media (min-width: 1360px) { .ib.reading { grid-template-columns: 340px minmax(0, 1fr) 280px; } .ib-about { display: block; } .ib-ctx { display: none; } .ib-ctx.ib-note { display: block; } }
 @media (max-width: 1000px) { .ib { --ib-edge: 16px; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; padding-block: 16px; } .ib-next { display: none; } }
 @media (max-width: 760px) { /* one thing at a time: the list, then the chat over the whole screen */
   .pc-said span { flex-basis: 100%; }
