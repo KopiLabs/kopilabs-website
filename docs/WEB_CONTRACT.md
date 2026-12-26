@@ -9,7 +9,8 @@ The server side of this contract is implemented in `web/` (Next.js JSON endpoint
 **Since 23 Dec 2026 `/<slug>` is the booking link page:** it only asks "Telegram or WhatsApp?" and opens the chat. The web form below is switched off (`WEB_FORM` in `src/app/(public)/[slug]/page.tsx`); its code and the `/api/b` routes stay.
 - **Telegram:** the business's own bot when it is active, opened with `?start=<source>` (`web`, or the `from` in the link: the QR code uses `?from=qr`). With no active bot of its own, no Telegram button (the shared Kopi Labs bot isn't run on the live backend yet); WhatsApp shows only if `settings.whatsapp_number` is set, and with neither the page says "Chat booking is coming soon" (and the phone number, if there is one). The bot's @username is asked from Telegram (`getMe`) and remembered for an hour.
 - **WhatsApp:** shown when the business saved `settings.whatsapp_number` (Settings > Business). It opens a normal chat with that number; no bot is involved.
-- **What else it shows:** the first four active services (trial lessons first) with price and length, opening hours and address. A price of 0 is not shown. `settings.shopfront` (`simple`, `shophouse`, `window` or `stall`; anything else counts as `simple`) only changes the drawing.
+- **What else it shows:** all active services (trial lessons first) with price and length, opening hours and address. A price of 0 is not shown. `settings.shopfront` (`clean`, `bold`, `night`, `sunset`, `matcha` or `sky`; anything else, like the older looks, counts as `clean`) only changes colours and letters.
+- **Free times:** the next three of the first service that has any (`bookable_times`, two weeks ahead, kept for a minute). **The owner's own words:** `settings.page`, `{ line, links: [{ name, url }] }`, up to five links, http(s) only.
 
 URL shape: `book.kopilabs.sg/<slug>` (slug = the business handle). Steps: business -> service -> tutor or "anyone" -> time -> your details -> confirm.
 
