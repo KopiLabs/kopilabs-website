@@ -7,7 +7,7 @@ rate limiting and call these functions. Dates `YYYY-MM-DD`, timestamps ISO-8601 
 The server side of this contract is implemented in `web/` (Next.js JSON endpoints under `/api`, dummy unstyled pages): see `web/README.md`. The UI calls those endpoints; it never calls the database directly.
 
 **Since 23 Dec 2026 `/<slug>` is the booking link page:** it only asks "Telegram or WhatsApp?" and opens the chat. The web form below is switched off (`WEB_FORM` in `src/app/(public)/[slug]/page.tsx`); its code and the `/api/b` routes stay.
-- **Telegram:** the business's own bot when it is active, opened with `?start=<source>` (`web`, or the `from` in the link: the QR code uses `?from=qr`). Otherwise the shared Kopi Labs bot, opened with `?start=<slug>`. The bot's @username is asked from Telegram (`getMe`) and remembered for an hour.
+- **Telegram:** the business's own bot when it is active, opened with `?start=<source>` (`web`, or the `from` in the link: the QR code uses `?from=qr`). With no active bot of its own, no Telegram button (the shared Kopi Labs bot isn't run on the live backend yet); WhatsApp shows only if `settings.whatsapp_number` is set, and with neither the page says "Chat booking is coming soon" (and the phone number, if there is one). The bot's @username is asked from Telegram (`getMe`) and remembered for an hour.
 - **WhatsApp:** shown when the business saved `settings.whatsapp_number` (Settings > Business). It opens a normal chat with that number; no bot is involved.
 - **What else it shows:** the first four active services (trial lessons first) with price and length, opening hours and address. A price of 0 is not shown. `settings.shopfront` (`simple`, `shophouse`, `window` or `stall`; anything else counts as `simple`) only changes the drawing.
 
