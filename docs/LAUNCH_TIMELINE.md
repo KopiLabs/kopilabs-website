@@ -59,7 +59,7 @@ From today (30 Dec 2026) to the first pilot business. It covers the launch only:
 | What | Who | Checklist |
 |---|---|---|
 | A fresh production database. Today's becomes staging, and the test data stays there | Rif, Darell | |
-| Check the new production: every migration applied, no seed, no demo centre, no public codes | Darell | |
+| Check the new production: every migration applied, no seed, no demo centre with public codes (only the unlisted test centre) | Darell | |
 | The bot moved into KopiLabs, as production and staging | Rif, Darell | |
 | Website: Production uses the production database, Preview uses staging | Rif, Jun Hong | |
 | New keys and settings for each: database keys, the bot's hook secret, Vault values, timed jobs, webhooks | Rif, Darell | |
@@ -73,9 +73,9 @@ From today (30 Dec 2026) to the first pilot business. It covers the launch only:
 ```text
  STAGING                                         PRODUCTION
  +---------------------+                         +---------------------+
- | Test centres        |                         | Pilot centre only   |
- | Fake data           |  -- try on staging -->  | Real data           |
- | Test bots           |         first           | Its own bot         |
+ | Test centres        |                         | Pilot centre, plus  |
+ | Fake data           |  -- try on staging -->  | our unlisted test   |
+ | Test bots           |         first           | centre, a bot each  |
  | Its own database    |                         | Its own database    |
  +---------------------+                         +---------------------+
 ```
@@ -87,7 +87,7 @@ From today (30 Dec 2026) to the first pilot business. It covers the launch only:
 | Full test on staging, start to finish | Darell | |
 | Dashboard tested on staging: Inbox, invoices, booking page | Jun Hong | |
 | Staging and production proven separate: a staging deploy can't touch production | Darell | |
-| Smoke test on production: one test booking end to end, then removed | Darell | |
+| Smoke test on production, in an unlisted "Kopi Labs test" centre with its own test bot: book, cancel, then delete the test customer from the dashboard. The centre is kept for a quick check after each deploy: no public codes, never real data | Darell | |
 | One restore test from production's backup | Rif, Darell | item 6 |
 | Leaked-password protection on | Rif | item 7 |
 | Lawyer's comments back | Rif | |
