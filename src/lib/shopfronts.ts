@@ -46,10 +46,14 @@ export function socialOf(url: string): { id: SocialId; name: string } | null {
 }
 export const linkName = (l: PageLink) => l.name || socialOf(l.url)?.name || host(l.url);
 
+// "Kanina Center" -> KC, for a business without a logo
+export const initials = (n: string) => (n.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase() || "K";
+
 export type ShopService = { name: string; price_cents: number; duration_min: number };
 // The next times that are really free, for one service: { day: "Sat", time: "10 am" }. null when there are none, or they didn't load.
 export type NextFree = { service: string; times: { day: string; time: string }[] } | null;
 export type Shop = {
   name: string; kind: string; address: string; hours: string; phone: string; look: unknown; shopfront: ShopfrontId;
   services: ShopService[]; telegram: string | null; whatsapp: string | null; page: PageInfo; next: NextFree;
+  logo: string | null; // its address; null = show the initials
 };

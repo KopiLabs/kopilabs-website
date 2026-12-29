@@ -1,10 +1,12 @@
 "use server";
 // Settings: business name, services, team, weekly hours, the business's own Telegram bot. These save as the signed-in owner/admin,
 // so row level security decides who may write. Messages come from fixed codes. Every action returns to the section it came from.
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { getHub } from "@/lib/hub";
+import { LOGOS, LOGO_MAX, logoType } from "@/lib/logo";
 import { whatsappOk } from "@/lib/booking-link";
 import { LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, cleanUrl, type PageLink } from "@/lib/shopfronts";
 
@@ -60,6 +62,30 @@ export async function savePage(f: FormData) {
   if (e0 || !cur) done("business", "failed"); // never save over settings that didn't load
   const { data, error } = await supabase.from("workspaces").update({ settings: { ...((cur!.settings as object) ?? {}), page: { line, links } } }).eq("id", w.id).select("id");
   done("business", error || !data?.length ? "failed" : "saved");
+}
+
+// The business's logo: owner or admin. A new logo is a new file; the old one can only be deleted once it is no longer in use.
+export async function saveLogo(f: FormData) {
+  const { w, supabase } = await staff("business");
+  const file = f.get("logo");
+  if (!(file instanceof File) || file.size === 0) return done("business", "logo_type");
+  if (file.size > LOGO_MAX) return done("business", "logo_big");
+  const body = new Uint8Array(await file.arrayBuffer()), kind = logoType(body);
+  if (!kind) return done("business", "logo_type");
+  const path = `${w.id}/${randomUUID()}.${kind.ext}`, store = supabase.storage.from(LOGOS);
+  const put = await store.upload(path, body, { contentType: kind.type, upsert: false });
+  if (put.error) return done("business", "logo_failed");
+  const { data: old, error } = await supabase.rpc("set_business_logo", { p_workspace: w.id, p_path: path });
+  if (error) { await store.remove([path]); return done("business", "logo_failed"); }
+  if (old) await store.remove([old as string]); // if this fails, an unused file stays behind; the new logo is already in place
+  done("business", "logo_on");
+}
+export async function removeLogo() {
+  const { w, supabase } = await staff("business");
+  const { data: old, error } = await supabase.rpc("set_business_logo", { p_workspace: w.id, p_path: null });
+  if (error) return done("business", "logo_failed");
+  if (old) await supabase.storage.from(LOGOS).remove([old as string]);
+  done("business", "logo_off");
 }
 
 // Owner only (the database says so too). Changing the words changes what the dashboard, booking page and bot call things.
@@ -232,6 +258,9 @@ export async function saveHours(f: FormData) {
     if (windows.some(([a], i) => i > 0 && a < windows[i - 1][1])) done("hours", "overlap", provider);
     for (const [a, b] of windows) rows.push({ workspace_id: w.id, provider_id: provider, weekday: d, start_time: a, end_time: b });
   }
+  // The form says whose hours these are, so make sure it is someone in this business.
+  const { data: person } = await supabase.from("providers").select("id").eq("id", provider).eq("workspace_id", w.id).maybeSingle();
+  if (!person) done("hours", "failed");
   const { data: old, error: e0 } = await supabase.from("availability_rules").select("workspace_id,provider_id,weekday,start_time,end_time").eq("provider_id", provider).eq("workspace_id", w.id);
   if (e0) done("hours", "failed");
   const { error: e1 } = await supabase.from("availability_rules").delete().eq("provider_id", provider).eq("workspace_id", w.id);
