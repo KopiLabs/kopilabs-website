@@ -8,6 +8,14 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **Other websites can't show our pages inside a frame.** This also covers booking pages: link to them, don't embed them.
 - No database change. Bot impact: none.
 
+## 26 Dec 2026: upload your logo (Jun Hong)
+
+- **Settings > Business > Your logo:** the owner or an admin can upload, change or remove the business's logo. It is saved as soon as a picture is chosen.
+- **The logo shows at the top of the booking page** in place of the initials, in every theme. Wide logos keep their shape.
+- Big phone photos work: the picture is made small in the browser first, which also removes hidden details such as where a photo was taken.
+- PNG, JPG or WebP. The server checks what the file really is, not only its name.
+- **Needs `20261231100000_business_logo.sql` (Rif) on the live database first.** Without it, uploading says the logo wasn't changed; everything else works. Bot impact: none.
+
 ## 26 Dec 2026: a new booking page, with six themes (Jun Hong)
 
 - **One clean layout for every business's booking page:** initials, name, one strong Book button, then rows for WhatsApp, lessons and prices, the map and opening hours.

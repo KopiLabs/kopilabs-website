@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Bricolage_Grotesque, Fredoka, Young_Serif } from "next/font/google";
 import { lookVars, readLook } from "@/lib/calendar-look";
-import { linkName, socialOf, type Shop, type ShopService, type SocialId } from "@/lib/shopfronts";
+import { initials, linkName, socialOf, type Shop, type ShopService, type SocialId } from "@/lib/shopfronts";
 import "./shopfront.css";
 
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], display: "swap", preload: false, variable: "--f-main" });
@@ -29,8 +29,6 @@ const GOLD = { "--sun": "#f2c57a" };
 
 // A price of 0 means the owner left it empty, not that it is free, so nothing is shown.
 const price = (s: ShopService) => (s.price_cents > 0 ? `$${s.price_cents % 100 ? (s.price_cents / 100).toFixed(2) : s.price_cents / 100}` : "");
-// "Kanina Center" -> KC
-const initials = (n: string) => (n.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase() || "K";
 
 // demo: in Settings, where nothing may be clicked and the page already has its own heading.
 export function Shopfront({ shop, demo = false }: { shop: Shop; demo?: boolean }) {
@@ -62,7 +60,7 @@ export function Shopfront({ shop, demo = false }: { shop: Shop; demo?: boolean }
   return (
     <div className={`door s-${shop.shopfront} ${bricolage.variable} ${fredoka.variable} ${serif.variable}`} style={{ ...lookVars(look), ...(look.theme === "plain" ? { ...PLAIN, ...GOLD } : look.theme === "kopio" ? GOLD : {}) } as CSSProperties}>
       <div className="shop">
-        <div className="logo" aria-hidden>{initials(shop.name)}</div>
+        {shop.logo ? <img className="logopic" src={shop.logo} alt="" /> : <div className="logo" aria-hidden>{initials(shop.name)}</div>}
         {name}
         {shop.page.line && <p className="line">{shop.page.line}</p>}
         {none}

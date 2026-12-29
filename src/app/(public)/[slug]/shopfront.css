@@ -24,6 +24,7 @@
 .door a.book:focus-visible { border-radius: var(--r); }
 .door .shop { flex: 1; display: flex; flex-direction: column; width: min(100% - 40px, 440px); margin: 0 auto; padding: 52px 0 26px; }
 .door .logo { flex: none; display: grid; place-items: center; width: 88px; height: 88px; margin: 0 0 18px; border-radius: min(26px, var(--r)); background: var(--sign); color: var(--mark); font: var(--fat) 31px/1 var(--font), sans-serif; letter-spacing: -.03em; }
+.door .logopic { flex: none; align-self: flex-start; display: block; width: auto; min-width: 88px; max-width: min(240px, 100%); height: 88px; margin: 0 0 18px; object-fit: contain; border-radius: min(26px, var(--r)); background: #fff; }
 .door .name { font: var(--fat) 38px/1.04 var(--font), sans-serif; letter-spacing: -.03em; text-wrap: balance; }
 .door .line { margin-top: 9px; font-size: 16.5px; line-height: 1.42; text-wrap: pretty; }
 .door .none { margin-top: 20px; padding: 16px 18px; border: 0; border-radius: min(20px, var(--r)); background: var(--pan); color: var(--ink); font-size: 16.5px; }
@@ -59,5 +60,5 @@
 .door a.row:hover b, .door summary:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .door a.book:active, .door a.dot:active { transform: scale(.98); }
 /* by the page's own width, not the screen's: in Settings it is a small phone on a wide screen */
-@container (min-width: 700px) { .door .logo { margin-top: auto; } .door .name { font-size: 46px; } }
+@container (min-width: 700px) { .door .logo, .door .logopic { margin-top: auto; } .door .name { font-size: 46px; } }
 @media (prefers-reduced-motion: reduce) { .door .go { transition: none; } }

@@ -1,14 +1,16 @@
 // The Business, Booking rules, FAQ and Privacy sections. All of these are settings the database and bot already understand.
 import { saveBusiness, savePage, savePrivacy, saveRules, saveShopfront } from "../settings-actions";
 import { Shopfront } from "../../../(public)/[slug]/Shopfront";
-import { LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, type Shop, type ShopfrontId } from "@/lib/shopfronts";
+import { initials, LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, type Shop, type ShopfrontId } from "@/lib/shopfronts";
 import { CopyLink } from "../invoices/[id]/CopyLink";
 import { Head } from "./head";
+import { Logo } from "./Logo";
 import { Submit } from "../../Busy";
 
 export type Biz = {
   name: string; address: string | null; phone: string | null; hours: string | null; slug: string; labels: Record<string, string> | null;
   settings: { cancel_cutoff_hours?: number; buffer_between_bookings_min?: number; reminders_hours?: number[]; whatsapp_number?: string; shopfront?: string; page?: unknown; calendar_look?: unknown } | null;
+  branding: unknown;
   pdpa_contact_name: string; pdpa_contact_email: string;
 };
 export type Faq = { id: string; title: string; keywords: string[] | null; answer: string };
@@ -23,7 +25,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
   return (
     <>
       <Head sign="business" title="Business" line={<>{clients} see this when they book, on your booking page and in the bot.</>} />
-      {!owner && <OwnerOnly />}
+      {!owner && <p className="note">Only the owner can change these. You can change the logo.</p>}
       <form action={saveBusiness} className="sform wide">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
@@ -57,6 +59,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
         </div>
         <img src={qr} width={148} height={148} alt="QR code for your booking link" />
       </section>
+      <Logo url={shop.logo} initials={initials(biz.name)} />
       <form action={savePage} className="sform wide">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox pageform">

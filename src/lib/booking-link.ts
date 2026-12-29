@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import { rpc } from "./db";
+import { logoUrl } from "./logo";
 import { readPage, readShopfront, type NextFree, type Shop, type ShopService } from "./shopfronts";
 import { supabaseServer } from "./supabase";
 
@@ -78,7 +79,7 @@ export async function bookingDoor(slug: string, from: string): Promise<BookingDo
   if (!url) throw new Error("Server is not configured");
   const preview = previewOnly();
   const db = key ? createClient(url, key, { auth: { persistSession: false } }) : await supabaseServer();
-  const biz = await db.from("workspaces").select("id,name,slug,template,timezone,address,hours,phone,settings,services(id,name,price_cents,duration_min,is_trial,active),channels!channels_workspace_id_fkey(id,type,status)").eq("slug", slug.toLowerCase()).maybeSingle();
+  const biz = await db.from("workspaces").select("id,name,slug,template,timezone,address,hours,phone,settings,branding,services(id,name,price_cents,duration_min,is_trial,active),channels!channels_workspace_id_fkey(id,type,status)").eq("slug", slug.toLowerCase()).maybeSingle();
   if (preview && biz.error) return null; // logged out: the page asks them to log in
   if (biz.error) throw new Error("The booking page didn't load");
   if (!biz.data) return null;
@@ -94,7 +95,7 @@ export async function bookingDoor(slug: string, from: string): Promise<BookingDo
   const number = typeof settings.whatsapp_number === "string" ? whatsappNumber(settings.whatsapp_number) : null;
   return {
     name: b.name, address: b.address ?? "", hours: b.hours ?? "", phone: b.phone ?? "", look: settings.calendar_look,
-    kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services, page: readPage(settings.page), next,
+    kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services, page: readPage(settings.page), next, logo: logoUrl(b.id, b.branding),
     preview,
     telegram: preview ? (own ? "#" : null) : bot ? `https://t.me/${bot}?start=${/^[a-z0-9-]{1,24}$/.test(from) ? from : "web"}` : null,
     whatsapp: number ? `https://wa.me/${number}?text=${encodeURIComponent(`Hi ${b.name}, I'd like to book.`)}` : null,
