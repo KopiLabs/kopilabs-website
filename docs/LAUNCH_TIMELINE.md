@@ -59,19 +59,36 @@ From today (30 Dec 2026) to the first pilot business. It covers the launch only:
 | What | Who | Checklist |
 |---|---|---|
 | A fresh production database. Today's becomes staging, and the test data stays there | Rif, Darell | |
+| Check the new production: every migration applied, no seed, no demo centre, no public codes | Darell | |
 | The bot moved into KopiLabs, as production and staging | Rif, Darell | |
+| Website: Production uses the production database, Preview uses staging | Rif, Jun Hong | |
+| New keys and settings for each: database keys, the bot's hook secret, Vault values, timed jobs, webhooks | Rif, Darell | |
+| Daily backup pointed at the new production | Darell | |
 | Monitoring: uptime monitor on the bot (Darell) + item 16's email alert (Rif) | Darell, Rif | item 16 |
 | Security hardening (details kept private) | Rif | |
 | Contract drafts to the lawyer | Rif | items 4, 23 |
 | **Meta business verification submitted.** Needs the company registration and the domain email. The answer takes about 2 weeks, not guaranteed, so submit by Thu 7 Jan | Rif | |
 | Demos to centres | | |
 
+```text
+ STAGING                                         PRODUCTION
+ +---------------------+                         +---------------------+
+ | Test centres        |                         | Pilot centre only   |
+ | Fake data           |  -- try on staging -->  | Real data           |
+ | Test bots           |         first           | Its own bot         |
+ | Its own database    |                         | Its own database    |
+ +---------------------+                         +---------------------+
+```
+
 ### Week 3: 11 - 17 Jan
 
 | What | Who | Checklist |
 |---|---|---|
 | Full test on staging, start to finish | Darell | |
-| One restore test from a backup | | item 6 |
+| Dashboard tested on staging: Inbox, invoices, booking page | Jun Hong | |
+| Staging and production proven separate: a staging deploy can't touch production | Darell | |
+| Smoke test on production: one test booking end to end, then removed | Darell | |
+| One restore test from production's backup | Rif, Darell | item 6 |
 | Leaked-password protection on | Rif | item 7 |
 | Lawyer's comments back | Rif | |
 | WhatsApp onboarding for a centre: the Tech Provider sign-up or the provider's setup | Darell, Rif | |
