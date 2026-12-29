@@ -24,9 +24,9 @@ export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padSt
 // tried: replies that got no answer back (the connection dropped), by chat: the words, and the time of the last staff message before them.
 // offline: the last look for new messages couldn't reach us.
 type Store = { now: number; chats: Chat[]; drafts: Record<string, string>; undoId: string | null; keepDays: number;
-  taking: Record<string, boolean>; error: string | null; busy: boolean; business: string;
+  taking: Record<string, boolean>; error: string | null; busy: boolean; sending: boolean; business: string;
   me: string; tried: Record<string, { text: string; after: number }>; offline: boolean };
-const FIRST: Store = { now: 0, chats: [], drafts: {}, undoId: null, keepDays: 30, taking: {}, error: null, busy: false, business: "", me: "", tried: {}, offline: false };
+const FIRST: Store = { now: 0, chats: [], drafts: {}, undoId: null, keepDays: 30, taking: {}, error: null, busy: false, sending: false, business: "", me: "", tried: {}, offline: false };
 let state = FIRST, ticking = 0, reload = () => {};
 const watchers = new Set<() => void>();
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -92,7 +92,9 @@ export const act = {
     const before = state.tried[id], again = before?.text === text;
     const after = again ? before.after : lastStaff(state.chats.find((c) => c.id === id)), business = state.business;
     setDrafts(without(state.drafts, id)); // the box empties now, so what is typed while this one goes is a new reply
+    set({ sending: true });
     const done = await call(sendReply(business, id, text, !!state.taking[id], again ? after : null));
+    set({ sending: false });
     if (state.business !== business) return;
     if (!done.error) return set({ taking: without(state.taking, id), tried: without(state.tried, id) });
     // not sent: back in the box, above anything typed since

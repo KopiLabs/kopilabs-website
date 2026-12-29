@@ -10,6 +10,7 @@ import { CopyButton } from "./[id]/CopyLink";
 import { Shell } from "../Shell";
 import { Flash } from "../Flash";
 import { addPackage, saveInvoiceDetails, setPackageActive } from "../invoice-actions";
+import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -179,7 +180,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 {packages.map((p) => (
                   <div className={`pkgrow${p.active ? "" : " off"}`} key={p.id}>
                     <div><b>{p.name}</b><p className="note">{plural(p.sessions, unit.replace(/s$/, ""), unit)} · {money(p.price_cents)}{p.active ? "" : " · hidden from new invoices"}</p></div>
-                    <form action={setPackageActive}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value={p.active ? "0" : "1"} /><button className="btn sm" type="submit">{p.active ? "Hide" : "Show again"}</button></form>
+                    <form action={setPackageActive}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value={p.active ? "0" : "1"} /><Submit className="btn sm">{p.active ? "Hide" : "Show again"}</Submit></form>
                   </div>
                 ))}
               </div>
@@ -193,7 +194,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   <label className="field">Price ($)<input className="input" name="price" inputMode="decimal" placeholder="600.00" required /></label>
                 </div>
               </section>
-              <div className="addbar"><button className="btn primary" type="submit">Add package</button></div>
+              <div className="addbar"><Submit className="btn primary">Add package</Submit></div>
             </form>
           </div>
         )}
@@ -229,7 +230,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 <label className="field wide">Closing line<input className="input" name="note" defaultValue={set.note ?? ""} maxLength={300} placeholder="Thank you for your support." /></label>
               </div>
             </section>
-            <div className="addbar"><button className="btn primary" type="submit">Save</button></div>
+            <div className="addbar"><Submit className="btn primary">Save</Submit></div>
           </form>
         )}
       </div>

@@ -3,6 +3,7 @@ import { lookVars, readLook } from "@/lib/calendar-look";
 import { myBusinesses } from "@/lib/hub";
 import { logout, openBusiness } from "../../actions";
 import { Logo } from "../../Logo";
+import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Choose a business" };
@@ -28,17 +29,17 @@ export default async function Choose() {
               <li key={w.id}>
                 <form action={openBusiness}>
                   <input type="hidden" name="id" value={w.id} />
-                  <button type="submit" className={look.theme === "plain" ? "plain" : ""} style={lookVars(look)}>
+                  <Submit className={look.theme === "plain" ? "plain" : ""} style={lookVars(look)}>
                     <span className="mark" aria-hidden>{initials(w.name)}</span>
                     <b>{w.name}</b>
                     <small>{ROLES[role]}</small>
-                  </button>
+                  </Submit>
                 </form>
               </li>
             );
           })}
         </ul>
-        <form action={logout}><button className="btn" type="submit">Log in with another email</button></form>
+        <form action={logout}><Submit className="btn">Log in with another email</Submit></form>
       </div>
     </main>
   );

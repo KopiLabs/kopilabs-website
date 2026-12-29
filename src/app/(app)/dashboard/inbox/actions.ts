@@ -17,7 +17,7 @@ const WHY: Record<string, string> = {
   chat_ended: "This chat is closed, so the bot is answering them. Reopen it to reply.",
   someone_else: "Someone else is replying to this parent. Take over to reply.",
   bad_days: "Pick one of the times in the list.",
-  replies_off: "Replies from the Inbox are off. Reply from the Telegram alert.",
+  replies_off: "Replies from the Inbox are off, so that wasn't sent. The owner can turn them on in Settings.",
   other_business: "This tab was on another business, so nothing was saved.",
 };
 

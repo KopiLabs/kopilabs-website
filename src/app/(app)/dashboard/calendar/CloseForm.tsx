@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { clock } from "@/lib/clock";
 import { closeDay } from "../calendar-actions";
+import { Submit } from "../../Busy";
 
 const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
 
@@ -27,7 +28,7 @@ export function CloseForm({ view, who, min, day }: { view: string; who: string; 
         </div>
       )}
       <label className="note">Why (optional)<input className="input" name="reason" maxLength={80} placeholder={part ? "e.g. Staff training" : "e.g. Chinese New Year"} /></label>
-      <button className="btn primary" type="submit">{part ? "Close these hours" : "Close this day"}</button>
+      <Submit className="btn primary">{part ? "Close these hours" : "Close this day"}</Submit>
     </form>
   );
 }

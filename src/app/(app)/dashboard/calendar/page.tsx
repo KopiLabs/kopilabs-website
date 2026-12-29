@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
 import type { ComponentProps } from "react";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
@@ -17,12 +16,13 @@ import { LiveRefresh } from "./LiveRefresh";
 import { NewBooking } from "./NewBooking";
 import { Now } from "./Now";
 import Confirm from "../Confirm";
+import { BusyLink, Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Calendar · Kopi Labs" };
 
 // Every link inside the calendar: the page isn't loaded from scratch, so the scroll position and the keyboard stay where they are.
-const Go = (p: ComponentProps<typeof Link>) => <Link scroll={false} prefetch={false} {...p} />;
+const Go = (p: ComponentProps<typeof BusyLink>) => <BusyLink scroll={false} prefetch={false} {...p} />;
 
 type View = "day" | "week" | "month";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -438,15 +438,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <label className="fl">Email<input className="input" name="email" type="email" maxLength={120} autoComplete="off" defaultValue={reach.get(person.id)?.email} /></label>
                   </>}
                   <p className="note">This also changes their customer page and other {v.sessions.toLowerCase()}.</p>
-                  <button className="btn sm primary" type="submit">Save details</button>
+                  <Submit className="btn sm primary">Save details</Submit>
                 </form>
               </details>
               {b.status === "confirmed" ? (
                 <>
                   {started && (
                     <div className="acts">
-                      <form action={markBooking}>{hidden}<input type="hidden" name="status" value="attended" /><button className="btn sm" type="submit">Mark attended</button></form>
-                      <form action={markBooking}>{hidden}<input type="hidden" name="status" value="no_show" /><button className="btn sm" type="submit">Mark no-show</button></form>
+                      <form action={markBooking}>{hidden}<input type="hidden" name="status" value="attended" /><Submit className="btn sm">Mark attended</Submit></form>
+                      <form action={markBooking}>{hidden}<input type="hidden" name="status" value="no_show" /><Submit className="btn sm">Mark no-show</Submit></form>
                     </div>
                   )}
                   {sel.bookings.length > 1 && <details>
@@ -456,18 +456,18 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         <option value="" disabled>{slots.length ? "Pick a new time…" : "No free times in the next 3 weeks"}</option>
                         {times(slots)}
                       </select>
-                      <button className="btn sm primary" type="submit" disabled={!slots.length}>Move</button>
+                      <Submit className="btn sm primary" disabled={!slots.length}>Move</Submit>
                     </form>
                     <p className="note">Your team will be told about the new time.</p>
                   </details>}
                   <Confirm trigger={`Cancel this ${v.session.toLowerCase()}`} title={`Cancel this ${v.session.toLowerCase()}?`}>
                     <p className="note">This tells your team, and the {v.client.toLowerCase()} if they&apos;re on the bot. It can&apos;t be undone from here.</p>
-                    <form action={cancelBooking}>{hidden}<button className="btn sm danger" type="submit">Yes, cancel it</button></form>
+                    <form action={cancelBooking}>{hidden}<Submit className="btn sm danger">Yes, cancel it</Submit></form>
                   </Confirm>
                 </>
               ) : (
                 <div className="acts">
-                  <form action={markBooking}>{hidden}<input type="hidden" name="status" value="confirmed" /><button className="btn sm" type="submit">Undo</button></form>
+                  <form action={markBooking}>{hidden}<input type="hidden" name="status" value="confirmed" /><Submit className="btn sm">Undo</Submit></form>
                 </div>
               )}
             </div>
@@ -507,7 +507,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <li key={c.day}>
               <a href={href({ v: "day", d: c.day })}><b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></a>
               <span className="note">{shutHours(c.day) || "All day"}{c.reason ? ` · ${c.reason}` : ""}</span>
-              {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="p" value={tutor ? "" : picked.join(",")} /><input type="hidden" name="day" value={c.day} /><button className="btn sm" type="submit" aria-label={`Reopen ${fmtDay(c.day, { weekday: "short", day: "numeric", month: "short" })}`}>Reopen</button></form>}
+              {canClose && <form action={reopenDay}><input type="hidden" name="v" value={view} /><input type="hidden" name="p" value={tutor ? "" : picked.join(",")} /><input type="hidden" name="day" value={c.day} /><Submit className="btn sm" aria-label={`Reopen ${fmtDay(c.day, { weekday: "short", day: "numeric", month: "short" })}`}>Reopen</Submit></form>}
             </li>
           ))}
         </ul>
@@ -523,7 +523,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <div className={`clash-d${kept ? " kept" : ""}`} key={c.id}>
               <div className="dr">
                 <b>{fmtDay(c.day, { weekday: "short", day: "numeric", month: "short" })}</b>
-                {kept ? <span className="tag">Kept</span> : <form action={keepLessons}><input type="hidden" name="keys" value={keys.join(".")} /><button className="btn sm" type="submit">{keys.length === 1 ? "Keep it" : "Keep them"}</button></form>}
+                {kept ? <span className="tag">Kept</span> : <form action={keepLessons}><input type="hidden" name="keys" value={keys.join(".")} /><Submit className="btn sm">{keys.length === 1 ? "Keep it" : "Keep them"}</Submit></form>}
               </div>
               {list.map((l) => (
                 <a key={l.key} href={href({ v: "day", d: ymdIn(tz, new Date(l.start)), p: [], b: l.bookings[0].id })}>

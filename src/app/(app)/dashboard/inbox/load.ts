@@ -8,7 +8,7 @@ import { DAY, keepDaysOf, messagesHere as areHere, stateOf, YOU, type Chat, type
 type Thread = {
   contact_id: string; status: "bot" | "staff"; reason: string; handed_off_at: string | null; chat_began_at: string | null; assigned_to: string | null;
   closed_at: string | null; closed_by: string | null; handover_at: string | null; handover_by: string | null; keep_open: boolean;
-  contact: { name: string; channel: string | null } | null;
+  contact: { name: string; channel: string | null; phone: string | null } | null;
 };
 type Said = { contact_id: string; direction: "in" | "out"; body: string; created_at: string };
 type Lesson = {
@@ -47,7 +47,7 @@ async function inGroups<T, X>(list: X[], size: number, ask: (group: X[]) => Prom
   return got.some((x) => x === null) ? null : (got as T[][]).flat();
 }
 
-// messagesHere: the customers' messages are saved here (else they reach staff on Telegram; MESSAGES_SAVED in shape.ts)
+// messagesHere: the customers' messages are saved here (else they only reach staff who are on Telegram; MESSAGES_SAVED in shape.ts)
 export async function loadInbox(w: Workspace, me: string): Promise<{ chats: Chat[]; keepDays: number; waiting: number; messagesHere: boolean }> {
   const db = await supabaseServer();
   const { data: ws } = await db.from("workspaces").select("settings").eq("id", w.id).single();
@@ -56,7 +56,7 @@ export async function loadInbox(w: Workspace, me: string): Promise<{ chats: Chat
   const shownFrom = new Date(Date.now() - keepDays * DAY * 1000).toISOString();
 
   const found = await every<Thread>((a, b) => db.from("staff_threads")
-    .select("contact_id,status,reason,handed_off_at,chat_began_at,assigned_to,closed_at,closed_by,handover_at,handover_by,keep_open,contact:contacts(name,channel)")
+    .select("contact_id,status,reason,handed_off_at,chat_began_at,assigned_to,closed_at,closed_by,handover_at,handover_by,keep_open,contact:contacts(name,channel,phone)")
     .eq("workspace_id", w.id).or(`status.eq.staff,and(status.eq.bot,closed_at.gte.${shownFrom})`).order("contact_id").range(a, b));
   if (!found) throw new Error("The Inbox didn't load"); // never show a failed load as "no chats"
   const threads = found.filter((t) => t.handed_off_at);
@@ -111,6 +111,7 @@ export async function loadInbox(w: Workspace, me: string): Promise<{ chats: Chat
       id: t.contact_id, name: t.contact?.name?.trim() || "Someone", child: child.trim(),
       // "when, subject, tutor": the page reads them by place
       lesson: next ? [whenOf(next.start_at, w.timezone, now), plain(next.service?.name ?? ""), plain(next.provider?.name ?? "")].join(", ").replace(/(, )+$/, "") : "",
+      ...(t.contact?.phone?.trim() ? { phone: t.contact.phone.trim() } : {}),
       ...(lessons ? {} : { noLessons: true }), // not the same as none booked
       owner: who(t.assigned_to), keep: t.keep_open,
       ...(t.status === "staff" && t.handover_at ? { ends: sec(t.handover_at), bye: t.handover_by === "parent" } : {}),

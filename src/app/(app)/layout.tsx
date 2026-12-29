@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Geist } from "next/font/google";
+import { BusyPages } from "./Busy";
 import "./app.css";
 
 const geist = Geist({ subsets: ["latin"], display: "swap" });
@@ -10,7 +11,7 @@ export const metadata = { title: "Kopi Labs", icons: { icon: "/favicon.svg" }, r
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className={geist.className}>{children}</body>
+      <body className={geist.className}>{children}<BusyPages /></body>
     </html>
   );
 }

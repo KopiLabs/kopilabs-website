@@ -1,5 +1,6 @@
 import { login } from "../actions";
 import { Logo } from "../Logo";
+import { Submit } from "../Busy";
 
 const MESSAGES: Record<string, string> = {
   bad: "Email or password is wrong. Try again.",
@@ -28,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <label htmlFor="password">Password</label>
           <input className="input" id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
-        <button className="btn primary block" type="submit">Log in</button>
+        <Submit className="btn primary block">Log in</Submit>
         <p className="auth-foot">
           <a href="/forgot">Forgot your password?</a>
         </p>

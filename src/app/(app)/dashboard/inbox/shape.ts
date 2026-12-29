@@ -8,11 +8,12 @@
 export type Msg = { by: "parent" | "staff" | "note"; text: string; at: number };
 // ends: when the bot takes over (staff_threads.handover_at), set by "Finished" or, with bye, by the parent's goodbye after a staff
 // reply. The database decides both (its inbox_is_bye rule), so the page and the bot always agree; the page only counts down.
+// phone: the customer's number, if they gave one.
 // noLessons: the lessons didn't load, which isn't the same as none booked.
-// whatsapp: the customer is on WhatsApp, which the Inbox can't reach yet: staff reply from the Telegram alert.
+// whatsapp: the customer is on WhatsApp, which the Inbox can't reach yet: staff reply from the Telegram alert, if they get one.
 export type Chat = {
   id: string; name: string; child: string; lesson: string; owner: string; keep?: boolean; ends?: number; bye?: boolean;
-  closed?: { at: number; by: string }; whatsapp?: boolean; noLessons?: boolean; msgs: Msg[];
+  closed?: { at: number; by: string }; whatsapp?: boolean; noLessons?: boolean; phone?: string; msgs: Msg[];
 };
 
 export const YOU = "You", HANDOVER = 600, DAY = 86400; // HANDOVER: seconds from "Finished" until the bot takes over

@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 import { clock } from "@/lib/clock";
 import { saveHours } from "../settings-actions";
+import { Submit } from "../../Busy";
 
 type Pair = [string, string];
 type Day = { d: number; label: string; blocks: Pair[] };
@@ -106,7 +107,7 @@ export function HoursForm({ provider, week, back }: { provider: string; week: Da
       })}
       <button type="button" className="btn" onClick={() => setGroups([...groups, { days: [], from: "09:00", to: "13:00", breaks: [] }])}>+ Different hours on some days</button>
       <p className="hoff">{off.length === 7 ? "No working days, so can't be booked." : off.length ? `Days off: ${off.join(", ")}` : "No days off."}</p>
-      <div className="acts"><button className="btn primary" type="submit">Save hours</button><a className="btn" href={back}>Cancel</a></div>
+      <div className="acts"><Submit className="btn primary">Save hours</Submit><a className="btn" href={back}>Cancel</a></div>
     </form>
   );
 }

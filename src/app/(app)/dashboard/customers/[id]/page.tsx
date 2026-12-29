@@ -8,24 +8,14 @@ import { FilePick, FollowUpForm, Timeline, type TimelineItem } from "./ui";
 import { useCredit } from "../../package-actions";
 import { addFollowUp, addNote, deleteFile, saveContact, saveMarketing, setFollowUpDone, uploadFile } from "../../contact-actions";
 import Confirm from "../../Confirm";
+import { KeepForm, Submit } from "../../../Busy";
+import { FLASH } from "./says";
 
 export const dynamic = "force-dynamic";
 
 const initials = (s: string) => s.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 const STATUS: Record<string, string> = { confirmed: "Booked", attended: "Attended", no_show: "No-show", cancelled: "Cancelled", late_cancelled: "Late cancel" };
 const SOURCES: Record<string, string> = { bot: "Chat bot", web: "Booking page", walk_in: "Walk-in", phone: "Phone call", referral: "Referral", other: "Other" };
-const FLASH: Record<string, [string, boolean]> = {
-  partial: ["The customer was added, but some details didn't save. Check the page and add what's missing.", false],
-  saved: ["Saved.", true], noted: ["Note added.", true], fu_added: ["Follow-up added.", true], fu_done: ["Follow-up completed.", true],
-  fu_reopened: ["Follow-up reopened.", true], pkgused: ["Marked as used.", true], pkgback: ["Put back.", true], pkgfail: ["That change was not allowed.", false], file_added: ["Document uploaded.", true], file_removed: ["Document removed.", true],
-  name: ["Please enter a name.", false], phone: ["That phone number doesn't look right.", false], email: ["That email doesn't look right.", false],
-  note_len: ["A note needs 1 to 2000 characters.", false], fu_title: ["Describe the follow-up in 1 to 200 characters.", false],
-  fu_date: ["Pick a due date.", false], file_none: ["Choose a file first.", false], file_type: ["Only PDF, PNG or JPG files are allowed.", false],
-  file_big: ["That file is over 10 MB.", false], owner_team: ["The account owner must be on your team.", false],
-  del_name: ["The name you typed didn't match, so nothing was deleted.", false],
-  del_upcoming: ["They still have upcoming bookings. Cancel those first.", false],
-  denied: ["You aren't allowed to do that for this customer.", false], failed: ["Something went wrong. Try again.", false],
-};
 
 // One customer, as the team sees them: key facts, a timeline of everything, follow-ups, details, consent and documents.
 // Row level security limits what comes back, so a staff member who opens a customer they don't serve gets "not found".
@@ -196,14 +186,14 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 <form action={addNote} className="pbody stack">
                   <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="kind" value="note" />
                   <textarea className="input" name="body" rows={2} maxLength={2000} placeholder="Write a note for the team, e.g. prefers weekday afternoons" aria-label="Note" />
-                  <div><button className="btn primary" type="submit">Add note</button></div>
+                  <div><Submit className="btn primary">Add note</Submit></div>
                 </form>
               </Timeline>
             </section>
 
             <section className="panel">
               <header><span>Details</span></header>
-              <form action={saveContact} className="pbody">
+              <KeepForm action={saveContact} className="pbody">
                 <input type="hidden" name="id" value={cust.id} />
                 <div className="fgrid">
                   <label className="note">Name<input className="input" name="name" defaultValue={cust.name} maxLength={80} required /></label>
@@ -232,8 +222,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                   )}
                   <label className="note wide">Tags (separate with commas)<input className="input" name="tags" defaultValue={tags.join(", ")} maxLength={200} placeholder="VIP, trial" /></label>
                 </div>
-                <div><button className="btn primary" type="submit">Save details</button></div>
-              </form>
+                <div><Submit className="btn primary">Save details</Submit></div>
+              </KeepForm>
             </section>
 
             {boxes.length > 0 && (
@@ -255,7 +245,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       </label>
                     ))}
                   </div>
-                  <div><button className="btn primary" type="submit">Save</button></div>
+                  <div><Submit className="btn primary">Save</Submit></div>
                 </form>
               </section>
             )}
@@ -275,7 +265,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                         <p className="note">{f.name} is deleted for good. This cannot be undone.</p>
                         <form action={deleteFile}>
                           <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="file" value={f.id} />
-                          <button className="btn sm danger" type="submit">Yes, remove it</button>
+                          <Submit className="btn sm danger">Yes, remove it</Submit>
                         </form>
                       </Confirm>
                     </div>
@@ -297,8 +287,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       <div><b>{c.name}</b><p className="note">{c.sessions_used} of {c.sessions_total} used</p></div>
                       <div className="left" aria-label={`${c.sessions_total - c.sessions_used} ${v.sessions.toLowerCase()} left`}>{c.sessions_total - c.sessions_used} left</div>
                       <div>
-                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="1" /><button className="btn sm" type="submit" disabled={c.sessions_used >= c.sessions_total}>Use one</button></form>{" "}
-                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="-1" /><button className="btn sm ghost" type="submit" disabled={c.sessions_used === 0}>Undo</button></form>
+                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="1" /><Submit className="btn sm" disabled={c.sessions_used >= c.sessions_total}>Use one</Submit></form>{" "}
+                        <form action={useCredit}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="customer" value={cust.id} /><input type="hidden" name="delta" value="-1" /><Submit className="btn sm ghost" disabled={c.sessions_used === 0}>Undo</Submit></form>
                       </div>
                     </div>
                   ))}
@@ -317,7 +307,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                   return (
                     <form action={setFollowUpDone} className={`fu-card ${state}`} key={f.id}>
                       <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="fu" value={f.id} /><input type="hidden" name="done" value="1" />
-                      <button className="fu-tick" type="submit" aria-label={`Mark done: ${f.title}`} title="Mark as done"><Icon name="done" /></button>
+                      <Submit className="fu-tick" aria-label={`Mark done: ${f.title}`} title="Mark as done"><Icon name="done" /></Submit>
                       <div><b>{f.title}</b><p className="note"><span className="due">{label}</span>{f.assigned_to ? ` · ${who(f.assigned_to)}` : ""}</p></div>
                     </form>
                   );
@@ -337,7 +327,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 <form action={addNote} className="stack">
                   <input type="hidden" name="id" value={cust.id} /><input type="hidden" name="kind" value="health" />
                   <input className="input" name="body" maxLength={2000} placeholder="e.g. allergic to peanuts" aria-label="Health or allergy note" />
-                  <div><button className="btn" type="submit">Add</button></div>
+                  <div><Submit className="btn">Add</Submit></div>
                 </form>
                 <p className="note">Anyone who can open this customer can read this.</p>
               </div>
@@ -352,7 +342,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                     <input type="hidden" name="id" value={cust.id} />
                     <label className="check"><input type="checkbox" name="marketing_ok" defaultChecked={!!extra.marketing_ok} /> Happy to receive promotions and news</label>
                     {extra.marketing_ok && extra.marketing_ok_at && <p className="note">Opted in on {dateOnly(extra.marketing_ok_at)}</p>}
-                    <div><button className="btn" type="submit">Save preference</button></div>
+                    <div><Submit className="btn">Save preference</Submit></div>
                   </form>
                 ) : (
                   <p className="note">Promotions and news: <b>{extra.marketing_ok ? "allowed" : "not allowed"}</b></p>
@@ -381,7 +371,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                       <form action={deleteCustomer} className="stack delform">
                         <input type="hidden" name="id" value={cust.id} />
                         <label className="note"><span>Type <b>{cust.name}</b> to confirm</span><input className="input" name="confirm" autoComplete="off" required /></label>
-                        <div><button className="btn danger" type="submit">Delete permanently</button></div>
+                        <div><Submit className="btn danger">Delete permanently</Submit></div>
                       </form>
                   )}
                 </div>

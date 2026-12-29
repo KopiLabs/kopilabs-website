@@ -1,6 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { addCustomer, type AddState } from "./actions";
+import { Submit } from "../../../Busy";
 
 export type Box = { id: string; label: string; type: string; options: string[] };
 type Props = { guardian: string | null; client: string; clients: string; team: { id: string; label: string }[]; boxes: Box[]; back: string };
@@ -86,7 +87,7 @@ export function AddForm({ guardian, client, clients, team, boxes, back }: Props)
       <div className="addbar">
         <span className="note">Only the name is required.</span>
         <a className="btn" href={back}>Cancel</a>
-        <button className="btn primary" type="submit" disabled={pending}>{pending ? "Saving..." : "Add customer"}</button>
+        <Submit className="btn primary" busy={pending}>Add customer</Submit>
       </div>
     </form>
   );

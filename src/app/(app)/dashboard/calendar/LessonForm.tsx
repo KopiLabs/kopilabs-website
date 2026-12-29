@@ -2,11 +2,11 @@
 // Everything about an open lesson that can be changed, in the side panel: service, person, day, time, length and how many people it holds. Also what a drop on the
 // calendar opens (`asking`), with the time it landed on filled in. Nothing changes until it is saved. The choices are kept here, so what is
 // on screen is always what gets sent; the address only follows along to show the dashed box on the calendar.
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { PLACES } from "@/lib/calendar";
 import { saveLesson, timesFor, type Start } from "../booking-actions";
+import { BusyLink, Submit } from "../../Busy";
 
 export type Slot = Start & { dayLabel: string };
 export type Offer = { id: string; name: string; min: number; holds: number; by: { id: string; name: string }[] };
@@ -128,11 +128,11 @@ export function LessonForm({ ids, now, start, asking, times, offers, words, name
             </select>
           </label>
         </div>
-        <p className="note" id="move-n" role="status">{hint}</p>
+        <p className="note" id="move-n" role="status">{loading && <i className="kopi" />} {hint}</p>
         {touched && (
           <div className="acts">
-            <button className="btn primary" type="submit" disabled={!changed || !at || !provider || loading}>{asking && moved && !person && service === now.service && len === now.len && places === now.places ? "Move it" : "Save changes"}</button>
-            {asking ? <Link className="btn" href={keep} scroll={false} prefetch={false}>Keep the old time</Link> : <button className="btn" type="button" onClick={reset}>Undo</button>}
+            <Submit className="btn primary" disabled={!changed || !at || !provider || loading}>{asking && moved && !person && service === now.service && len === now.len && places === now.places ? "Move it" : "Save changes"}</Submit>
+            {asking ? <BusyLink className="btn" href={keep} scroll={false} prefetch={false}>Keep the old time</BusyLink> : <button className="btn" type="button" onClick={reset}>Undo</button>}
           </div>
         )}
       </form>

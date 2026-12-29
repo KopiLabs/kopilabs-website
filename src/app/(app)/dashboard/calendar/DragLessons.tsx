@@ -124,5 +124,5 @@ export function DragLessons({ px, from, first, last }: { px: number; from: numbe
     };
   }, [px, from, first, last, router]);
 
-  return say ? <p className="drag-say" role="status">{say}</p> : null;
+  return <>{say && <p className="drag-say" role="status">{say}</p>}{opening && <i className="kopi page" />}</>;
 }

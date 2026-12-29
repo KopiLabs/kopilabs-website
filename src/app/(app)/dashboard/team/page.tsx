@@ -6,6 +6,7 @@ import { Shell } from "../Shell";
 import { RoleCards } from "./roles";
 import { InviteForm } from "./ui";
 import Confirm from "../Confirm";
+import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -63,13 +64,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                             {(isOwner || t.role !== "admin") && <option value="front_desk">Front desk</option>}
                             <option value="provider">Staff</option>
                           </select>
-                          <button className="btn sm" type="submit">Save</button>
+                          <Submit className="btn sm">Save</Submit>
                         </form>
                       ) : <span className={`tag${t.role === "owner" ? " teal" : ""}`}>{ROLE_NAMES[t.role]}</span>}
                       {editable && (
                         <Confirm trigger="Remove" title={`Remove ${t.email}?`}>
                           <p className="note">They lose access straight away. Their notes and bookings stay. They can be invited again later.</p>
-                            <form action={removeMember}><input type="hidden" name="user" value={t.user_id} /><button className="btn sm danger" type="submit">Yes, remove access</button></form>
+                            <form action={removeMember}><input type="hidden" name="user" value={t.user_id} /><Submit className="btn sm danger">Yes, remove access</Submit></form>
                         </Confirm>
                       )}
                     </div>
@@ -89,7 +90,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                       {(isOwner || i.role !== "admin") && (
                         <Confirm trigger="Cancel invite" triggerClass="btn sm" title={`Cancel the invite for ${i.email}?`}>
                           <p className="note">The link stops working straight away.</p>
-                          <form action={revokeInvite}><input type="hidden" name="invite" value={i.id} /><button className="btn sm danger" type="submit">Yes, cancel invite</button></form>
+                          <form action={revokeInvite}><input type="hidden" name="invite" value={i.id} /><Submit className="btn sm danger">Yes, cancel invite</Submit></form>
                         </Confirm>
                       )}
                     </div>

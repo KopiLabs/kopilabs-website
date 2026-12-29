@@ -3,6 +3,7 @@ import { getHub, ROLE_NAMES, vocab } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { changePassword } from "../account-actions";
 import { Shell } from "../Shell";
+import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <label className="note">Current password<input className="input" name="current" type="password" autoComplete="current-password" required /></label>
             <label className="note">New password (at least 8 characters)<input className="input" name="next" type="password" autoComplete="new-password" minLength={8} required /></label>
             <label className="note">New password again<input className="input" name="again" type="password" autoComplete="new-password" minLength={8} required /></label>
-            <div><button className="btn primary" type="submit">Change password</button></div>
+            <div><Submit className="btn primary">Change password</Submit></div>
           </form>
         </section>
       </div>

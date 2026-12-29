@@ -13,7 +13,12 @@ const config: NextConfig = {
     return [{ source: "/dashboard/contacts/:path*", destination: "/dashboard/customers/:path*", permanent: false }];
   },
   async headers() {
-    return [{ source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] }];
+    return [{ source: "/:path*", headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      // No other site may show our pages in a frame (X-Frame-Options is for older browsers). Scripts are not limited here yet.
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+    ] }];
   },
 };
 export default config;

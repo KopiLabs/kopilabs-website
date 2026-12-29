@@ -1,14 +1,16 @@
 // The Business, Booking rules, FAQ and Privacy sections. All of these are settings the database and bot already understand.
-import { saveBusiness, savePrivacy, saveRules, saveShopfront } from "../settings-actions";
+import { saveBusiness, savePage, savePrivacy, saveRules, saveShopfront } from "../settings-actions";
 import { Shopfront } from "../../../(public)/[slug]/Shopfront";
-import { SHOPFRONTS, type Shop, type ShopfrontId } from "@/lib/shopfronts";
+import { initials, LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, type Shop, type ShopfrontId } from "@/lib/shopfronts";
 import { CopyLink } from "../invoices/[id]/CopyLink";
 import { Head } from "./head";
-import { UseThis } from "./UseThis";
+import { Logo } from "./Logo";
+import { KeepForm, Submit } from "../../Busy";
 
 export type Biz = {
   name: string; address: string | null; phone: string | null; hours: string | null; slug: string; labels: Record<string, string> | null;
-  settings: { cancel_cutoff_hours?: number; buffer_between_bookings_min?: number; reminders_hours?: number[]; whatsapp_number?: string; shopfront?: string; calendar_look?: unknown } | null;
+  settings: { cancel_cutoff_hours?: number; buffer_between_bookings_min?: number; reminders_hours?: number[]; whatsapp_number?: string; shopfront?: string; page?: unknown; calendar_look?: unknown } | null;
+  branding: unknown;
   pdpa_contact_name: string; pdpa_contact_email: string;
 };
 export type Faq = { id: string; title: string; keywords: string[] | null; answer: string };
@@ -23,8 +25,8 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
   return (
     <>
       <Head sign="business" title="Business" line={<>{clients} see this when they book, on your booking page and in the bot.</>} />
-      {!owner && <OwnerOnly />}
-      <form action={saveBusiness} className="sform wide">
+      {!owner && <p className="note">Only the owner can change these. You can change the logo.</p>}
+      <KeepForm action={saveBusiness} className="sform wide">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
           <h3>About</h3>
@@ -43,8 +45,8 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
           </label>
           </div>
         </fieldset>
-        {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
-      </form>
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
+      </KeepForm>
       <section className="setbox booklink" aria-labelledby="booklink">
         <h3 id="booklink">Your booking link</h3>
         <div>
@@ -57,9 +59,29 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
         </div>
         <img src={qr} width={148} height={148} alt="QR code for your booking link" />
       </section>
+      <Logo url={shop.logo} initials={initials(biz.name)} />
+      <KeepForm action={savePage} className="sform wide">
+        <fieldset disabled={!owner} className="sgroup">
+          <div className="setbox pageform">
+            <h3>On your booking page</h3>
+            <label className="fl">One line about you (optional)<input className="input" name="line" maxLength={LINE_MAX} defaultValue={shop.page.line} placeholder="Small group Maths and English, P3 to Sec 4" /></label>
+            <fieldset className="links">
+              <legend>Your links (optional)</legend>
+              <p className="note">Your Instagram, a sign-up form, another outlet. Leave the words empty on Instagram, Facebook, TikTok or YouTube for a small icon.</p>
+              {Array.from({ length: MAX_LINKS }, (_, i) => (
+                <div key={i}>
+                  <input className="input" name={`link_name_${i}`} aria-label={`Link ${i + 1}: words on the button`} maxLength={LINK_NAME_MAX} defaultValue={shop.page.links[i]?.name ?? ""} placeholder={i === 0 ? "Words, like Sign up here" : ""} />
+                  <input className="input" name={`link_url_${i}`} aria-label={`Link ${i + 1}: web address`} maxLength={300} inputMode="url" autoCapitalize="none" spellCheck={false} pattern="\s*(https?://)?[^\s:@]+\.[^\s]+\s*" title="A web address, like instagram.com/yourname" defaultValue={shop.page.links[i]?.url ?? ""} placeholder={i === 0 ? "instagram.com/yourname" : ""} />
+                </div>
+              ))}
+            </fieldset>
+          </div>
+        </fieldset>
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
+      </KeepForm>
       <section className="setbox shoppick" aria-labelledby="shoppick">
         <h3 id="shoppick">How your booking page looks</h3>
-        <p className="note">These show your own services and colours. Change the colours in <a href="/dashboard/settings?s=theme">Theme</a>.</p>
+        <p className="note">Clean, Bold and Night use your own colour. Change it in <a href="/dashboard/settings?s=theme">Theme</a>.</p>
         <form action={saveShopfront}>
           {(Object.keys(SHOPFRONTS) as ShopfrontId[]).map((id) => {
             const on = shop.shopfront === id;
@@ -68,7 +90,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
                 <div className="mini" aria-hidden inert><Shopfront shop={{ ...shop, shopfront: id }} demo /></div>
                 <b>{SHOPFRONTS[id].name}</b>
                 <span className="note">{SHOPFRONTS[id].line}</span>
-                {on ? <span className="now">In use</span> : owner && <UseThis id={id} name={SHOPFRONTS[id].name} />}
+                {on ? <span className="now">In use</span> : owner && <Submit className="btn" name="shopfront" value={id} aria-label={`Use ${SHOPFRONTS[id].name}`}>Use this</Submit>}
               </div>
             );
           })}
@@ -89,7 +111,7 @@ export function Rules({ biz, owner, sessions }: { biz: Biz; owner: boolean; sess
     <>
       <Head sign="rules" title="Booking rules" line="Your booking page and bot follow these." />
       {!owner && <OwnerOnly />}
-      <form action={saveRules} className="sform">
+      <KeepForm action={saveRules} className="sform">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
           <h3>Changes and breaks</h3>
@@ -110,8 +132,8 @@ export function Rules({ biz, owner, sessions }: { biz: Biz; owner: boolean; sess
           </div>
           </div>
         </fieldset>
-        {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
-      </form>
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
+      </KeepForm>
     </>
   );
 }
@@ -121,7 +143,7 @@ export function Privacy({ biz, owner, clients }: { biz: Biz; owner: boolean; cli
     <>
       <Head sign="privacy" title="Privacy and data" line="Who people contact about their personal data, and a copy of what you hold." />
       {!owner && <OwnerOnly />}
-      <form action={savePrivacy} className="sform">
+      <KeepForm action={savePrivacy} className="sform">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
           <h3>Privacy contact</h3>
@@ -129,8 +151,8 @@ export function Privacy({ biz, owner, clients }: { biz: Biz; owner: boolean; cli
           <label className="fl">Privacy contact email<input className="input" name="contact_email" type="email" maxLength={120} defaultValue={biz.pdpa_contact_email} /></label>
           </div>
         </fieldset>
-        {owner && <div className="acts"><button className="btn primary" type="submit">Save</button></div>}
-      </form>
+        {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
+      </KeepForm>
       <div className="sfoot">
         <p>Download your {clients.toLowerCase()} list as a spreadsheet. It holds personal data, so keep it somewhere safe.</p>
         <a className="btn" href="/dashboard/customers/export" download>Download CSV</a>

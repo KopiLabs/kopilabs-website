@@ -2,6 +2,77 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 29 Dec 2026: landing page motion, and logos ready for the booking page (Jun Hong)
+
+- **Landing page:** each section plays one small moment the first time you reach it. The problem and fix cards play out in order, the calculator counts up, the menu board fills in and gets its red stamp, and one line runs through the three steps. A line in the menu bar shows where you are, and questions open smoothly.
+- With "reduce motion" on, or without the script, everything is simply there.
+- **Logo:** the booking page now carries the picture itself, so it doesn't need a second address. A logo can be up to 1 MB (it is made small before it is sent). Uploading needs the storage from PR 66 on the live database.
+- Bot impact: none.
+
+## 29 Dec 2026: a Today page you arrange yourself (Jun Hong)
+
+- **Favourites:** up to 8 one-press buttons at the top of Today, such as New booking, Record payment or Share link. Inbox and Record payment show how many are waiting.
+- **Widgets:** press Customise to add, remove, move or resize each part of the page. Drag it, or use the arrows. The page starts as it was before.
+- **Two new widgets to add:** Next up, and Money to collect (owner and admin only).
+- **It is personal:** the layout is saved with each person's login, once per business, so it follows them from laptop to phone and nobody else's page changes. People are only offered what their role may see.
+- **Small movements:** the numbers roll to their new value when you change the period, the tick in a green message draws itself, and the menu's highlight glides to the page you pressed. All are off with "reduce motion".
+- No database change. Bot impact: none.
+
+## 29 Dec 2026: forms that keep what you typed (Jun Hong)
+
+- **Inviting someone:** after a mistake, the role stays the one you picked. It used to go back to Front desk without saying so.
+- **Recording a payment, and changing a customer's details, a service, a team member or your business, booking rules, FAQ and privacy settings:** a mistake no longer wipes what was typed, and the message shows in the form.
+- **New invoice:** the page moves to the message when something is wrong.
+- No database change. Bot impact: none.
+
+## 29 Dec 2026: safer forms and pages (Jun Hong)
+
+- **Working hours and customer notes** check that the person belongs to the business that is open before saving.
+- **Other websites can't show our pages inside a frame.** This also covers booking pages: link to them, don't embed them.
+- No database change. Bot impact: none.
+
+## 26 Dec 2026: upload your logo (Jun Hong)
+
+- **Settings > Business > Your logo:** the owner or an admin can upload, change or remove the business's logo. It is saved as soon as a picture is chosen.
+- **The logo shows at the top of the booking page** in place of the initials, in every theme. Wide logos keep their shape.
+- Big phone photos work: the picture is made small in the browser first, which also removes hidden details such as where a photo was taken.
+- PNG, JPG or WebP. The server checks what the file really is, not only its name.
+- **Needs `20261231100000_business_logo.sql` (Rif) on the live database first.** Without it, uploading says the logo wasn't changed; everything else works. Bot impact: none.
+
+## 26 Dec 2026: a new booking page, with six themes (Jun Hong)
+
+- **One clean layout for every business's booking page:** initials, name, one strong Book button, then rows for WhatsApp, lessons and prices, the map and opening hours.
+- **Six themes to pick from** in Settings > Business: Clean (the default), Bold and Night use the business's own colour; Sunset, Matcha and Sky have their own. They replace Simple, Shophouse, Lit window and Hawker stall; a business that used one of those now shows Clean.
+- **The next free times show on the Book button,** for the first service that has any (trial first). They come from the same database function as the bot's times and are at most a minute old. If they don't load, the page opens without them.
+- **All active services and prices** open from one row, instead of only the first four.
+- **Settings > Business > On your booking page:** one line about the business and up to five links. Instagram, Facebook, TikTok and YouTube links without words show as small icons. Owners only.
+- Not yet: the business's own logo. It needs a public storage place in the database.
+- No database change; the new choices are saved in `workspaces.settings.page` and `settings.shopfront`. Bot impact: none.
+
+## 26 Dec 2026: a stirring cup while things load (Jun Hong)
+
+- **Buttons show that they were pressed.** The Kopi Labs cup, seen from above, is stirred on the button until the work is done. The button keeps its size.
+- **Pages and menus too:** the cup replaces the icon of the menu item you pressed, sits on calendar arrows, days and lessons, and waits at the top of the page for rows, text links and filters.
+- **Pressing twice while it saves does nothing,** so a slow connection no longer makes two notes or two payments.
+- **"Are you sure?" pop-ups stay open until it is done,** then close themselves. They used to close at once and showed nothing.
+- For people who asked their device for less movement, the cup fades instead of turning.
+- No database change. Bot impact: none.
+
+## 26 Dec 2026: the parent's phone in the Inbox, and clearer words (Jun Hong)
+
+- **The parent's phone number shows at the top of their chat** in the Inbox, if they gave one. Tap it to call.
+- **Words that were wrong for a team with nobody on Telegram:** the Inbox and Today no longer say that new messages show in Telegram. They say the messages don't show here yet, and go to the Telegram staff chat if there is one. With replies off, front desk and admins are told to ask the owner to turn them on.
+- **Settings > Bot and FAQ:** the "Reply from the Inbox" switch says that a change takes up to 5 minutes to reach the bot.
+- No database change. Bot impact: none.
+
+## 25 Dec 2026: the Inbox's note about Telegram, at every width (Darell)
+
+- **The note under a chat's name shows on a wide screen too.** It was hidden from 1360 px, where the side panel shows the next lesson. It now reads: "Before the new privacy notice, their messages aren't saved here. They reach your Telegram staff chat, if you have one." (Before, it said they show in the Telegram staff chat, which isn't so for a business with no staff on Telegram.) It still goes once the bot saves customers' messages here (`MESSAGES_SAVED`).
+
+## 25 Dec 2026: no second free trial through the booking page (Rif)
+
+- GitHub issue 26 item 1 (from Darell): a child who took the free trial through the bot could take it again on the booking page. `web_book` now refuses a trial when a child with the same name under the same phone number already holds or used it (migration `20261230100000_web_book_one_trial.sql`). Darell asked for `web_book` to match the parent across bot contacts like `staff_book`; that would reverse the existing privacy rule (a web booking never attaches to a bot user's account, since anyone can type another person's number), so the check is by phone and name instead and the booking stays on its own record. Bot impact: none (`bot_book` and `book_service` untouched). Test `web_book_one_trial.sql` fails before and passes after; 64 tests pass.
+
 ## 25 Dec 2026: privacy page says how long chat messages are kept (Rif)
 
 - `public/privacy.html`: chat messages with a business's team, and the team's replies, are kept for up to 12 months after the chat ends, then deleted. Before, the page said messages stay as long as the business keeps the customer. This matches the daily clean-up in kopilabs-website#55, which must be live first, and the bot's privacy notice v7.
@@ -31,6 +102,13 @@ What changed on the website, newest first. Add a line here with every pull reque
 - **No Reopen for a WhatsApp chat:** the Inbox can't reply on WhatsApp yet, so a reopened WhatsApp chat got stuck with staff. A closed WhatsApp chat says so instead.
 - **Merge order:** first kopilabs-website#52 on the live database, then the bot restarted on its updated `wa-refactor` branch, then this. Today breaks before kopilabs-website#52 is live (it reads `handover_at`).
 - **Bot impact:** this needs the updated bot. An older one (its `main`) doesn't deliver Inbox replies, and doesn't stop a "Finished" countdown when the customer writes again.
+
+## 23 Dec 2026: the booking link page shows Telegram only for a business's own bot (Darell)
+
+- **Telegram button:** only when the business has an active Telegram bot of its own. Before, a business without one got the shared Kopi Labs bot, which isn't run on the live backend yet, so a customer who tapped it got nowhere.
+- **WhatsApp** shows as before, only if `settings.whatsapp_number` is set. With neither, the page says "Chat booking is coming soon." (and the phone number, if there is one).
+- **Settings > Business** preview matches: no Telegram button without an active bot.
+- No database change. Bot impact: none (the shared bot's `?start=<slug>` is just no longer linked).
 
 ## 23 Dec 2026: password reset works in any browser (Jun Hong)
 
