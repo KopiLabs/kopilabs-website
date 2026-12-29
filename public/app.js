@@ -486,6 +486,64 @@
     toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', 'Open menu'); mnav.hidden = true;
   }));
 
+  /* ---------- scroll reveal ----------
+     Each section plays one small moment, once, the first time it is reached; the look of each is in
+     styles.css under "scroll reveal". Only things still below the screen are hidden (class "mo"), and only
+     by this script, so without it, or with "reduce motion" on, the whole page is simply there. */
+  if (!reduce && 'IntersectionObserver' in window) {
+    const below = (el) => el.getBoundingClientRect().top > window.innerHeight;
+    const watch = (els, play) => {
+      const io = new IntersectionObserver((seen) => seen.forEach((e) => {
+        if (e.isIntersecting) { io.unobserve(e.target); play(e.target); }
+      }), { rootMargin: '0px 0px -14% 0px' });
+      els.forEach((el) => io.observe(el));
+    };
+
+    // icons draw themselves: every line counts as length 1, whatever its real size
+    $$('.who-ic svg *, .feats svg *, .fixes .mk path').forEach((line) => line.setAttribute('pathLength', '1'));
+
+    // things that share a row follow each other by a beat (--i)
+    ['.who li', '.fixes > li', '.feats > div', '.start li'].forEach((row) => $$(row).forEach((el, i) => el.style.setProperty('--i', i % 3)));
+    $$('.menu dl').forEach((dl) => [...dl.children].forEach((el, i) => el.style.setProperty('--i', i)));
+
+    const moments = $$('.sec .h2, .sec .sub, .who li, .fixes > li, .feats > div, .result, .board, .menu, .start li, .faq, .cta').filter(below);
+    moments.forEach((el) => el.classList.add('mo'));
+    watch(moments, (el) => el.classList.add('in'));
+
+    // calculator: the sliders move up to their starting values and the hours climb with them
+    const result = $('.result'), sliders = [rC, rM, rS];
+    if (rC && below(result)) {
+      const goal = sliders.map((r) => +r.value);
+      const show = (k) => { sliders.forEach((r, i) => { r.value = +r.min + (goal[i] - r.min) * k; }); calc(); };
+      let playing = true;
+      const finish = () => { if (!playing) return; playing = false; show(1); result.setAttribute('aria-live', 'polite'); };
+      result.setAttribute('aria-live', 'off'); // a screen reader hears the answer, not the counting
+      show(0);
+      sliders.forEach((r) => ['pointerdown', 'keydown', 'focus'].forEach((ev) => r.addEventListener(ev, finish)));
+      watch([$('.sliders')], () => {
+        const t0 = performance.now(), ms = 1400;
+        const step = (t) => {
+          if (!playing) return;
+          const k = Math.min(1, Math.max(0, (t - t0) / ms));
+          if (k === 1) { finish(); return; }
+          show(1 - (1 - k) ** 4);
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+    }
+  }
+
+  // menu bar: a line sits under the part of the page you are reading
+  if ('IntersectionObserver' in window) {
+    const links = $$('.nav-links a[href^="#"]');
+    const mid = new IntersectionObserver((seen) => seen.forEach((e) => {
+      const a = links.find((x) => x.getAttribute('href') === '#' + e.target.id);
+      if (e.isIntersecting) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    }), { rootMargin: '-45% 0px -54% 0px' });
+    links.forEach((a) => { const el = $(a.getAttribute('href')); if (el) mid.observe(el); });
+  }
+
   /* ---------- smooth scroll ----------
      Uses the Lenis library (loaded from a CDN in index.html). If it fails to load, the page
      still works with normal scrolling. Menu links stop 76px above a section so the

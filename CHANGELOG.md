@@ -2,6 +2,22 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 29 Dec 2026: landing page motion, and logos ready for the booking page (Jun Hong)
+
+- **Landing page:** each section plays one small moment the first time you reach it. The problem and fix cards play out in order, the calculator counts up, the menu board fills in and gets its red stamp, and one line runs through the three steps. A line in the menu bar shows where you are, and questions open smoothly.
+- With "reduce motion" on, or without the script, everything is simply there.
+- **Logo:** the booking page now carries the picture itself, so it doesn't need a second address. A logo can be up to 1 MB (it is made small before it is sent). Uploading needs the storage from PR 66 on the live database.
+- Bot impact: none.
+
+## 29 Dec 2026: a Today page you arrange yourself (Jun Hong)
+
+- **Favourites:** up to 8 one-press buttons at the top of Today, such as New booking, Record payment or Share link. Inbox and Record payment show how many are waiting.
+- **Widgets:** press Customise to add, remove, move or resize each part of the page. Drag it, or use the arrows. The page starts as it was before.
+- **Two new widgets to add:** Next up, and Money to collect (owner and admin only).
+- **It is personal:** the layout is saved with each person's login, once per business, so it follows them from laptop to phone and nobody else's page changes. People are only offered what their role may see.
+- **Small movements:** the numbers roll to their new value when you change the period, the tick in a green message draws itself, and the menu's highlight glides to the page you pressed. All are off with "reduce motion".
+- No database change. Bot impact: none.
+
 ## 29 Dec 2026: forms that keep what you typed (Jun Hong)
 
 - **Inviting someone:** after a mistake, the role stays the one you picked. It used to go back to Front desk without saying so.

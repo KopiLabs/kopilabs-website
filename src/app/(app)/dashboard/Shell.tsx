@@ -42,7 +42,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
   const manager = hub.role === "owner" || hub.role === "admin";
   const later = tutor ? [] : solo ? ["Matches"] : ["Leads"]; // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
-    <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}><Icon of={id} />{label}</a>
+    <a className={`nav${active === id ? " on" : ""}`} href={href} aria-current={active === id ? "page" : undefined}>{active === id && <i className="nav-bg" aria-hidden />}<Icon of={id} />{label}</a>
   );
 
   return (

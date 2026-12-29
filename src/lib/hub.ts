@@ -20,8 +20,9 @@ export type Workspace = {
 // The database's plan names, as customers know them from the pricing page.
 export const PLAN_NAMES: Record<Workspace["plan"], string> = { starter: "Kopi-O", growth: "Kopi", pro: "Kopi Gao" };
 type Role = "owner" | "admin" | "front_desk" | "provider";
+// prefs: what this person set up for themselves (their Today page, src/lib/today.ts). They can write anything there, so never trust it.
 // many: this login belongs to more than one business, so the menu offers "Switch business"
-export type Hub = { userId: string; email: string; many?: boolean } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
+export type Hub = { userId: string; email: string; many?: boolean; prefs: Record<string, unknown> } & ({ role: Role; workspace: Workspace } | { role: null; workspace: null });
 
 // Which business someone with several has opened. Only a choice, never a permission: it counts only if they belong to that business.
 export const BUSINESS_COOKIE = "kopi_business";
@@ -40,17 +41,17 @@ export const myBusinesses = cache(async () => {
     .eq("user_id", user.id)
     .order("created_at");
   const list = ((data ?? []) as unknown as { role: Role; workspace: Workspace | null }[]).filter((x): x is { role: Role; workspace: Workspace } => !!x.workspace);
-  return { userId: user.id, email: user.email ?? "", list };
+  return { userId: user.id, email: user.email ?? "", prefs: user.user_metadata ?? {}, list };
 });
 
 export const getHub = cache(async (): Promise<Hub> => {
-  const { userId, email, list } = await myBusinesses();
-  if (!list.length) return { userId, email, role: null, workspace: null };
-  if (list.length === 1) return { userId, email, ...list[0] };
+  const { userId, email, prefs, list } = await myBusinesses();
+  if (!list.length) return { userId, email, prefs, role: null, workspace: null };
+  if (list.length === 1) return { userId, email, prefs, ...list[0] };
   const chosen = (await cookies()).get(BUSINESS_COOKIE)?.value;
   const row = list.find((x) => x.workspace.id === chosen);
   if (!row) redirect("/dashboard/choose"); // several businesses and none picked yet: ask
-  return { userId, email, many: true, ...row };
+  return { userId, email, prefs, many: true, ...row };
 });
 
 // One fixed word list for every kind of business, so the product reads the same everywhere and we never have to guess what a business
