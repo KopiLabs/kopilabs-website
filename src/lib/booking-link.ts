@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import { rpc } from "./db";
-import { logoUrl } from "./logo";
+import { logoType, logoUrl } from "./logo";
 import { readPage, readShopfront, type NextFree, type Shop, type ShopService } from "./shopfronts";
 import { supabaseServer } from "./supabase";
 
@@ -29,6 +29,16 @@ const botUsername = unstable_cache(async (channel: string): Promise<string> => {
   const name = r.ok ? ((await r.json()) as { result?: { username?: string } }).result?.username : "";
   return name && /^\w{3,64}$/.test(name) ? name : "";
 }, ["bot-username"], { revalidate: 3600 });
+
+// The booking page is open to everyone, and the logo's own address holds the business's id. So the picture itself goes in the page, not its
+// address. A new logo is a new file, so a copy can be kept. If it can't be fetched, the page shows the initials.
+const LOGO_INLINE = 1024 * 1024;
+const logoPicture = unstable_cache(async (address: string): Promise<string> => {
+  const r = await fetch(address, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+  if (!r.ok) throw new Error("The logo didn't load"); // not remembered, so the next visit tries again
+  const body = new Uint8Array(await r.arrayBuffer()), kind = logoType(body);
+  return kind && body.length <= LOGO_INLINE ? `data:${kind.type};base64,${Buffer.from(body).toString("base64")}` : "";
+}, ["logo-picture"], { revalidate: 86_400 });
 
 export type BookingDoor = Shop & { preview: boolean };
 
@@ -88,14 +98,16 @@ export async function bookingDoor(slug: string, from: string): Promise<BookingDo
   const services = shopServices(b.services), tz = b.timezone || "Asia/Singapore";
   // Free times are kept for a minute, so a busy link doesn't ask the database for every visitor.
   const free = () => nextFree(db, b.services, tz);
-  const [bot, next] = await Promise.all([
+  const address = logoUrl(b.id, b.branding);
+  const [bot, next, logo] = await Promise.all([
     own && !preview ? botUsername(own).catch(() => "") : "",
     preview ? free() : unstable_cache(free, ["next-free", b.id], { revalidate: 60 })(),
+    address ? logoPicture(address).catch(() => "") : "",
   ]);
   const number = typeof settings.whatsapp_number === "string" ? whatsappNumber(settings.whatsapp_number) : null;
   return {
     name: b.name, address: b.address ?? "", hours: b.hours ?? "", phone: b.phone ?? "", look: settings.calendar_look,
-    kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services, page: readPage(settings.page), next, logo: logoUrl(b.id, b.branding),
+    kind: b.template ?? "general", shopfront: readShopfront(settings.shopfront), services, page: readPage(settings.page), next, logo: logo || null,
     preview,
     telegram: preview ? (own ? "#" : null) : bot ? `https://t.me/${bot}?start=${/^[a-z0-9-]{1,24}$/.test(from) ? from : "web"}` : null,
     whatsapp: number ? `https://wa.me/${number}?text=${encodeURIComponent(`Hi ${b.name}, I'd like to book.`)}` : null,

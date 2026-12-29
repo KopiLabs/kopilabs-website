@@ -1,6 +1,6 @@
 // A business's own logo. The file is in the public storage "business-logos" and workspaces.branding.logo says which one is in use
 // (supabase/migrations/20261231100000_business_logo.sql). Server only.
-export const LOGOS = "business-logos", LOGO_MAX = 2 * 1024 * 1024;
+export const LOGOS = "business-logos", LOGO_MAX = 1024 * 1024;
 const FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/;
 
 // The address to show, or null for the initials. The owner can write anything in branding, so only a file in this business's own folder counts.

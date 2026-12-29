@@ -7,7 +7,7 @@ export const FLASH: Record<string, [string, boolean]> = {
   whatsapp: ["That WhatsApp number looks wrong. Use a mobile number, like 9123 4567 or +60 12 345 6789.", false],
   weblink: ["One of the links looks wrong. Copy it again from the page it opens. Nothing was changed.", false],
   logo_on: ["Logo saved.", true], logo_off: ["Logo removed.", true], logo_type: ["That file can't be used. Choose a PNG, JPG or WebP picture.", false],
-  logo_big: ["That picture is too big. It can be up to 2 MB.", false], logo_failed: ["The logo wasn't changed. Try again in a minute.", false],
+  logo_big: ["That picture is too big. It can be up to 1 MB.", false], logo_failed: ["The logo wasn't changed. Try again in a minute.", false],
   email: ["That email looks wrong.", false], faq_len: ["A question (up to 120 letters) and an answer (up to 1000) are both needed.", false],
   duration: ["Length must be between 5 and 480 minutes.", false], capacity: ["How many people at once must be between 1 and 100.", false],
   hours: ["Each time block needs a start and an end, and the end must be after the start. Nothing was changed.", false],

@@ -1,3 +1,4 @@
+import { pageAll } from "@/lib/page-all";
 import { messagesHere } from "./inbox/shape";
 import type { ReactNode } from "react";
 import {
@@ -13,11 +14,18 @@ import { markBooking } from "./booking-actions";
 import { setFollowUpDone } from "./contact-actions";
 import { INDUSTRIES } from "@/lib/industries";
 import { Logo } from "../Logo";
+import { Board, Customise } from "./Board";
 import { DayPick } from "./DayPick";
 import { Flash } from "./Flash";
 import { Trend } from "./reports/charts";
+import { Rolling } from "./Rolling";
 import { Shell } from "./Shell";
-import { Submit } from "../Busy";
+import { BusyLink, Submit } from "../Busy";
+import { headers } from "next/headers";
+import { nextInstalment, planWithState } from "@/lib/invoice-data";
+import { money } from "@/lib/money";
+import { linkBase } from "@/lib/public-doc";
+import { SHORTCUTS, WIDGETS, layoutKey, readToday, shortcutsFor, standardToday, widgetsFor } from "@/lib/today";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +79,8 @@ const FLASH: Record<string, [string, boolean]> = {
   denied: ["You aren't allowed to do that.", false], failed: ["Something went wrong. Try again.", false], early: ["You can mark this once it has started.", false],
 };
 
+type Bill = { id: string; customer_name: string; due_on: string | null; total_cents: number; paid_cents: number; invoice_instalments: { seq: number; due_on: string; amount_cents: number }[] };
+
 function Need({ dot, title, sub, late, children }: { dot: "red" | "amber"; title: string; sub: string; late?: boolean; children: ReactNode }) {
   return (
     <li className="need">
@@ -106,7 +116,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const week = weekDays(tz, now);
   // a week back for attendance not marked yet, to a week ahead for how full the days are
   const tomorrowEnd = midnight(addDays(todayYmd, 2), tz);
-  const [providers, allRows, closed, due, chats, enquiries, { contacts, bookings }, priced] = await Promise.all([
+  const db = await supabaseServer();
+  let billsFailed = false; // so a failed read never looks like nothing is owed
+  const [providers, allRows, closed, due, chats, enquiries, { contacts, bookings }, priced, unpaid] = await Promise.all([
     providersOf(w),
     pick ? bookingsBetween(w, day.start, day.end) : bookingsBetween(w, midnight(addDays(todayYmd, -7), tz), midnight(addDays(todayYmd, 8), tz)),
     closedDaysOf(w, pick && pick < todayYmd ? pick : undefined),
@@ -114,7 +126,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     lead ? waitingFor(w) : Promise.resolve({ waiting: [] as Waiting[], replied: 0 }),
     lead ? newEnquiries(w, pick ? day : undefined) : Promise.resolve([] as Enquiry[]),
     contactsAndBookings(w), // a tutor only gets their own (row level security)
-    manager ? (await supabaseServer()).from("services").select("name,price_cents").eq("workspace_id", w.id) : Promise.resolve({ data: [] }),
+    manager ? db.from("services").select("name,price_cents").eq("workspace_id", w.id) : Promise.resolve({ data: [] }),
+    manager && !pick ? pageAll<Bill>((a, b) => db.from("invoices").select("id,customer_name,due_on,total_cents,paid_cents,invoice_instalments(seq,due_on,amount_cents)").eq("workspace_id", w.id).eq("status", "unpaid").order("seq").range(a, b).then((r) => { if (r.error) billsFailed = true; return r; })) : Promise.resolve({ data: [] as Bill[] }),
   ]);
   const clashes = lead ? (await closedClashes(w, closed)).filter((x) => !x.kept && (!pick || x.c.day === pick)) : [];
   const followUps = pick ? due.filter((x) => new Date(x.due_at) >= day.start) : due; // one date: only what was due that day
@@ -153,6 +166,18 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     : new Date(l.start) <= now ? <span className="tag teal">Now</span>
     : l.trial ? <span className="tag amber">Trial</span> : null;
   const more = (n: number, what: string, href: string) => n > SHOWN && <li><a className="need-more" href={href}>{n - SHOWN} more {what}</a></li>;
+
+  // brand new, nothing booked yet: the setup list comes first, and the standard page below it is short, not a page of zeros
+  const isNew = manager && !pick && bookings.length === 0;
+  const usual = standardToday(hub.role), standard = isNew ? { ...usual, cells: usual.cells.filter((c) => c.id === "todo" || c.id === "lessons") } : usual;
+  const mineToday = hub.prefs[layoutKey(w.id)] ? readToday(hub.prefs[layoutKey(w.id)], hub.role) : standard;
+  const on = (id: string) => mineToday.cells.some((c) => c.id === id);
+  // an invoice on a monthly plan is due on its next instalment's date, not on the last one
+  const bills = (unpaid.data ?? []).map((x) => {
+    const plan = [...x.invoice_instalments].sort((a, b) => a.seq - b.seq), next = plan.length ? nextInstalment(planWithState(plan, Number(x.paid_cents), todayYmd)) : null;
+    return { id: x.id, name: x.customer_name, due: next?.dueOn ?? x.due_on, owes: Number(x.total_cents) - Number(x.paid_cents) };
+  }).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
+  const lateBills = bills.filter((x) => x.due && x.due < todayYmd).length;
 
   /* ───── the numbers ───── */
   const DAY = 86400000;
@@ -234,6 +259,10 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     if (at(b) > now.getTime()) r.next = true; else r.last = Math.max(r.last, at(b));
     recent.set(id, r);
   }
+  // who is coming next, today or later this week
+  const coming = pick ? undefined : within(day.start, midnight(addDays(todayYmd, 8), tz)).find((l) => !ended(l) && l.bookings.some((b) => b.status === "confirmed"));
+  const comingRow = coming && bookings.find((b) => b.id === coming.bookings[0].id);
+  const comingPhone = coming?.bookings.length === 1 && lead && comingRow ? byId.get(family(comingRow) ?? "")?.phone : null;
   // came for a trial in the last 30 days and has booked nothing since: the likeliest to join, if someone asks
   const who = (b: ContactBooking) => b.student_contact_id ?? `${b.parent_contact_id}|${b.student_name}`;
   const trials = !lead || pick ? [] : [...new Map(bookings
@@ -266,7 +295,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     const top = [...slots].sort((a, b) => b[1] - a[1])[0];
     if (held.length >= 20 && top) tips.push({ title: `${top[0].replace(",", "")} is your busiest time`, text: `${top[1]} bookings in the last 30 days. Worth adding a slot if people ask for it.`, go: manager ? "See reports" : "Open calendar", href: manager ? "/dashboard/reports?days=30" : "/dashboard/calendar" });
   }
-  const steps = manager && !pick && bookings.length === 0 ? await setupSteps(w) : null; // brand new: show what to do, not a page of zeros
+  const steps = isNew ? await setupSteps(w) : null;
   const stepsDone = steps?.filter((x) => x.done).length ?? 0, nextStep = steps?.find((x) => !x.done);
 
   /* ───── one row per person, across the hours that matter today ───── */
@@ -284,7 +313,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const showLanes = lead && !solo && lanes.length > 1 && lessons.length > 0;
 
   // beside the to-dos on a normal day; on one date the lessons list is the long side, so it goes under the to-dos
-  const newOnes = lead && !steps && (
+  const newOnes = lead && (
     <section className="panel" aria-label="New enquiries">
       <header><span>New enquiries</span><span className="note">{pick ? "that day" : "last 24 hours"}</span></header>
       {enquiries.length === 0 ? <div className="empty small"><p>{pick ? "None that day." : "None yet. New trial bookings and enquiries show here."}</p></div> : enquiries.slice(0, 5).map((x, i) => (
@@ -316,10 +345,223 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     </ul>
   );
 
+  /* ───── each part of the page. On a normal day the person chooses which ones show, and in what order (Board.tsx) ───── */
+  const numbers = (
+    <section className="kpis" aria-label="The numbers">
+      {kpis.map((k) => {
+        const inside = <><small>{k.label}</small><strong><Rolling value={String(k.value)} /></strong>{k.change ? <span className="vs"><b className={k.change.tone}>{k.change.text}</b> {before}</span> : <span>{k.none}</span>}</>;
+        return k.href ? <a className="kpi" key={k.label} href={k.href}>{inside}</a> : <div className="kpi" key={k.label}>{inside}</div>;
+      })}
+    </section>
+  );
+  const replies = lead && (
+    <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
+      <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply in the Inbox" : unsure ? "Replied" : "All answered"}</span></header>
+      {unsure > 0 && <p className="none">{unsure === 1 ? "1 chat you replied to is" : `${unsure} chats you replied to are`} still open. If they write back, it doesn&apos;t show here yet. It goes to your Telegram staff chat, if you have one.</p>}
+      {queue.length === 0 ? !unsure && <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
+    </section>
+  );
+  const todo = (
+    <section className="panel" id="needs" aria-label="To do">
+      <header><span>To do</span>{total > 0 && <span className="note">{total}</span>}</header>
+      {total === 0 ? (
+        <div className="empty"><h3>{pick ? "Nothing to do for this day" : "All caught up"}</h3><p>{lead ? `Follow-ups, ${sessions} to mark and closed-day clashes show up here.` : `Follow-ups and ${sessions} to mark show up here.`}</p></div>
+      ) : (
+        <ul className="needs">
+          {clashes.slice(0, SHOWN).map(({ c, rows: r }) => {
+            const n = groupLessons(r, providers).length;
+            return (
+              <Need key={c.id} dot="red" title={`${pl(n, session, sessions)} booked while you're closed`} sub={[date(midnight(c.day, tz)), c.reason].filter(Boolean).join(" · ")}>
+                <a className="btn sm" href="/dashboard/calendar?closed=1">Review</a>
+              </Need>
+            );
+          })}
+          {more(clashes.length, "closed days to review", "/dashboard/calendar?closed=1")}
+          {followUps.slice(0, SHOWN).map((x) => {
+            const late = new Date(x.due_at) < day.start;
+            return (
+              <Need key={x.id} dot="amber" late={late} title={x.title} sub={`Follow-up · ${x.contact?.name ?? v.client} · ${late ? `was due ${date(new Date(x.due_at))}` : "due today"}`}>
+                <a className="btn sm" href={person(x.contact_id)}>Open</a>
+                <form action={setFollowUpDone}>
+                  <input type="hidden" name="id" value={x.contact_id} /><input type="hidden" name="fu" value={x.id} />
+                  <input type="hidden" name="done" value="1" /><input type="hidden" name="from" value="today" />{pick && <input type="hidden" name="d" value={pick} />}
+                  <Submit className="btn sm" aria-label={`Done: ${x.title}`}>Done</Submit>
+                </form>
+              </Need>
+            );
+          })}
+          {more(followUps.length, "follow-ups due", "/dashboard/customers")}
+          {unmarked.length > 0 && (
+            <li>
+              <details className="need-group" open={mark === "1" || total === unmarked.length}>
+                <summary><span className="dot" style={{ background: "var(--amber)" }} aria-hidden /><span><b>{pl(unmarked.length, session, sessions)} to mark</b><small>Record attendance to keep reports accurate</small></span><span className="btn sm when-shut">Mark</span><span className="btn sm when-open">Hide</span></summary>
+                <ul>
+                  {unmarked.slice(0, 10).map((l) => {
+                    const one = l.bookings.length === 1 ? l.bookings[0] : null;
+                    return (
+                      <Need key={l.key} dot="amber" title={one ? `Did ${one.name} attend?` : `Who attended ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
+                        {one ? (
+                          ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
+                            <form action={markBooking} key={status}>
+                              <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value={`/dashboard?${pick ? `d=${pick}` : `p=${days}`}&mark=1`} />
+                              <Submit className="btn sm" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</Submit>
+                            </form>
+                          ))
+                        ) : <a className="btn sm" href={open(l)}>Mark</a>}
+                      </Need>
+                    );
+                  })}
+                  {unmarked.length > 10 && <li><a className="need-more" href="/dashboard/calendar">{unmarked.length - 10} more</a></li>}
+                </ul>
+              </details>
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+  const trialList = lead && (
+    <section className="panel" aria-label="Trials to follow up">
+      <header><span>Trials to follow up</span><span className="note">{trials.length ? `${trials.length} came, nothing booked since` : "last 30 days"}</span></header>
+      {trials.length === 0 ? <div className="empty small"><p>No follow-ups needed. Customers who attended a trial but have not booked again appear here.</p></div> : (
+        <ul className="needs">
+          {trials.slice(0, 5).map(({ b, c }) => (
+            <Need key={b.id} dot="amber" title={c && c.name !== b.student_name ? `${b.student_name} (${c.name})` : b.student_name} sub={[b.service?.name, date(new Date(b.start_at)), !solo && b.provider?.name].filter(Boolean).join(" · ")}>
+              {c?.phone && <a className="btn sm" href={`https://wa.me/${waNumber(c.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${c.name}`}>WhatsApp</a>}
+              <a className="btn sm" href={person(c?.id ?? null)} aria-label={`Open ${c?.name ?? b.student_name}`}>Open</a>
+            </Need>
+          ))}
+          {trials.length > 5 && <li><a className="need-more" href="/dashboard/customers">{trials.length - 5} more</a></li>}
+        </ul>
+      )}
+    </section>
+  );
+  const lessonList = (
+    <section className="panel" aria-label={pick ? v.sessions : `${v.sessions} today`}>
+      <header><span>{pick ? v.sessions : lead && !solo ? `Today's ${sessions}` : `Your ${sessions} today`}</span><a className="btn sm ghost" href={pick ? `/dashboard/calendar?v=day&d=${pick}` : "/dashboard/calendar"}>Calendar →</a></header>
+      {closedToday && <div className="day-foot">{pick && !future ? "You were" : "You're"} {shut(closedToday)} {pick ? "this day" : "today"}{closedToday.reason ? ` · ${closedToday.reason}` : ""}</div>}
+      {lessons.length === 0 ? (
+        <div className="empty small"><h3>No {sessions} {pick ? "this day" : "today"}</h3>{w.slug && lead && !pick && <p>Your booking page: <a href={`/${w.slug}`}>/{w.slug}</a></p>}</div>
+      ) : listed.map((l) => (
+        <a className={`slot${ended(l) ? " past" : new Date(l.start) <= now ? " now" : ""}`} key={l.key} href={open(l)}>
+          <time dateTime={l.start}>{time(l.start)}</time>
+          <div>
+            <b>{l.title}</b>
+            <p>{!tutor && !solo && l.provider && <><i className="dot" style={{ background: tintFor(providers, l.providerId).bd }} /> {l.provider.name} · </>}{l.students.length > 2 ? pl(l.students.length, v.client.toLowerCase(), v.clients.toLowerCase()) : l.students.join(", ")}</p>
+          </div>
+          {tag(l)}
+        </a>
+      ))}
+      {lessons.length > listed.length && <a className="need-more" href="/dashboard/calendar?v=day">{[hiddenDone && `${hiddenDone} earlier`, hiddenLater && `${hiddenLater} later`].filter(Boolean).join(" · ")}</a>}
+      {dropped.map((b) => (
+        <a className="slot past" key={b.id} href={person(family(b) ?? null)}>
+          <time dateTime={b.start_at}>{time(b.start_at)}</time>
+          <div><b>{b.service?.name ?? v.session}</b><p>{[!tutor && !solo && b.provider?.name, b.student_name].filter(Boolean).join(" · ")}</p></div>
+          <span className="tag">Cancelled</span>
+        </a>
+      ))}
+      {!pick && <div className="day-foot">Tomorrow: {tomorrowText}</div>}
+    </section>
+  );
+  const matches = solo && lead && !pick && (
+    <section className="panel">
+      <header><span>Match requests</span><span className="note">Soon</span></header>
+      <div className="empty small"><p>Kopi Labs will send you new customers who need what you offer.</p></div>
+    </section>
+  );
+  const trend = <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />;
+  const capacity = (
+    <section className="panel" aria-label="How full the next 7 days are">
+      <header><span>Schedule capacity</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
+      {openMin === 0 ? <div className="empty small"><p>{closed.length ? "No open hours in the next 7 days." : "Set working hours, and this shows how full each day is."}</p>{manager && <a className="btn sm" href="/dashboard/settings?s=hours">Working hours</a>}</div> : (
+        <div className="full">
+          {rooms.map((d) => (
+            <a key={d.ymd} className={d.ymd === todayYmd ? "on" : undefined} href={`/dashboard/calendar?v=day&d=${d.ymd}`} aria-label={d.open ? `${d.name}: ${share(d)}% full` : `${d.name}: closed`}>
+              <span>{d.name === "Today" ? date(now).slice(0, 3) : d.name}</span><span className="room"><i style={{ width: `${share(d)}%` }} /></span><b>{d.open ? `${share(d)}%` : "Off"}</b>
+            </a>
+          ))}
+          <p>About {pl(hoursFree, "hour", "hours")} still free to book.</p>
+        </div>
+      )}
+    </section>
+  );
+  const highlights = tips.length > 0 && (
+    <section aria-label="Highlights">
+    <h3 className="block-title">Highlights</h3>
+    <div className="tiles">
+      {tips.slice(0, 3).map((t) => <a className="tip-card" key={t.title} href={t.href}><b>{t.title}</b><p>{t.text}</p><span>{t.go} →</span></a>)}
+    </div>
+    </section>
+  );
+  const lanesPanel = showLanes && (
+    <section className="panel" aria-label={`${pick ? "The day" : "Today"} by ${v.provider.toLowerCase()}`}>
+      <header><span>{pick ? "The day" : "Today"} by {v.provider.toLowerCase()}</span><a className="btn sm ghost" href={`/dashboard/calendar?v=day&d=${pick ?? todayYmd}`}>Open day →</a></header>
+      <div className="lanes-wrap">
+        <div className="lanes" style={{ ["--hours" as string]: ticks.length }}>
+          <div className="lane lhead"><span /><div className="track">{ticks.map((t) => <span key={t} className="tick" style={{ left: pos(t - h0) }}>{hourLabel(t)}</span>)}</div></div>
+          {lanes.map((p) => (
+            <div className="lane" key={p.id ?? "none"}>
+              <span className="nm"><i className="dot" style={{ background: tintFor(providers, p.id).bd }} />{p.name}</span>
+              <div className="track">
+                {lessons.filter((l) => l.providerId === p.id).map((l) => {
+                  const t = tintFor(providers, l.providerId);
+                  return <a key={l.key} className={`blk${ended(l) ? " past" : ""}`} href={open(l)} title={`${time(l.start)} ${l.title}`} style={{ left: pos(mins(l.start) - h0), width: `calc(${pos(Math.max(30, length(l)))} - 3px)`, background: t.bg, borderColor: t.bd, color: t.tx }}>{l.title}</a>;
+                })}
+              </div>
+            </div>
+          ))}
+          {!pick && nowMin >= h0 && nowMin <= h1 && <div className="nowl" style={{ left: `calc(var(--pad) + 120px + (100% - 2 * var(--pad) - 120px) * ${((nowMin - h0) / span).toFixed(4)})` }} aria-hidden />}
+        </div>
+      </div>
+    </section>
+  );
+  const quietList = lead && (
+    <section className="panel" aria-label="Nothing booked next">
+      <header><span>Nothing booked next</span><span className="note">{quiet.length ? `${quiet.length} came in the last 60 days` : ""}</span></header>
+      {quiet.length === 0 ? <div className="empty small"><p>No follow-ups needed. Recent customers with no upcoming {session} appear here.</p></div> : quiet.slice(0, 5).map((x) => (
+        <a className="slot quiet" key={x.c.id} href={person(x.c.id)}><div><b>{x.c.name}</b></div><span className="note">last came {date(new Date(x.last))}</span></a>
+      ))}
+      {quiet.length > 5 && <a className="need-more" href="/dashboard/customers">{quiet.length - 5} more</a>}
+    </section>
+  );
+  const nextUp = !pick && (
+    <section className="panel" aria-label="Next up">
+      <header><span>Next up</span>{coming && <span className="note">{new Date(coming.start) <= now ? "On now" : when(coming.start)}</span>}</header>
+      {!coming ? <div className="empty small"><p>No {sessions} in the next 7 days.</p></div> : (
+        <div className="nextup">
+          <strong>{coming.title}</strong>
+          <p>{coming.students.join(", ")}</p>
+          <p>{time(coming.start)} to {time(coming.end)}{!tutor && !solo && coming.provider && ` with ${coming.provider.name}`}</p>
+          <span className="acts">
+            <a className="btn sm primary" href={open(coming)}>Open</a>
+            {comingPhone && <a className="btn sm" href={`https://wa.me/${waNumber(comingPhone)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+  const toCollect = manager && !pick && (
+    <section className="panel" aria-label="Money to collect">
+      <header><span>Money to collect</span><a className="btn sm ghost" href="/dashboard/invoices?tab=unpaid">Invoices →</a></header>
+      {billsFailed ? <div className="empty small"><p>Your invoices didn&apos;t load. Refresh the page to try again.</p></div> : bills.length === 0 ? <div className="empty small"><p>Nothing to collect. Unpaid invoices show here.</p></div> : (
+        <>
+          <div className="nextup"><strong>{money(bills.reduce((n, x) => n + x.owes, 0))}</strong><p>{pl(bills.length, "invoice", "invoices")} unpaid{lateBills > 0 && <>, <b className="wait">{lateBills} overdue</b></>}</p></div>
+          {bills.slice(0, 4).map((x) => (
+            <a className="slot quiet" key={x.id} href={`/dashboard/invoices/${x.id}`}><div><b>{x.name}</b><p className={x.due && x.due < todayYmd ? "wait" : undefined}>{x.due ? `${x.due < todayYmd ? "Was due" : "Due"} ${date(midnight(x.due, tz))}` : "No due date"}</p></div><b>{money(x.owes)}</b></a>
+          ))}
+        </>
+      )}
+    </section>
+  );
+  const parts: Record<string, ReactNode> = { numbers, replies, next: nextUp, money: toCollect, todo, lessons: lessonList, trials: trialList, enquiries: newOnes, trend, capacity, highlights, lanes: lanesPanel, quiet: quietList };
+  const badges: Record<string, number> = { inbox: queue.length, paid: bills.length };
+  const link = w.slug && lead ? `${linkBase((await headers()).get("host"))}/${w.slug}` : null;
+
   return (
     <Shell hub={hub} v={v} waiting={queue.length}>
       <div className="top">
         <h1>{pick ? "One day" : "Today"}</h1>
+        {!pick && <Customise />}
       </div>
       <div className="content">
         {flash && <Flash key={Date.now()} text={flash[0]} ok={flash[1]} />}
@@ -330,13 +572,13 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               <p>{lessons.length ? pl(lessons.length, session, sessions) : `No ${sessions}`}{that!.open > 0 && ` · ${share(that!)}% full`} · <a href="/dashboard">Back to today</a></p>
             ) : (
               <p>{date(now)} · {lessons.length ? `${pl(lessons.length, session, sessions)} today` : `no ${sessions} today`}
-                {queue.length > 0 && <> · <a className="hot" href="#replies">{queue.length} waiting for your reply</a></>}
-                {total > 0 ? <> · <a href="#needs">{pl(total, "thing", "things")} to do</a></> : queue.length === 0 && !unsure && " · nothing needs you"}</p>
+                {queue.length > 0 && <> · <a className="hot" href={on("replies") ? "#replies" : "/dashboard/inbox"}>{queue.length} waiting for your reply</a></>}
+                {total > 0 ? <> · {on("todo") ? <a href="#needs">{pl(total, "thing", "things")} to do</a> : `${pl(total, "thing", "things")} to do`}</> : queue.length === 0 && !unsure && " · nothing needs you"}</p>
             )}
           </div>
-          {!steps && (
+          {(!steps || on("numbers")) && (
             <div className="day-tools">
-              <nav className="pills" aria-label="Period for the numbers">{PERIODS.map(([d, label]) => <a key={d} href={`/dashboard?p=${d}`} aria-pressed={!pick && d === days}>{label}</a>)}</nav>
+              {(pick || on("numbers")) && <nav className="pills" aria-label="Period for the numbers">{PERIODS.map(([d, label]) => <BusyLink key={d} href={`/dashboard?p=${d}`} scroll={false} prefetch={false} aria-pressed={!pick && d === days}>{label}</BusyLink>)}</nav>}
               <div className="day-step">
                 {pick && <a className="btn sm" href={`/dashboard?d=${addDays(pick, -1)}`} aria-label="Day before">‹</a>}
                 <DayPick key={pick ?? "none"} day={pick ?? undefined} />
@@ -346,8 +588,19 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           )}
         </div>
 
-        {steps ? (
-          <section className="panel" aria-label="Get ready for your first booking">
+        {pick ? (
+          <>
+            {numbers}
+            <div className="grid today-grid">
+              <div className="col">{todo}{newOnes}</div>
+              <div className="col">{lessonList}{matches}</div>
+            </div>
+            {lanesPanel}
+          </>
+        ) : (
+          <>
+            {steps && (
+              <section className="panel" aria-label="Get ready for your first booking">
             <header><span>Get ready for your first booking</span><span className="note">{stepsDone} of {steps.length} done</span></header>
             <ul className="setup-list">
               {steps.map((x) => (
@@ -356,203 +609,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               <li><a href="/dashboard/calendar"><i aria-hidden /><span>Create your first booking</span><span>{nextStep ? "To do" : <span className="btn sm primary">Start</span>}</span></a></li>
             </ul>
           </section>
-        ) : (
-          <>
-            <section className="kpis" aria-label="The numbers">
-              {kpis.map((k) => {
-                const inside = <><small>{k.label}</small><strong>{k.value}</strong>{k.change ? <span className="vs"><b className={k.change.tone}>{k.change.text}</b> {before}</span> : <span>{k.none}</span>}</>;
-                return k.href ? <a className="kpi" key={k.label} href={k.href}>{inside}</a> : <div className="kpi" key={k.label}>{inside}</div>;
-              })}
-            </section>
-
-            {lead && !pick && (
-              <section className={`panel replies${queue.length ? " hot" : ""}`} id="replies" aria-label="Waiting for your reply">
-                <header><span>Waiting for your reply{queue.length > 0 && <span className="badge">{queue.length}</span>}</span><span className="note">{queue.length ? "Reply in the Inbox" : unsure ? "Replied" : "All answered"}</span></header>
-                {unsure > 0 && <p className="none">{unsure === 1 ? "1 chat you replied to is" : `${unsure} chats you replied to are`} still open. If they write back, it doesn&apos;t show here yet. It goes to your Telegram staff chat, if you have one.</p>}
-                {queue.length === 0 ? !unsure && <p className="none">No one is waiting. When someone asks the bot for a person, they show here until you reply.</p> : waitingList}
-              </section>
             )}
+            <Board saved={mineToday} standard={standard} nodes={parts} link={link}
+              shortcuts={shortcutsFor(hub.role).filter((id) => id !== "share" || link).map((id) => ({ id, label: SHORTCUTS[id].label, about: SHORTCUTS[id].about, href: SHORTCUTS[id].href, icon: SHORTCUTS[id].icon, badge: badges[id] }))}
+              widgets={widgetsFor(hub.role).filter((id) => id !== "lanes" || !solo).map((id) => ({ id, title: WIDGETS[id].title, about: WIDGETS[id].about, half: !!WIDGETS[id].half }))} />
+            {matches}
           </>
-        )}
-
-        <div className="grid today-grid">
-          <div className="col">
-            <section className="panel" id="needs" aria-label="To do">
-              <header><span>To do</span>{total > 0 && <span className="note">{total}</span>}</header>
-              {total === 0 ? (
-                <div className="empty"><h3>{pick ? "Nothing to do for this day" : "All caught up"}</h3><p>{lead ? `Follow-ups, ${sessions} to mark and closed-day clashes show up here.` : `Follow-ups and ${sessions} to mark show up here.`}</p></div>
-              ) : (
-                <ul className="needs">
-                  {clashes.slice(0, SHOWN).map(({ c, rows: r }) => {
-                    const n = groupLessons(r, providers).length;
-                    return (
-                      <Need key={c.id} dot="red" title={`${pl(n, session, sessions)} booked while you're closed`} sub={[date(midnight(c.day, tz)), c.reason].filter(Boolean).join(" · ")}>
-                        <a className="btn sm" href="/dashboard/calendar?closed=1">Review</a>
-                      </Need>
-                    );
-                  })}
-                  {more(clashes.length, "closed days to review", "/dashboard/calendar?closed=1")}
-                  {followUps.slice(0, SHOWN).map((x) => {
-                    const late = new Date(x.due_at) < day.start;
-                    return (
-                      <Need key={x.id} dot="amber" late={late} title={x.title} sub={`Follow-up · ${x.contact?.name ?? v.client} · ${late ? `was due ${date(new Date(x.due_at))}` : "due today"}`}>
-                        <a className="btn sm" href={person(x.contact_id)}>Open</a>
-                        <form action={setFollowUpDone}>
-                          <input type="hidden" name="id" value={x.contact_id} /><input type="hidden" name="fu" value={x.id} />
-                          <input type="hidden" name="done" value="1" /><input type="hidden" name="from" value="today" />{pick && <input type="hidden" name="d" value={pick} />}
-                          <Submit className="btn sm" aria-label={`Done: ${x.title}`}>Done</Submit>
-                        </form>
-                      </Need>
-                    );
-                  })}
-                  {more(followUps.length, "follow-ups due", "/dashboard/customers")}
-                  {unmarked.length > 0 && (
-                    <li>
-                      <details className="need-group" open={mark === "1" || total === unmarked.length}>
-                        <summary><span className="dot" style={{ background: "var(--amber)" }} aria-hidden /><span><b>{pl(unmarked.length, session, sessions)} to mark</b><small>Record attendance to keep reports accurate</small></span><span className="btn sm when-shut">Mark</span><span className="btn sm when-open">Hide</span></summary>
-                        <ul>
-                          {unmarked.slice(0, 10).map((l) => {
-                            const one = l.bookings.length === 1 ? l.bookings[0] : null;
-                            return (
-                              <Need key={l.key} dot="amber" title={one ? `Did ${one.name} attend?` : `Who attended ${l.title}?`} sub={[one && l.title, when(l.start), !one && `${l.bookings.length} to mark`].filter(Boolean).join(" · ")}>
-                                {one ? (
-                                  ([["attended", "Yes"], ["no_show", "No"]] as const).map(([status, label]) => (
-                                    <form action={markBooking} key={status}>
-                                      <input type="hidden" name="id" value={one.id} /><input type="hidden" name="status" value={status} /><input type="hidden" name="back" value={`/dashboard?${pick ? `d=${pick}` : `p=${days}`}&mark=1`} />
-                                      <Submit className="btn sm" aria-label={`${label}: ${one.name}, ${when(l.start)}`}>{label}</Submit>
-                                    </form>
-                                  ))
-                                ) : <a className="btn sm" href={open(l)}>Mark</a>}
-                              </Need>
-                            );
-                          })}
-                          {unmarked.length > 10 && <li><a className="need-more" href="/dashboard/calendar">{unmarked.length - 10} more</a></li>}
-                        </ul>
-                      </details>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </section>
-            {lead && !steps && !pick && (
-              <section className="panel" aria-label="Trials to follow up">
-                <header><span>Trials to follow up</span><span className="note">{trials.length ? `${trials.length} came, nothing booked since` : "last 30 days"}</span></header>
-                {trials.length === 0 ? <div className="empty small"><p>No follow-ups needed. Customers who attended a trial but have not booked again appear here.</p></div> : (
-                  <ul className="needs">
-                    {trials.slice(0, 5).map(({ b, c }) => (
-                      <Need key={b.id} dot="amber" title={c && c.name !== b.student_name ? `${b.student_name} (${c.name})` : b.student_name} sub={[b.service?.name, date(new Date(b.start_at)), !solo && b.provider?.name].filter(Boolean).join(" · ")}>
-                        {c?.phone && <a className="btn sm" href={`https://wa.me/${waNumber(c.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${c.name}`}>WhatsApp</a>}
-                        <a className="btn sm" href={person(c?.id ?? null)} aria-label={`Open ${c?.name ?? b.student_name}`}>Open</a>
-                      </Need>
-                    ))}
-                    {trials.length > 5 && <li><a className="need-more" href="/dashboard/customers">{trials.length - 5} more</a></li>}
-                  </ul>
-                )}
-              </section>
-            )}
-            {pick && newOnes}
-          </div>
-
-          <div className="col">
-            <section className="panel" aria-label={pick ? v.sessions : `${v.sessions} today`}>
-              <header><span>{pick ? v.sessions : lead && !solo ? `Today's ${sessions}` : `Your ${sessions} today`}</span><a className="btn sm ghost" href={pick ? `/dashboard/calendar?v=day&d=${pick}` : "/dashboard/calendar"}>Calendar →</a></header>
-              {closedToday && <div className="day-foot">{pick && !future ? "You were" : "You're"} {shut(closedToday)} {pick ? "this day" : "today"}{closedToday.reason ? ` · ${closedToday.reason}` : ""}</div>}
-              {lessons.length === 0 ? (
-                <div className="empty small"><h3>No {sessions} {pick ? "this day" : "today"}</h3>{w.slug && lead && !pick && <p>Your booking page: <a href={`/${w.slug}`}>/{w.slug}</a></p>}</div>
-              ) : listed.map((l) => (
-                <a className={`slot${ended(l) ? " past" : new Date(l.start) <= now ? " now" : ""}`} key={l.key} href={open(l)}>
-                  <time dateTime={l.start}>{time(l.start)}</time>
-                  <div>
-                    <b>{l.title}</b>
-                    <p>{!tutor && !solo && l.provider && <><i className="dot" style={{ background: tintFor(providers, l.providerId).bd }} /> {l.provider.name} · </>}{l.students.length > 2 ? pl(l.students.length, v.client.toLowerCase(), v.clients.toLowerCase()) : l.students.join(", ")}</p>
-                  </div>
-                  {tag(l)}
-                </a>
-              ))}
-              {lessons.length > listed.length && <a className="need-more" href="/dashboard/calendar?v=day">{[hiddenDone && `${hiddenDone} earlier`, hiddenLater && `${hiddenLater} later`].filter(Boolean).join(" · ")}</a>}
-              {dropped.map((b) => (
-                <a className="slot past" key={b.id} href={person(family(b) ?? null)}>
-                  <time dateTime={b.start_at}>{time(b.start_at)}</time>
-                  <div><b>{b.service?.name ?? v.session}</b><p>{[!tutor && !solo && b.provider?.name, b.student_name].filter(Boolean).join(" · ")}</p></div>
-                  <span className="tag">Cancelled</span>
-                </a>
-              ))}
-              {!pick && <div className="day-foot">Tomorrow: {tomorrowText}</div>}
-            </section>
-
-            {!pick && newOnes}
-            {solo && lead && !pick && (
-              <section className="panel">
-                <header><span>Match requests</span><span className="note">Soon</span></header>
-                <div className="empty small"><p>Kopi Labs will send you new customers who need what you offer.</p></div>
-              </section>
-            )}
-          </div>
-        </div>
-
-        {!steps && (
-          <>
-            {!pick && (
-            <div className="grid today-grid">
-              <Trend title={`${v.sessions} each week`} what="Monday to Sunday" note="Last 8 weeks" unit={sessions} data={perWeek} />
-              <section className="panel" aria-label="How full the next 7 days are">
-                <header><span>Schedule capacity</span>{openMin > 0 && <span className="note">{share({ open: openMin, booked: bookedMin })}% of the next 7 days</span>}</header>
-                {openMin === 0 ? <div className="empty small"><p>{closed.length ? "No open hours in the next 7 days." : "Set working hours, and this shows how full each day is."}</p>{manager && <a className="btn sm" href="/dashboard/settings?s=hours">Working hours</a>}</div> : (
-                  <div className="full">
-                    {rooms.map((d) => (
-                      <a key={d.ymd} className={d.ymd === todayYmd ? "on" : undefined} href={`/dashboard/calendar?v=day&d=${d.ymd}`} aria-label={d.open ? `${d.name}: ${share(d)}% full` : `${d.name}: closed`}>
-                        <span>{d.name === "Today" ? date(now).slice(0, 3) : d.name}</span><span className="room"><i style={{ width: `${share(d)}%` }} /></span><b>{d.open ? `${share(d)}%` : "Off"}</b>
-                      </a>
-                    ))}
-                    <p>About {pl(hoursFree, "hour", "hours")} still free to book.</p>
-                  </div>
-                )}
-              </section>
-            </div>
-            )}
-
-            {tips.length > 0 && (
-              <>
-                <h3 className="block-title">Highlights</h3>
-                <div className="tiles">
-                  {tips.slice(0, 3).map((t) => <a className="tip-card" key={t.title} href={t.href}><b>{t.title}</b><p>{t.text}</p><span>{t.go} →</span></a>)}
-                </div>
-              </>
-            )}
-          </>
-        )}
-
-        {showLanes && (
-          <section className="panel" aria-label={`${pick ? "The day" : "Today"} by ${v.provider.toLowerCase()}`}>
-            <header><span>{pick ? "The day" : "Today"} by {v.provider.toLowerCase()}</span><a className="btn sm ghost" href={`/dashboard/calendar?v=day&d=${pick ?? todayYmd}`}>Open day →</a></header>
-            <div className="lanes-wrap">
-              <div className="lanes" style={{ ["--hours" as string]: ticks.length }}>
-                <div className="lane lhead"><span /><div className="track">{ticks.map((t) => <span key={t} className="tick" style={{ left: pos(t - h0) }}>{hourLabel(t)}</span>)}</div></div>
-                {lanes.map((p) => (
-                  <div className="lane" key={p.id ?? "none"}>
-                    <span className="nm"><i className="dot" style={{ background: tintFor(providers, p.id).bd }} />{p.name}</span>
-                    <div className="track">
-                      {lessons.filter((l) => l.providerId === p.id).map((l) => {
-                        const t = tintFor(providers, l.providerId);
-                        return <a key={l.key} className={`blk${ended(l) ? " past" : ""}`} href={open(l)} title={`${time(l.start)} ${l.title}`} style={{ left: pos(mins(l.start) - h0), width: `calc(${pos(Math.max(30, length(l)))} - 3px)`, background: t.bg, borderColor: t.bd, color: t.tx }}>{l.title}</a>;
-                      })}
-                    </div>
-                  </div>
-                ))}
-                {!pick && nowMin >= h0 && nowMin <= h1 && <div className="nowl" style={{ left: `calc(var(--pad) + 120px + (100% - 2 * var(--pad) - 120px) * ${((nowMin - h0) / span).toFixed(4)})` }} aria-hidden />}
-              </div>
-            </div>
-          </section>
-        )}
-
-        {lead && !steps && !pick && (
-            <section className="panel" aria-label="Nothing booked next">
-              <header><span>Nothing booked next</span><span className="note">{quiet.length ? `${quiet.length} came in the last 60 days` : ""}</span></header>
-              {quiet.length === 0 ? <div className="empty small"><p>No follow-ups needed. Recent customers with no upcoming {session} appear here.</p></div> : quiet.slice(0, 5).map((x) => (
-                <a className="slot quiet" key={x.c.id} href={person(x.c.id)}><div><b>{x.c.name}</b></div><span className="note">last came {date(new Date(x.last))}</span></a>
-              ))}
-              {quiet.length > 5 && <a className="need-more" href="/dashboard/customers">{quiet.length - 5} more</a>}
-            </section>
         )}
       </div>
     </Shell>
