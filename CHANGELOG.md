@@ -2,6 +2,13 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 29 Dec 2026: forms that keep what you typed (Jun Hong)
+
+- **Inviting someone:** after a mistake, the role stays the one you picked. It used to go back to Front desk without saying so.
+- **Recording a payment, and changing a customer's details, a service, a team member or your business, booking rules, FAQ and privacy settings:** a mistake no longer wipes what was typed, and the message shows in the form.
+- **New invoice:** the page moves to the message when something is wrong.
+- No database change. Bot impact: none.
+
 ## 29 Dec 2026: safer forms and pages (Jun Hong)
 
 - **Working hours and customer notes** check that the person belongs to the business that is open before saving.

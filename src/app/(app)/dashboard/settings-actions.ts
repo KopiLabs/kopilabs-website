@@ -9,6 +9,8 @@ import { getHub } from "@/lib/hub";
 import { LOGOS, LOGO_MAX, logoType } from "@/lib/logo";
 import { whatsappOk } from "@/lib/booking-link";
 import { LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, cleanUrl, type PageLink } from "@/lib/shopfronts";
+import type { Mistake } from "../Busy";
+import { FLASH } from "./settings/says";
 
 type Section = "business" | "rules" | "services" | "team" | "hours" | "bot" | "privacy";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -23,6 +25,8 @@ const done = (s: Section, code: string, edit?: string): never => {
   revalidatePath("/dashboard", "layout");
   redirect(`/dashboard/settings?s=${s}&m=${code}${edit ? `&edit=${edit}` : ""}`);
 };
+// For a KeepForm: something typed is wrong, and nothing was saved.
+const wrong = (code: string) => ({ error: FLASH[code][0] });
 
 async function staff(s: Section) {
   const hub = await getHub();
@@ -44,22 +48,22 @@ export async function saveShopfront(f: FormData) {
 }
 
 // The booking page's own line and links (settings.page). Owner only; the other settings are kept as they are.
-export async function savePage(f: FormData) {
+export async function savePage(f: FormData): Promise<Mistake> {
   const { w, owner, supabase } = await staff("business");
-  if (!owner) done("business", "owner");
+  if (!owner) return wrong("owner");
   const line = str(f, "line");
-  if (line.length > LINE_MAX) done("business", "toolong");
+  if (line.length > LINE_MAX) return wrong("toolong");
   const links: PageLink[] = [];
   for (let i = 0; i < MAX_LINKS; i++) {
     const name = str(f, `link_name_${i}`), typed = str(f, `link_url_${i}`);
     if (!name && !typed) continue;
-    if (name.length > LINK_NAME_MAX) done("business", "toolong");
+    if (name.length > LINK_NAME_MAX) return wrong("toolong");
     const url = cleanUrl(typed);
-    if (!url) done("business", "weblink");
+    if (!url) return wrong("weblink");
     links.push({ name, url: url! });
   }
   const { data: cur, error: e0 } = await supabase.from("workspaces").select("settings").eq("id", w.id).maybeSingle();
-  if (e0 || !cur) done("business", "failed"); // never save over settings that didn't load
+  if (e0 || !cur) return wrong("failed"); // never save over settings that didn't load
   const { data, error } = await supabase.from("workspaces").update({ settings: { ...((cur!.settings as object) ?? {}), page: { line, links } } }).eq("id", w.id).select("id");
   done("business", error || !data?.length ? "failed" : "saved");
 }
@@ -89,24 +93,24 @@ export async function removeLogo() {
 }
 
 // Owner only (the database says so too). Changing the words changes what the dashboard, booking page and bot call things.
-export async function saveBusiness(f: FormData) {
+export async function saveBusiness(f: FormData): Promise<Mistake> {
   const { w, owner, supabase } = await staff("business");
-  if (!owner) done("business", "owner");
+  if (!owner) return wrong("owner");
   const name = str(f, "name");
-  if (name.length < 2 || name.length > 80) done("business", "bizname");
+  if (name.length < 2 || name.length > 80) return wrong("bizname");
   const address = str(f, "address"), phone = str(f, "phone"), hours = str(f, "hours"), slug = str(f, "slug").toLowerCase();
-  if (address.length > 200 || hours.length > 200) done("business", "toolong");
-  if (phone && !/^[0-9 +()-]{6,20}$/.test(phone)) done("business", "bizphone");
-  if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) done("business", "slug");
+  if (address.length > 200 || hours.length > 200) return wrong("toolong");
+  if (phone && !/^[0-9 +()-]{6,20}$/.test(phone)) return wrong("bizphone");
+  if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return wrong("slug");
   const whatsapp = str(f, "whatsapp");
-  if (whatsapp && !whatsappOk(whatsapp)) done("business", "whatsapp");
+  if (whatsapp && !whatsappOk(whatsapp)) return wrong("whatsapp");
   const { data: cur, error: e0 } = await supabase.from("workspaces").select("short_name,labels,settings").eq("id", w.id).maybeSingle();
-  if (e0 || !cur) done("business", "failed"); // never save over settings that didn't load
+  if (e0 || !cur) return wrong("failed"); // never save over settings that didn't load
   const labels: Record<string, string> = { ...((cur?.labels as Record<string, string>) ?? {}) };
   for (const [field, key] of WORDS) {
     if (!f.has(field)) continue; // the words are no longer edited here; leave what is saved untouched
     const word = str(f, field);
-    if (word.length > 30) done("business", "toolong");
+    if (word.length > 30) return wrong("toolong");
     if (word) labels[key] = word;
     else delete labels[key];
   }
@@ -114,45 +118,45 @@ export async function saveBusiness(f: FormData) {
   const same = !cur?.short_name || cur.short_name === w.name;
   const { data, error } = await supabase.from("workspaces")
     .update({ name, address, phone, hours, slug, labels, settings: { ...((cur!.settings as object) ?? {}), whatsapp_number: whatsapp }, ...(same ? { short_name: name } : {}) }).eq("id", w.id).select("id");
-  if (error) done("business", error.message.includes("slug_key") ? "slug_taken" : error.message.includes("slug") ? "slug" : "failed");
+  if (error) return wrong(error.message.includes("slug_key") ? "slug_taken" : error.message.includes("slug") ? "slug" : "failed");
   done("business", data?.length ? "saved" : "failed");
 }
 const WORDS: [string, string][] = [["w_provider", "provider"], ["w_providers", "providers"], ["w_client", "contact"], ["w_clients", "clients"], ["w_booking", "booking"], ["w_sessions", "sessions"], ["w_guardian", "guardian"]];
 
 // The rules the bot and the booking page already follow; they live in workspaces.settings, next to keys this page doesn't own.
-export async function saveRules(f: FormData) {
+export async function saveRules(f: FormData): Promise<Mistake> {
   const { w, owner, supabase } = await staff("rules");
-  if (!owner) done("rules", "owner");
+  if (!owner) return wrong("owner");
   const whole = (k: string, max: number) => {
     const v = str(f, k), n = Number(v);
     return /^\d{1,3}$/.test(v) && n <= max ? n : null;
   };
   const cutoff = whole("cutoff", 168), gap = whole("gap", 240), first = whole("remind1", 168), second = whole("remind2", 168);
-  if (cutoff === null || gap === null || first === null || second === null) done("rules", "number");
+  if (cutoff === null || gap === null || first === null || second === null) return wrong("number");
   const { data: cur, error: e1 } = await supabase.from("workspaces").select("settings").eq("id", w.id).single();
-  if (e1) done("rules", "failed");
+  if (e1) return wrong("failed");
   const reminders = [...new Set([first!, second!].filter((h) => h > 0))].sort((a, b) => b - a);
   const settings = { ...(cur!.settings as object), cancel_cutoff_hours: cutoff, buffer_between_bookings_min: gap, reminders_hours: reminders };
   const { data, error } = await supabase.from("workspaces").update({ settings }).eq("id", w.id).select("id");
   done("rules", error || !data?.length ? "failed" : "saved");
 }
 
-export async function savePrivacy(f: FormData) {
+export async function savePrivacy(f: FormData): Promise<Mistake> {
   const { w, owner, supabase } = await staff("privacy");
-  if (!owner) done("privacy", "owner");
+  if (!owner) return wrong("owner");
   const pdpa_contact_name = str(f, "contact_name"), pdpa_contact_email = str(f, "contact_email");
-  if (pdpa_contact_name.length > 80) done("privacy", "toolong");
-  if (pdpa_contact_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(pdpa_contact_email)) done("privacy", "email");
+  if (pdpa_contact_name.length > 80) return wrong("toolong");
+  if (pdpa_contact_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(pdpa_contact_email)) return wrong("email");
   const { data, error } = await supabase.from("workspaces").update({ pdpa_contact_name, pdpa_contact_email }).eq("id", w.id).select("id");
   done("privacy", error || !data?.length ? "failed" : "saved");
 }
 
 // Questions and answers the bot can give.
-export async function saveFaq(f: FormData) {
+export async function saveFaq(f: FormData): Promise<Mistake> {
   const { w, supabase } = await staff("bot");
   const id = str(f, "id"), title = str(f, "title"), answer = str(f, "answer");
-  if (id && !UUID.test(id)) done("bot", "failed");
-  if (!title || title.length > 120 || !answer || answer.length > 1000) done("bot", "faq_len", id || "new");
+  if (id && !UUID.test(id)) return wrong("failed");
+  if (!title || title.length > 120 || !answer || answer.length > 1000) return wrong("faq_len");
   const keywords = [...new Set(str(f, "keywords").split(",").map((k) => k.trim().toLowerCase().slice(0, 30)).filter(Boolean))].slice(0, 12);
   const row = { title, answer, keywords };
   const { data, error } = id
@@ -171,21 +175,20 @@ export async function deleteFaq(f: FormData) {
 
 // Adds a service, or changes one when `id` is sent. "At once" is only set when adding: bookings already made keep the rule they
 // were booked under, so changing it later would mix the two.
-export async function saveService(f: FormData) {
+export async function saveService(f: FormData): Promise<Mistake> {
   const { w, supabase } = await staff("services");
   const id = str(f, "id"), name = str(f, "name"), duration_min = Number(str(f, "duration")), price_cents = cents(str(f, "price"));
-  if (id && !UUID.test(id)) done("services", "failed");
-  const back = id || "new";
-  if (name.length < 1 || name.length > 80) done("services", "name", back);
-  if (!Number.isInteger(duration_min) || duration_min < 5 || duration_min > 480) done("services", "duration", back);
-  if (price_cents === null) return done("services", "price", back);
+  if (id && !UUID.test(id)) return wrong("failed");
+  if (name.length < 1 || name.length > 80) return wrong("name");
+  if (!Number.isInteger(duration_min) || duration_min < 5 || duration_min > 480) return wrong("duration");
+  if (price_cents === null) return wrong("price");
   const row = { name, duration_min, price_cents, is_trial: f.get("trial") === "on", description: str(f, "description").slice(0, 150) };
   if (id) {
     const { data, error } = await supabase.from("services").update(row).eq("id", id).eq("workspace_id", w.id).select("id");
     return done("services", error || !data?.length ? "failed" : "saved");
   }
   const capacity = Number(str(f, "capacity") || 1);
-  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) done("services", "capacity", back);
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 100) return wrong("capacity");
   const { error } = await supabase.from("services").insert({ workspace_id: w.id, ...row, capacity });
   done("services", error ? "failed" : "service_added");
 }
@@ -200,21 +203,21 @@ export async function setServiceActive(f: FormData) {
 
 // Adds a team member, or changes one when `id` is sent: their name and the services they do. Only active services are on the form,
 // so links to hidden ones are left alone.
-export async function saveProvider(f: FormData) {
+export async function saveProvider(f: FormData): Promise<Mistake> {
   const { w, supabase } = await staff("team");
   const name = str(f, "name"), sent = str(f, "id");
   let id = sent;
-  if (sent && !UUID.test(sent)) done("team", "failed");
-  if (!sent && w.type === "solo") done("team", "failed");
-  if (name.length < 1 || name.length > 80) done("team", "name", sent || "new");
+  if (sent && !UUID.test(sent)) return wrong("failed");
+  if (!sent && w.type === "solo") return wrong("failed");
+  if (name.length < 1 || name.length > 80) return wrong("name");
   const list = (k: string) => [...new Set(str(f, k).split(",").map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
   const profile = { name, subjects: list("subjects"), levels: list("levels"), bot_line: str(f, "bot_line").slice(0, 100), show_in_bot: f.get("show_in_bot") === "on" };
   if (sent) {
     const { data, error } = await supabase.from("providers").update(profile).eq("id", sent).eq("workspace_id", w.id).select("id");
-    if (error || !data?.length) done("team", "failed");
+    if (error || !data?.length) return wrong("failed");
   } else {
     const { data, error } = await supabase.from("providers").insert({ workspace_id: w.id, ...profile }).select("id").single();
-    if (error || !data) return done("team", "failed");
+    if (error || !data) return wrong("failed");
     id = data.id;
   }
   const [{ data: svcs, error: e1 }, { data: have, error: e2 }] = await Promise.all([

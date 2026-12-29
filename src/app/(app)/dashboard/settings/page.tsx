@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { FLASH } from "./says";
 import { bookingQr, nextFree, shopServices, whatsappNumber } from "@/lib/booking-link";
 import { logoUrl } from "@/lib/logo";
 import { readPage, readShopfront } from "@/lib/shopfronts";
@@ -16,7 +17,7 @@ import { BotAndFaq } from "./bot";
 import { SettingsFrame, pagesFor } from "./frame";
 import { Head } from "./head";
 import { Business, Privacy, Rules, type Biz, type Faq } from "./more";
-import { Submit } from "../../Busy";
+import { KeepForm, Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
 
@@ -25,32 +26,6 @@ export const dynamic = "force-dynamic";
 
 // Monday first, using the database's weekday numbers (0 = Sunday).
 const WEEK: [number, string][] = [[1, "Monday"], [2, "Tuesday"], [3, "Wednesday"], [4, "Thursday"], [5, "Friday"], [6, "Saturday"], [0, "Sunday"]];
-const FLASH: Record<string, [string, boolean]> = {
-  saved: ["Saved.", true], service_added: ["Service added.", true], provider_added: ["Added. Next, set their working hours.", true],
-  name: ["Give it a name (up to 80 characters).", false], bizname: ["Give your business a name (2 to 80 characters).", false],
-  toolong: ["That's too long.", false], bizphone: ["That phone number looks wrong.", false], number: ["Pick a value from the list.", false],
-  slug: ["That link can't be used. Use 3 to 40 small letters, numbers or dashes.", false], slug_taken: ["Another business already uses that link.", false],
-  whatsapp: ["That WhatsApp number looks wrong. Use a mobile number, like 9123 4567 or +60 12 345 6789.", false],
-  weblink: ["One of the links looks wrong. Copy it again from the page it opens. Nothing was changed.", false],
-  logo_on: ["Logo saved.", true], logo_off: ["Logo removed.", true], logo_type: ["That file can't be used. Choose a PNG, JPG or WebP picture.", false],
-  logo_big: ["That picture is too big. It can be up to 2 MB.", false], logo_failed: ["The logo wasn't changed. Try again in a minute.", false],
-  email: ["That email looks wrong.", false], faq_len: ["A question (up to 120 letters) and an answer (up to 1000) are both needed.", false],
-  duration: ["Length must be between 5 and 480 minutes.", false], capacity: ["How many people at once must be between 1 and 100.", false],
-  hours: ["Each time block needs a start and an end, and the end must be after the start. Nothing was changed.", false],
-  overlap: ["Two time blocks on the same day overlap. Nothing was changed.", false],
-  price: ["Price must be a number like 45 or 45.50.", false],
-  links: ["The name was saved, but not which services they do. Check the ticks and save again.", false],
-  bot_on: ["Bot saved. Kopi Labs will finish switching it on.", true], bot_off: ["Bot disconnected.", true],
-  replies_on: ["Your team can now reply from the Inbox.", true], replies_off: ["Replies from the Inbox are off.", true],
-  replies_bot: ["Connect a bot first. It carries the replies.", false],
-  bot_format: ["That doesn't look like a bot token. Copy the whole line BotFather gave you.", false],
-  bot_unknown: ["Telegram doesn't recognise that token. Copy it again from BotFather.", false],
-  bot_offline: ["We couldn't reach Telegram to check the token. Try again in a minute.", false],
-  bot_taken: ["That bot is already connected to another business.", false],
-  bot_other: ["A different bot is already connected. Disconnect it first.", false],
-  owner: ["Only the owner can change this.", false],
-  denied: ["Only the owner or an admin can change settings.", false], failed: ["That didn't save. Refresh and try again.", false],
-};
 type Rule = { provider_id: string; weekday: number; start_time: string; end_time: string };
 const hhmm = (t: string) => t.slice(0, 5);
 const dollars = (c: number) => (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
@@ -150,7 +125,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {here.id === "services" && editing && (
         <>
           <Head sign="services" title={service ? "Edit service" : "Add a service"} line="The bot and booking page show these details." />
-          <form action={saveService} className="sform setbox" key={edit}>
+          <KeepForm action={saveService} className="sform setbox" key={edit}>
             {service && <input type="hidden" name="id" value={service.id} />}
             <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={service?.name} /></label>
             <label className="fl">Short description (optional)<input className="input" name="description" maxLength={150} defaultValue={service?.description} placeholder="e.g. One-to-one, for pupils who need to catch up" /><span className="note">The bot shows this under the service, to help people choose.</span></label>
@@ -162,7 +137,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <label className="chk"><input type="checkbox" name="trial" defaultChecked={service?.is_trial} /> This is a first-time offer</label>
             {service && <p className="note">{v.sessions} already booked keep their old length.</p>}
             <div className="acts"><Submit className="btn primary">Save</Submit><a className="btn" href={href("services")}>Cancel</a></div>
-          </form>
+          </KeepForm>
           {service && (
             <form action={setServiceActive} className="sfoot"><input type="hidden" name="id" value={service.id} /><input type="hidden" name="active" value="0" />
               <p>Stop offering this? Hide it. {v.sessions} already booked stay.</p><Submit className="btn">Hide service</Submit></form>
@@ -193,7 +168,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {here.id === "team" && editing && (
         <>
           <Head sign="team" title={provider ? `Edit ${provider.name}` : `Add ${one}`} line="Name, what they teach or do, and which services they take." />
-          <form action={saveProvider} className="sform setbox" key={edit}>
+          <KeepForm action={saveProvider} className="sform setbox" key={edit}>
             {provider && <input type="hidden" name="id" value={provider.id} />}
             <label className="fl">Name<input className="input" name="name" maxLength={80} required defaultValue={provider?.name} /></label>
             <div className="two">
@@ -211,7 +186,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               ))}
             </fieldset>
             <div className="acts"><Submit className="btn primary">Save</Submit><a className="btn" href={href("team")}>Cancel</a></div>
-          </form>
+          </KeepForm>
           {provider && !solo && (
             <form action={setProviderActive} className="sfoot"><input type="hidden" name="id" value={provider.id} /><input type="hidden" name="active" value="0" />
               <p>Not working here any more? Hide them. {v.sessions} already booked stay.</p><Submit className="btn">Hide {one}</Submit></form>

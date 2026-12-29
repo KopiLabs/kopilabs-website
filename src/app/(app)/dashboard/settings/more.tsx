@@ -5,7 +5,7 @@ import { initials, LINE_MAX, LINK_NAME_MAX, MAX_LINKS, SHOPFRONTS, type Shop, ty
 import { CopyLink } from "../invoices/[id]/CopyLink";
 import { Head } from "./head";
 import { Logo } from "./Logo";
-import { Submit } from "../../Busy";
+import { KeepForm, Submit } from "../../Busy";
 
 export type Biz = {
   name: string; address: string | null; phone: string | null; hours: string | null; slug: string; labels: Record<string, string> | null;
@@ -26,7 +26,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
     <>
       <Head sign="business" title="Business" line={<>{clients} see this when they book, on your booking page and in the bot.</>} />
       {!owner && <p className="note">Only the owner can change these. You can change the logo.</p>}
-      <form action={saveBusiness} className="sform wide">
+      <KeepForm action={saveBusiness} className="sform wide">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
           <h3>About</h3>
@@ -46,7 +46,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
           </div>
         </fieldset>
         {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
-      </form>
+      </KeepForm>
       <section className="setbox booklink" aria-labelledby="booklink">
         <h3 id="booklink">Your booking link</h3>
         <div>
@@ -60,7 +60,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
         <img src={qr} width={148} height={148} alt="QR code for your booking link" />
       </section>
       <Logo url={shop.logo} initials={initials(biz.name)} />
-      <form action={savePage} className="sform wide">
+      <KeepForm action={savePage} className="sform wide">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox pageform">
             <h3>On your booking page</h3>
@@ -78,7 +78,7 @@ export function Business({ biz, owner, clients, link, qr, shop }: { biz: Biz; ow
           </div>
         </fieldset>
         {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
-      </form>
+      </KeepForm>
       <section className="setbox shoppick" aria-labelledby="shoppick">
         <h3 id="shoppick">How your booking page looks</h3>
         <p className="note">Clean, Bold and Night use your own colour. Change it in <a href="/dashboard/settings?s=theme">Theme</a>.</p>
@@ -111,7 +111,7 @@ export function Rules({ biz, owner, sessions }: { biz: Biz; owner: boolean; sess
     <>
       <Head sign="rules" title="Booking rules" line="Your booking page and bot follow these." />
       {!owner && <OwnerOnly />}
-      <form action={saveRules} className="sform">
+      <KeepForm action={saveRules} className="sform">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
           <h3>Changes and breaks</h3>
@@ -133,7 +133,7 @@ export function Rules({ biz, owner, sessions }: { biz: Biz; owner: boolean; sess
           </div>
         </fieldset>
         {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
-      </form>
+      </KeepForm>
     </>
   );
 }
@@ -143,7 +143,7 @@ export function Privacy({ biz, owner, clients }: { biz: Biz; owner: boolean; cli
     <>
       <Head sign="privacy" title="Privacy and data" line="Who people contact about their personal data, and a copy of what you hold." />
       {!owner && <OwnerOnly />}
-      <form action={savePrivacy} className="sform">
+      <KeepForm action={savePrivacy} className="sform">
         <fieldset disabled={!owner} className="sgroup">
           <div className="setbox">
           <h3>Privacy contact</h3>
@@ -152,7 +152,7 @@ export function Privacy({ biz, owner, clients }: { biz: Biz; owner: boolean; cli
           </div>
         </fieldset>
         {owner && <div className="acts"><Submit className="btn primary">Save</Submit></div>}
-      </form>
+      </KeepForm>
       <div className="sfoot">
         <p>Download your {clients.toLowerCase()} list as a spreadsheet. It holds personal data, so keep it somewhere safe.</p>
         <a className="btn" href="/dashboard/customers/export" download>Download CSV</a>

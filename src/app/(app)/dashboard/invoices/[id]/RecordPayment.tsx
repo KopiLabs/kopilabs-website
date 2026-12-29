@@ -1,9 +1,9 @@
 "use client";
 // The "Has this customer paid?" form. A client component only so the reference label follows the chosen method.
 import { useRef, useState } from "react";
-import { setInvoiceStatus } from "../../invoice-actions";
+import { recordPayment } from "../../invoice-actions";
 import { Icon } from "../../customers/[id]/icons";
-import { Submit } from "../../../Busy";
+import { KeepForm, Submit } from "../../../Busy";
 
 const REFERENCE: Record<string, [string, string, string]> = {
   cash: ["Receipt number (optional)", "The number on the paper receipt you gave them", "Photo of the paper receipt (optional)"],
@@ -45,8 +45,8 @@ export function RecordPayment({ id, total, balance, paid, next, today, issuedOn,
         {next && <p className="rp-due">Payment {next.seq} of {next.of} · <b>${(due / 100).toFixed(2)}</b> due {next.due}</p>}
         <p className="rp-due">{partly ? <>Paid so far <b>{paid}</b> · Balance due <b>${owed}</b></> : <>Amount due <b>{total}</b></>}</p>
       </div>
-      <form action={setInvoiceStatus} className="rp-form">
-        <input type="hidden" name="id" value={id} /><input type="hidden" name="status" value="paid" />
+      <KeepForm action={recordPayment} className="rp-form">
+        <input type="hidden" name="id" value={id} />
         <fieldset className="methodpick">
           <legend>How was it paid?</legend>
           {methods.map(([k, n]) => (
@@ -87,7 +87,7 @@ export function RecordPayment({ id, total, balance, paid, next, today, issuedOn,
           <span className="note">Kept with the payment for your records. Only the owner and admin can see it.</span>
         </div>
         <Submit className="btn primary big">{next && typed === due && isPart ? `Record payment ${next.seq} of ${next.of}: $${(typed / 100).toFixed(2)}` : isPart ? `Record part payment of $${(typed / 100).toFixed(2)}` : `Record payment of $${(Number.isFinite(typed) ? typed / 100 : balance / 100).toFixed(2)}`}</Submit>
-      </form>
+      </KeepForm>
     </section>
   );
 }

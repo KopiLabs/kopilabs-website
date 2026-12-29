@@ -1,7 +1,7 @@
 "use client";
 // Shows that a press was heard: a small cup of kopi being stirred (app.css, "Stirring") until the work is done.
 import Link, { useLinkStatus } from "next/link";
-import { createContext, useContext, useEffect, useRef, type ComponentProps } from "react";
+import { createContext, useActionState, useContext, useEffect, useRef, type ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
 
 // Lets a pop-up know that the form inside it is still being saved.
@@ -15,6 +15,16 @@ export function Submit({ busy, name, value, onClick, ...rest }: ComponentProps<"
   useEffect(() => { if (!pending) return; tell?.(true); return () => tell?.(false); }, [pending, tell]);
   return <button type="submit" {...rest} name={name} value={value} data-busy={mine || undefined} aria-busy={mine || undefined} aria-disabled={on || undefined}
     onClick={(e) => { if (on) e.preventDefault(); else onClick?.(e); }} />;
+}
+
+// What a form's action sends back when something typed is wrong. When all is well it goes to a page instead.
+export type Mistake = { error: string } | void;
+// A form that keeps what was typed when there is a mistake, and says what it is. Without this React empties the form after every try.
+export function KeepForm({ action, children, ...rest }: Omit<ComponentProps<"form">, "action"> & { action: (f: FormData) => Promise<Mistake> }) {
+  const [wrong, send] = useActionState<Mistake, FormData>((_, f) => action(f), undefined);
+  const note = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (wrong) note.current?.scrollIntoView({ block: "center" }); }, [wrong]);
+  return <form {...rest} action={send} onReset={(e) => e.preventDefault()}>{wrong ? <p ref={note} className="alert" role="alert">{wrong.error}</p> : null}{children}</form>;
 }
 
 // Inside a <Link>: marks it while the next screen loads.
