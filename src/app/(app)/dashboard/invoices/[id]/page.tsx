@@ -15,16 +15,10 @@ import { CopyLink } from "./CopyLink";
 import { linkBase } from "@/lib/public-doc";
 import { headers } from "next/headers";
 import { Submit } from "../../../Busy";
+import { FLASH } from "./says";
 
 export const dynamic = "force-dynamic";
 
-const FLASH: Record<string, [string, boolean]> = {
-  send_queued: ["Queued. The chat bot will send the link to the customer shortly.", true], link_replaced: ["New link made. The old link no longer works.", true],
-  made: ["Invoice created.", true], paid: ["Payment recorded. The receipt is ready.", true], part: ["Payment recorded. The invoice is partly paid.", true], plan: ["Payment plan saved.", true], plan_removed: ["Payment plan removed.", true], months: ["Choose between 2 and 24 monthly payments, and make sure the total is large enough to split.", false], first_due: ["The first payment cannot be due before the invoice date.", false], plan_locked: ["The plan cannot be changed once a payment has been recorded.", false], undone: ["Payment undone.", true], unpaid: ["Marked as unpaid.", true], void: ["Invoice voided.", true],
-  method: ["Choose how it was paid.", false], refunded: ["Refund recorded. It is kept in the history below.", true], refund_undone: ["The refund was reversed and stays in the history.", true], refund_amount: ["Enter an amount above $0 and no more than the money received, after earlier refunds.", false], refund_reason: ["Say why the refund is being made.", false], refund_none: ["There is no money received to refund on this invoice.", false],
-  amount: ["Enter an amount above $0 and no more than the balance due. If the customer paid more than the invoice, record only the balance here and keep the extra to return or credit to them.", false], duplicate: ["This looks like a payment that was already recorded. Check the payment history before recording it again.", false], reason: ["Say why the payment is being undone.", false], note: ["Add a short note explaining why.", false], has_payments: ["Undo the payments before voiding this invoice.", false], used: ["Some lessons from this invoice are already used, so its payment cannot be undone.", false], reference: ["That reference is too long (100 characters at most).", false], proof: ["That file does not belong to this invoice.", false],
-  proof_type: ["Attach PNG, JPG or PDF files only.", false], proof_big: ["A file is over 5 MB. Choose a smaller one.", false], proof_many: ["Attach up to 5 files.", false], proof_failed: ["The file could not be uploaded, so nothing was recorded. Try again.", false], paid_on: ["The payment date must be between the invoice date and today.", false], failed: ["That change was not allowed.", false],
-};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string; view?: string }> }) {

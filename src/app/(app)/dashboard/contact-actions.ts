@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { getHub, midnight } from "@/lib/hub";
+import type { Mistake } from "../Busy";
+import { FLASH } from "./customers/[id]/says";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,29 +20,30 @@ const idOf = (f: FormData) => {
   return id;
 };
 
-export async function saveContact(f: FormData) {
+export async function saveContact(f: FormData): Promise<Mistake> {
   const id = idOf(f);
   const name = str(f, "name"), phone = str(f, "phone"), email = str(f, "email"), status = str(f, "status");
-  if (name.length < 1 || name.length > 80) back(id, "name");
-  if (phone && !/^[0-9 +()-]{6,20}$/.test(phone)) back(id, "phone");
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) back(id, "email");
-  if (!["active", "paused", "left"].includes(status)) back(id, "failed");
+  if (name.length < 1 || name.length > 80) return { error: FLASH.name[0] };
+  if (phone && !/^[0-9 +()-]{6,20}$/.test(phone)) return { error: FLASH.phone[0] };
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: FLASH.email[0] };
+  if (!["active", "paused", "left"].includes(status)) return { error: FLASH.failed[0] };
   const tags = [...new Set(str(f, "tags").split(",").map((t) => t.trim().slice(0, 24)).filter(Boolean))].slice(0, 10);
   const row: Record<string, unknown> = { name, phone, email, status, tags, updated_at: new Date().toISOString() };
   // The account owner and source are only on the form for people allowed to change them.
   if (f.has("source")) {
     const source = str(f, "source");
-    if (source && !SOURCES.includes(source)) back(id, "failed");
+    if (source && !SOURCES.includes(source)) return { error: FLASH.failed[0] };
     row.source = source || null;
   }
   if (f.has("assigned_to")) {
     const who = str(f, "assigned_to");
-    if (who && !UUID.test(who)) back(id, "failed");
+    if (who && !UUID.test(who)) return { error: FLASH.failed[0] };
     row.assigned_to = who || null;
   }
   const supabase = await supabaseServer();
   const { data, error } = await supabase.from("contacts").update(row).eq("id", id).select("id");
-  back(id, error?.message?.includes("team") ? "owner_team" : error || !data?.length ? "denied" : "saved");
+  if (error || !data?.length) return { error: FLASH[error?.message?.includes("team") ? "owner_team" : "denied"][0] };
+  back(id, "saved");
 }
 
 export async function saveMarketing(f: FormData) {

@@ -3,7 +3,7 @@ import { connectBot, deleteFaq, disconnectBot, saveFaq, saveReplies } from "../s
 import type { Faq } from "./more";
 import { Head } from "./head";
 import Confirm from "../Confirm";
-import { Submit } from "../../Busy";
+import { KeepForm, Submit } from "../../Busy";
 
 export type BotRow = { id: string; external_id: string; status: string };
 
@@ -50,13 +50,13 @@ export function BotAndFaq({ replies, bots, faqs, edit, owner, clients, sessions 
   const toFix = faqs.filter((f) => unfinished(f.answer)).length;
 
   const form = (f?: Faq) => (
-    <form action={saveFaq} className="sform faqform" key={f?.id ?? edit ?? "new"}>
+    <KeepForm action={saveFaq} className="sform faqform" key={f?.id ?? edit ?? "new"}>
       {f && <input type="hidden" name="id" value={f.id} />}
       <label className="fl">Question<input className="input" name="title" required maxLength={120} defaultValue={f ? plain(f.title) : start?.title} placeholder="Where do I park?" /></label>
       <label className="fl">Your answer<textarea className="input" name="answer" required rows={3} maxLength={1000} defaultValue={f?.answer} placeholder="Write it the way you would reply to a message" /></label>
       <label className="fl">Words that should find it<input className="input" name="keywords" maxLength={300} defaultValue={f?.keywords?.join(", ") ?? start?.keywords} placeholder="parking, carpark, drive" /><span className="note">If a message has one of these words, the bot sends this answer. Separate with commas.</span></label>
       <div className="acts"><Submit className="btn primary">{f ? "Save" : "Add question"}</Submit><a className="btn" href={BASE}>Cancel</a></div>
-    </form>
+    </KeepForm>
   );
   const adding = edit === "new" || !!start;
 

@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { getHub } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { paynowProxy } from "@/lib/paynow";
+import type { Mistake } from "../Busy";
+import { FLASH } from "./invoices/[id]/says";
 
 export type InvoiceState = { error?: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,46 +53,44 @@ export async function createInvoice(_: InvoiceState, f: FormData): Promise<Invoi
 }
 
 export async function setInvoiceStatus(f: FormData) {
-  const { w, db } = await manager();
+  const { db } = await manager();
   const id = str(f, "id"), status = str(f, "status");
-  if (!UUID.test(id) || !["paid", "unpaid", "void"].includes(status)) redirect("/dashboard/invoices");
-  const paidOn = str(f, "paid_on");
-  if (paidOn && !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) redirect(`/dashboard/invoices/${id}?m=paid_on`);
-  // Optional proof files (photos, screenshots or PDFs; up to 5) are stored first in the private bucket, then the payment points at them. The database checks the paths.
-  const files = f.getAll("proof").filter((x): x is File => x instanceof File && x.size > 0);
-  if (status === "paid" && files.length > 5) redirect(`/dashboard/invoices/${id}?m=proof_many`);
-  const proofs: { path: string; name: string }[] = [];
-  if (status === "paid") {
-    for (const file of files) {
-      const ext = PROOF_TYPES[file.type];
-      if (!ext) redirect(`/dashboard/invoices/${id}?m=proof_type`);
-      if (file.size > 5 * 1024 * 1024) redirect(`/dashboard/invoices/${id}?m=proof_big`);
-    }
-    for (const file of files) {
-      const ext = PROOF_TYPES[file.type];
-      const path = `${w.id}/${id}/${randomUUID()}.${ext}`;
-      const put = await db.storage.from("payment-proofs").upload(path, file, { contentType: file.type, upsert: false });
-      if (put.error) {
-        if (proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path));
-        redirect(`/dashboard/invoices/${id}?m=proof_failed`);
-      }
-      proofs.push({ path, name: `${file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "proof"}.${ext}` });
-    }
-  }
-  // "paid" records a payment of the amount typed (blank = the whole balance); a smaller amount makes the invoice partly paid.
+  if (!UUID.test(id) || !["unpaid", "void"].includes(status)) redirect("/dashboard/invoices");
+  const { error } = await db.rpc("set_invoice_status", { p_invoice: id, p_status: status });
+  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : status}`);
+}
+
+// Records a payment of the amount typed (blank = the whole balance); a smaller amount makes the invoice partly paid.
+// A mistake is sent back to the form, so nothing typed is lost.
+export async function recordPayment(f: FormData): Promise<Mistake> {
+  const { w, db } = await manager();
+  const id = str(f, "id"), paidOn = str(f, "paid_on");
+  const wrong = (code: string) => ({ error: (FLASH[code] ?? FLASH.failed)[0] });
+  if (!UUID.test(id)) redirect("/dashboard/invoices");
+  if (paidOn && !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return wrong("paid_on");
   let amount: number | null = null;
-  if (status === "paid" && str(f, "amount")) {
+  if (str(f, "amount")) {
     const a = Number(str(f, "amount").replace(/[$,\s]/g, ""));
-    if (!Number.isFinite(a) || a <= 0 || a > 100000000) { if (proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path)); redirect(`/dashboard/invoices/${id}?m=amount`); }
+    if (!Number.isFinite(a) || a <= 0 || a > 100000000) return wrong("amount");
     amount = Math.round(a * 100);
   }
-  const { error } = status === "paid"
-    ? await db.rpc("record_payment", { p_invoice: id, p_amount_cents: amount, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proofs: proofs })
-    : await db.rpc("set_invoice_status", { p_invoice: id, p_status: status });
-  if (error && proofs.length) await db.storage.from("payment-proofs").remove(proofs.map((p) => p.path)); // nothing was recorded, so the unused uploads are cleaned up
-  let outcome = status;
-  if (!error && status === "paid") outcome = (await db.from("invoices").select("status").eq("id", id).maybeSingle()).data?.status === "paid" ? "paid" : "part";
-  redirect(`/dashboard/invoices/${id}?m=${error ? (error.hint && WHY[error.hint] ? error.hint : "failed") : outcome}`);
+  // Optional proof files (photos, screenshots or PDFs; up to 5) are stored first in the private bucket, then the payment points at them. The database checks the paths.
+  const files = f.getAll("proof").filter((x): x is File => x instanceof File && x.size > 0);
+  if (files.length > 5) return wrong("proof_many");
+  if (files.some((x) => !PROOF_TYPES[x.type])) return wrong("proof_type");
+  if (files.some((x) => x.size > 5 * 1024 * 1024)) return wrong("proof_big");
+  const proofs: { path: string; name: string }[] = [], store = db.storage.from("payment-proofs");
+  const undo = async () => { if (proofs.length) await store.remove(proofs.map((p) => p.path)); }; // nothing was recorded, so the unused uploads are cleaned up
+  for (const file of files) {
+    const ext = PROOF_TYPES[file.type], path = `${w.id}/${id}/${randomUUID()}.${ext}`;
+    const put = await store.upload(path, file, { contentType: file.type, upsert: false });
+    if (put.error) { await undo(); return wrong("proof_failed"); }
+    proofs.push({ path, name: `${file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 60) || "proof"}.${ext}` });
+  }
+  const { error } = await db.rpc("record_payment", { p_invoice: id, p_amount_cents: amount, p_method: str(f, "method") || null, p_paid_on: paidOn || null, p_reference: str(f, "reference"), p_proofs: proofs });
+  if (error) { await undo(); return wrong(error.hint ?? ""); }
+  const { data } = await db.from("invoices").select("status").eq("id", id).maybeSingle();
+  redirect(`/dashboard/invoices/${id}?m=${data?.status === "paid" ? "paid" : "part"}`);
 }
 
 // Split an invoice into equal monthly payments (2 to 24), or remove the plan (1). Only before the first payment; the database enforces it.

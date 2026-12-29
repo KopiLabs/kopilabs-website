@@ -29,7 +29,7 @@ export function InviteForm({ canInviteAdmin, tutors, tutorWord }: { canInviteAdm
     );
   }
   return (
-    <form action={action} className="pbody stack">
+    <form action={action} className="pbody stack" onReset={(e) => e.preventDefault() /* keep the role and email after a mistake */}>
       {state?.error && <div className="alert-bar" role="alert">{state.error}</div>}
       <label className="note">Their email
         <input className="input" name="email" type="email" required maxLength={200} defaultValue={state?.email ?? ""} placeholder="name@example.com" />

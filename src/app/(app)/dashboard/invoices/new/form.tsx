@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createInvoice, type InvoiceState } from "../../invoice-actions";
 import { money } from "@/lib/money";
 import { Submit } from "../../../Busy";
@@ -13,6 +13,9 @@ type Props = {
 
 export function InvoiceForm({ unit, customers, services, chosen, packages, kidsOf }: Props) {
   const [state, action, pending] = useActionState<InvoiceState, FormData>(createInvoice, {});
+  const warn = useRef<HTMLDivElement>(null);
+  // the button is at the bottom and the message at the top: bring it into view
+  useEffect(() => { if (state.error) warn.current?.scrollIntoView({ block: "center" }); }, [state]);
   const [customer, setCustomer] = useState(chosen);
   const [due, setDue] = useState("");
   const [discount, setDiscount] = useState("");
@@ -37,7 +40,7 @@ export function InvoiceForm({ unit, customers, services, chosen, packages, kidsO
   return (
     // submitted by hand so a warning doesn't wipe what was typed
     <form className="addform" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); data.set("discount", (off / 100).toFixed(2)); startTransition(() => action(data)); }}>
-      <div>{state.error && <p className="alert" role="alert">{state.error}</p>}</div>
+      <div ref={warn}>{state.error && <p className="alert" role="alert">{state.error}</p>}</div>
 
       <section className="panel addsec">
         <div><h2>Customer</h2><p className="note">Who the invoice is for.</p></div>
