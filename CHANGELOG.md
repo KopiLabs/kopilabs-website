@@ -2,6 +2,12 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 29 Dec 2026: safer forms and pages (Jun Hong)
+
+- **Working hours and customer notes** check that the person belongs to the business that is open before saving.
+- **Other websites can't show our pages inside a frame.** This also covers booking pages: link to them, don't embed them.
+- No database change. Bot impact: none.
+
 ## 26 Dec 2026: a new booking page, with six themes (Jun Hong)
 
 - **One clean layout for every business's booking page:** initials, name, one strong Book button, then rows for WhatsApp, lessons and prices, the map and opening hours.

@@ -232,6 +232,9 @@ export async function saveHours(f: FormData) {
     if (windows.some(([a], i) => i > 0 && a < windows[i - 1][1])) done("hours", "overlap", provider);
     for (const [a, b] of windows) rows.push({ workspace_id: w.id, provider_id: provider, weekday: d, start_time: a, end_time: b });
   }
+  // The form says whose hours these are, so make sure it is someone in this business.
+  const { data: person } = await supabase.from("providers").select("id").eq("id", provider).eq("workspace_id", w.id).maybeSingle();
+  if (!person) done("hours", "failed");
   const { data: old, error: e0 } = await supabase.from("availability_rules").select("workspace_id,provider_id,weekday,start_time,end_time").eq("provider_id", provider).eq("workspace_id", w.id);
   if (e0) done("hours", "failed");
   const { error: e1 } = await supabase.from("availability_rules").delete().eq("provider_id", provider).eq("workspace_id", w.id);

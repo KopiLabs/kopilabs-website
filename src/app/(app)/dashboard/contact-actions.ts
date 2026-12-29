@@ -56,6 +56,8 @@ export async function addNote(f: FormData) {
   const hub = await getHub();
   if (!hub.workspace) redirect("/dashboard/customers");
   const supabase = await supabaseServer();
+  const { data: customer } = await supabase.from("contacts").select("id").eq("id", id).eq("workspace_id", hub.workspace!.id).maybeSingle();
+  if (!customer) back(id, "denied");
   const { error } = await supabase.from("activity").insert({ workspace_id: hub.workspace!.id, contact_id: id, kind, body, created_by: hub.userId });
   back(id, error ? "denied" : "noted");
 }
