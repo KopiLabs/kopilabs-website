@@ -178,6 +178,17 @@ Replying to a parent: when the admin answers a `message_from_parent`, call `bot_
 
 **Morning schedule**, every few minutes: `bot_due_daily_summaries(p_now?)` → rows `{workspace_id, day, audience, provider_id, channel_id, channel_type, chat_id, lessons, new_leads}`. `audience = admin`: all lessons that day (`lessons` is a JSON array of `{start_at, end_at, service, provider, student, parent, mode}`, possibly empty) plus `new_leads`; `audience = provider`: only that tutor's lessons, only if they have some. Due once the business's local time passes `settings.daily_summary_time` (default 08:00). After sending the whole workspace's rows call `bot_mark_summary_sent(p_workspace, p_day)`.
 
+### Trial follow-up (off unless `settings.trial_followup` is `true`)
+
+One message after an attended trial ("Would Ben like to join our regular lessons?"), only to a parent who said yes to it when booking. All four are for `service_role` only and Telegram only. **It stays off for every business until the lawyer has looked at it.**
+
+| Function | Returns | Notes |
+|---|---|---|
+| `bot_save_followup_permission(p_workspace, p_contact, p_booking, p_ok, p_text_hash?)` | text | Right after a trial is booked, call it with `p_ok = null`: only `ask` means ask. Then with `true` or `false` and the sha256 (hex) of the question they saw: `saved`, or `kept` once the message has gone. Also `off` (not turned on), `stopped` (this parent said don't ask again), `not_found` (not this parent's trial here). Errors: `Consent is required`, `Text hash is required` (hint `bad_hash`). |
+| `bot_claim_trial_followups(p_bots?, p_now?)` | `[{booking_id, workspace_id, contact_id, channel_id, channel_type, chat_id, service_name, student_name, for_self, start_at}]` | Every few minutes, with the Telegram bot ids you run (`p_bots`; left out = every bot). Each row is yours alone: send it, never twice. Rows come only when the trial is marked attended, the parent said yes and never stopped, the child has no regular booking since, the parent isn't with staff, and it is 11am to 8pm there, 1 to 5 days after the trial. `for_self` = the person who booked is the student. |
+| `bot_release_trial_followup(p_workspace, p_booking)` | boolean | Only when the message clearly never reached the chat, or you didn't try. Due again after 5 minutes. |
+| `bot_answer_trial_followup(p_workspace, p_contact, p_booking, p_answer)` | `[{result, service_name, student_name, start_at}]` | Which trial it was comes back for the staff alert. `p_answer`: `sign_up`, `question`, `not_now` or `stop`. `result`: `saved`, `same` (a second tap) or `not_found`. `stop` covers every later trial of this parent, and stays if they tap another button later. `p_booking = null` with `stop`: they typed "stop" within 7 days of a follow-up. Hint `bad_answer`. |
+
 ### Hosted bot (webhooks on Vercel; bot_hosting migration)
 
 When the bot runs as short web requests instead of one long process, use these instead of polling, so two requests at once never send the same thing twice:
@@ -198,7 +209,8 @@ When the bot runs as short web requests instead of one long process, use these i
 ## Refusal codes (GitHub #58)
 Refusals carry a stable code in `hint` (PostgREST returns it next to `message`). Read `hint` first, fall back to the message.
 `consent_required`, `not_eligible`, `trial_used`, `unknown_contact`, `name_required`, `too_many_attempts`, `already_admin`,
-`link_used`, `not_admin_chat`, `unknown_provider`, `unknown_package`, `too_many_invites`, `cannot_remove_self`, `not_allowed`.
+`link_used`, `not_admin_chat`, `unknown_provider`, `unknown_package`, `too_many_invites`, `cannot_remove_self`, `not_allowed`,
+`bad_hash`, `bad_answer`.
 `name_required` also covers a name that is too long. Result words (`not_found`, `too_late`, ...) are unchanged.
 
 ## 8b. Packages and invoices (bot and dashboard together)
