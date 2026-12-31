@@ -47,7 +47,7 @@ create function pg_temp.due(p_now timestamptz) returns text language plpgsql as 
 declare got text;
 begin
   begin
-    select string_agg(right(c.booking_id::text, 2), ',' order by c.start_at, c.booking_id) into got from public.bot_claim_trial_followups(p_now) c;
+    select string_agg(right(c.booking_id::text, 2), ',' order by c.start_at, c.booking_id) into got from public.bot_claim_trial_followups(null, p_now) c;
     raise exception using errcode = 'KH001';
   exception when sqlstate 'KH001' then null; end;
   return coalesce(got, '');
@@ -101,7 +101,7 @@ begin
   perform public.bot_save_followup_permission(wa, nora, '50000000-0000-0000-0000-0000000000a3', true, h);
   perform public.bot_save_followup_permission(wb, leeb, benb, true, h);
   -- Nothing was sent, so there is nothing to answer.
-  if public.bot_answer_trial_followup(wa, lee, ben, 'sign_up') <> 'not_found' then raise exception 'FAIL: answered before it was sent'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, ben, 'sign_up') a) <> 'not_found' then raise exception 'FAIL: answered before it was sent'; end if;
 end $$;
 
 -- Who is due, and every "don't send" case. Only Ben's trial in A is marked attended to begin with.
@@ -173,12 +173,15 @@ declare wa uuid := '10000000-0000-0000-0000-00000000000a'; wb uuid := '10000000-
         noras uuid := '50000000-0000-0000-0000-0000000000a3'; benb uuid := '50000000-0000-0000-0000-0000000000b1';
         noon timestamptz := '2027-03-02 12:00+08'; r record; n int; h text := repeat('a', 64);
 begin
-  select * into r from public.bot_claim_trial_followups(noon);
+  -- Another server's bots: left alone (bot-a2 is Lee's older chat, not the one used last).
+  select count(*) into n from public.bot_claim_trial_followups(array['bot-a2', 'bot-b9'], noon);
+  if n <> 0 then raise exception 'FAIL: claimed for a bot the caller does not run'; end if;
+  select * into r from public.bot_claim_trial_followups(array['bot-x', 'bot-a'], noon);
   if (r.booking_id, r.workspace_id, r.contact_id, r.channel_id, r.channel_type, r.chat_id, r.service_name, r.student_name, r.for_self)
      is distinct from (ben, wa, lee, '20000000-0000-0000-0000-00000000000a'::uuid, 'telegram'::text, 'chat-lee'::text, 'Trial lesson'::text, 'Ben'::text, false)
     then raise exception 'FAIL: the row is %', r; end if;
   -- A second server gets nothing, and the yes can't change any more.
-  select count(*) into n from public.bot_claim_trial_followups(noon);
+  select count(*) into n from public.bot_claim_trial_followups(null, noon);
   if n <> 0 then raise exception 'FAIL: handed out twice'; end if;
   if public.bot_save_followup_permission(wa, lee, ben, false, h) <> 'kept' then raise exception 'FAIL: changed after sending'; end if;
   -- Released by its own business only; due again after 5 minutes, not at once.
@@ -187,43 +190,49 @@ begin
   if public.bot_release_trial_followup(wa, ben) then raise exception 'FAIL: released twice'; end if;
   if pg_temp.due(noon) <> '' then raise exception 'FAIL: due again at once'; end if;
   update trial_followups set released_at = now() - interval '6 minutes' where booking_id = ben;
-  select count(*) into n from public.bot_claim_trial_followups(noon);
+  select count(*) into n from public.bot_claim_trial_followups(null, noon);
   if n <> 1 then raise exception 'FAIL: not due after a release'; end if;
   -- Answers: only this parent, in this business; the latest tap; the same tap again is 'same'.
-  if public.bot_answer_trial_followup(wa, nora, ben, 'sign_up') <> 'not_found' then raise exception 'FAIL: another parent answered'; end if;
-  if public.bot_answer_trial_followup(wb, lee, ben, 'sign_up') <> 'not_found' then raise exception 'FAIL: answered through B'; end if;
-  if public.bot_answer_trial_followup(wb, leeb, ben, 'sign_up') <> 'not_found' then raise exception 'FAIL: B''s parent answered A''s'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, nora, ben, 'sign_up') a) <> 'not_found' then raise exception 'FAIL: another parent answered'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wb, lee, ben, 'sign_up') a) <> 'not_found' then raise exception 'FAIL: answered through B'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wb, leeb, ben, 'sign_up') a) <> 'not_found' then raise exception 'FAIL: B''s parent answered A''s'; end if;
   if (select answer from trial_followups where booking_id = ben) is not null then raise exception 'FAIL: a refused answer was saved'; end if;
-  if public.bot_answer_trial_followup(wa, lee, ben, 'not_now') <> 'saved' then raise exception 'FAIL: not_now not saved'; end if;
-  if public.bot_answer_trial_followup(wa, lee, ben, 'not_now') <> 'same' then raise exception 'FAIL: second tap'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, ben, 'not_now') a) <> 'saved' then raise exception 'FAIL: not_now not saved'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, ben, 'not_now') a) <> 'same' then raise exception 'FAIL: second tap'; end if;
   if public.bot_release_trial_followup(wa, ben) then raise exception 'FAIL: released after an answer'; end if;
-  if public.bot_answer_trial_followup(wa, lee, ben, 'sign_up') <> 'saved' then raise exception 'FAIL: a late change of mind'; end if;
+  -- With the answer: which trial, for the staff alert; nothing for anyone else's.
+  select * into r from public.bot_answer_trial_followup(wa, lee, ben, 'not_now');
+  if (r.service_name, r.student_name, r.start_at) is distinct from ('Trial lesson'::text, 'Ben'::text, '2027-03-01 16:00+08'::timestamptz)
+    then raise exception 'FAIL: the trial is %', r; end if;
+  select * into r from public.bot_answer_trial_followup(wb, leeb, ben, 'sign_up');
+  if coalesce(r.service_name, r.student_name, r.start_at::text) is not null then raise exception 'FAIL: a refused answer named the trial'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, ben, 'sign_up') a) <> 'saved' then raise exception 'FAIL: a late change of mind'; end if;
   -- Typed "stop": not after a sign-up; for a named trial or nothing else.
-  if public.bot_answer_trial_followup(wa, lee, null, 'stop') <> 'not_found' then raise exception 'FAIL: typed stop after a sign-up'; end if;
-  if public.bot_answer_trial_followup(wa, nora, null, 'stop') <> 'not_found' then raise exception 'FAIL: typed stop with no follow-up'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, null, 'stop') a) <> 'not_found' then raise exception 'FAIL: typed stop after a sign-up'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, nora, null, 'stop') a) <> 'not_found' then raise exception 'FAIL: typed stop with no follow-up'; end if;
   begin perform public.bot_answer_trial_followup(wa, lee, null, 'sign_up'); raise exception 'FAIL: sign-up without a trial';
   exception when raise_exception then if sqlerrm <> 'Which trial?' then raise; end if; end;
   begin perform public.bot_answer_trial_followup(wa, lee, ben, 'maybe'); raise exception 'FAIL: unknown answer';
   exception when raise_exception then if sqlerrm <> 'Unknown answer' then raise; end if; end;
   update trial_followups set answer = 'not_now', sent_at = now() - interval '8 days' where booking_id = ben;
-  if public.bot_answer_trial_followup(wa, lee, null, 'stop') <> 'not_found' then raise exception 'FAIL: typed stop 8 days later'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, null, 'stop') a) <> 'not_found' then raise exception 'FAIL: typed stop 8 days later'; end if;
   -- Amy's is due until Lee stops Ben's: stop covers every trial of this parent, here only.
   update bookings set status = 'attended' where id in (amy, noras, benb);
   if pg_temp.due(noon) <> 'b1,a2,a3' then raise exception 'FAIL: the others aren''t due: "%"', pg_temp.due(noon); end if;
   update trial_followups set answer = null, sent_at = now() - interval '1 day' where booking_id = ben;
-  if public.bot_answer_trial_followup(wa, lee, null, 'stop') <> 'saved' then raise exception 'FAIL: typed stop'; end if;
-  if public.bot_answer_trial_followup(wa, lee, null, 'stop') <> 'same' then raise exception 'FAIL: typed stop twice'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, null, 'stop') a) <> 'saved' then raise exception 'FAIL: typed stop'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, null, 'stop') a) <> 'same' then raise exception 'FAIL: typed stop twice'; end if;
   if pg_temp.due(noon) <> 'b1,a3' then raise exception 'FAIL: stop didn''t cover the second child, or went further: "%"', pg_temp.due(noon); end if;
   if public.bot_save_followup_permission(wa, lee, amy, null) <> 'stopped' then raise exception 'FAIL: asks after a stop'; end if;
   if public.bot_save_followup_permission(wa, lee, amy, true, h) <> 'stopped' then raise exception 'FAIL: a yes after a stop'; end if;
   -- A later "sign up" on the old message is saved; the stop stays.
-  if public.bot_answer_trial_followup(wa, lee, ben, 'sign_up') <> 'saved' then raise exception 'FAIL: sign-up after a stop'; end if;
+  if (select a.result from public.bot_answer_trial_followup(wa, lee, ben, 'sign_up') a) <> 'saved' then raise exception 'FAIL: sign-up after a stop'; end if;
   if pg_temp.due(noon) <> 'b1,a3' then raise exception 'FAIL: another button undid the stop'; end if;
   -- The trial's booking deleted: the stop is kept.
   delete from bookings where id = ben;
   if pg_temp.due(noon) <> 'b1,a3' then raise exception 'FAIL: deleting a booking undid the stop'; end if;
   -- An adult who booked for themselves; both businesses at once, each with its own row.
-  if (select array_agg(c.workspace_id::text || c.for_self::text order by c.for_self) from public.bot_claim_trial_followups(noon) c)
+  if (select array_agg(c.workspace_id::text || c.for_self::text order by c.for_self) from public.bot_claim_trial_followups(null, noon) c)
      <> array[wb::text || 'false', wa::text || 'true'] then raise exception 'FAIL: for_self or business'; end if;
 end $$;
 reset role;

@@ -69,7 +69,9 @@ end $$;
 -- agreed to the privacy notice; the child has no regular (non-trial) booking since; the parent isn't talking to staff;
 -- it is 11am to 8pm there, 1 to 5 days after the trial. Telegram only, one chat per parent (the last one used).
 -- for_self: the person who booked is the student.
-create function public.bot_claim_trial_followups(p_now timestamptz default now())
+-- p_bots: the Telegram bot ids the caller runs (channels.external_id); a message through any other bot is left for its
+-- own server. Null = every bot.
+create function public.bot_claim_trial_followups(p_bots text[] default null, p_now timestamptz default now())
 returns table(booking_id uuid, workspace_id uuid, contact_id uuid, channel_id uuid, channel_type text, chat_id text,
               service_name text, student_name text, for_self boolean, start_at timestamptz)
 language plpgsql security definer set search_path = public as $$
@@ -87,12 +89,12 @@ begin
     join contacts p on p.id = f.contact_id and p.workspace_id = f.workspace_id and p.consent_at is not null and p.status <> 'left'
     join contacts st on st.id = b.student_contact_id and st.workspace_id = f.workspace_id   -- an erased child has none
     cross join lateral (
-      select ch.id as channel_id, cl.chat_id from chat_links cl
+      select ch.id as channel_id, ch.external_id, cl.chat_id from chat_links cl
       join channels ch on ch.id = cl.channel_id and ch.type = 'telegram' and ch.status = 'active'
       where cl.workspace_id = f.workspace_id and p.channel = 'telegram' and cl.chat_id = p.chat_id
       order by cl.last_used_at desc nulls last limit 1
     ) t
-    where f.permission and f.sent_at is null
+    where f.permission and f.sent_at is null and (p_bots is null or t.external_id = any (p_bots))
       and (f.released_at is null or f.released_at < now() - interval '5 minutes')
       and (p_now at time zone w.timezone)::time >= '11:00' and (p_now at time zone w.timezone)::time < '20:00'
       and (p_now at time zone w.timezone)::date - (b.start_at at time zone w.timezone)::date between 1 and 5
@@ -129,9 +131,12 @@ end $$;
 -- parent's follow-up in this business, or no message was sent). The latest tap is the answer; "stop" also stays.
 -- p_booking null, with 'stop' only: the parent typed "stop" within 7 days of a follow-up they haven't answered with
 -- "sign up" or "ask a question".
-create function public.bot_answer_trial_followup(p_workspace uuid, p_contact uuid, p_booking uuid, p_answer text) returns text
+-- With the trial it was about, so the bot can tell staff which one (bot_my_bookings has upcoming bookings only).
+create function public.bot_answer_trial_followup(p_workspace uuid, p_contact uuid, p_booking uuid, p_answer text)
+returns table(result text, service_name text, student_name text, start_at timestamptz)
 language plpgsql security definer set search_path = public as $$
-declare r trial_followups;
+#variable_conflict use_column
+declare r trial_followups; v_result text := 'same';
 begin
   if p_answer is null or p_answer not in ('sign_up', 'question', 'not_now', 'stop') then
     raise exception 'Unknown answer' using hint = 'bad_answer'; end if;
@@ -142,17 +147,24 @@ begin
               else f.sent_at > now() - interval '7 days' and coalesce(f.answer, 'stop') in ('not_now', 'stop') end
    order by f.sent_at desc limit 1
    for update;
-  if not found then return 'not_found'; end if;
-  if r.answer is not distinct from p_answer then return 'same'; end if;
-  update trial_followups set answer = p_answer, answered_at = now(),
-                             stopped_at = case when p_answer = 'stop' then coalesce(stopped_at, now()) else stopped_at end
-   where id = r.id;
-  return 'saved';
+  if not found then return query select 'not_found'::text, null::text, null::text, null::timestamptz; return; end if;
+  if r.answer is distinct from p_answer then
+    update trial_followups set answer = p_answer, answered_at = now(),
+                               stopped_at = case when p_answer = 'stop' then coalesce(stopped_at, now()) else stopped_at end
+     where id = r.id;
+    v_result := 'saved';
+  end if;
+  return query
+  select v_result, s.name, coalesce(st.name, b.student_name), b.start_at
+    from (select 1) one
+    left join bookings b on b.id = r.booking_id and b.workspace_id = p_workspace
+    left join services s on s.id = b.service_id and s.workspace_id = p_workspace
+    left join contacts st on st.id = b.student_contact_id and st.workspace_id = p_workspace;
 end $$;
 
 revoke execute on function public.bot_save_followup_permission(uuid, uuid, uuid, boolean, text),
-  public.bot_claim_trial_followups(timestamptz), public.bot_release_trial_followup(uuid, uuid),
+  public.bot_claim_trial_followups(text[], timestamptz), public.bot_release_trial_followup(uuid, uuid),
   public.bot_answer_trial_followup(uuid, uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.bot_save_followup_permission(uuid, uuid, uuid, boolean, text),
-  public.bot_claim_trial_followups(timestamptz), public.bot_release_trial_followup(uuid, uuid),
+  public.bot_claim_trial_followups(text[], timestamptz), public.bot_release_trial_followup(uuid, uuid),
   public.bot_answer_trial_followup(uuid, uuid, uuid, text) to service_role;
