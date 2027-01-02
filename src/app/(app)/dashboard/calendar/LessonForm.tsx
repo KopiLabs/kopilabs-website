@@ -12,9 +12,9 @@ export type Slot = Start & { dayLabel: string };
 export type Offer = { id: string; name: string; min: number; holds: number; by: { id: string; name: string }[] };
 const LENGTHS = [15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240], SIZES = [...PLACES, 12, 15, 20, 25, 30, 40, 50];
 
-export function LessonForm({ ids, now, start, asking, times, offers, words, names, here, back, keep }: {
+export function LessonForm({ ids, now, start, asking, times, offers, words, names, canSet, here, back, keep }: {
   ids: string[]; now: Slot & { service: string; provider: string; len: number; places: number }; start: Slot; asking: boolean; times: Slot[] | null; offers: Offer[];
-  words: { session: string; provider: string; client: string }; names: string[]; here: string; back: string; keep: string;
+  words: { session: string; provider: string; client: string }; names: string[]; canSet: boolean; here: string; back: string; keep: string;
 }) {
   const router = useRouter();
   const first = useRef<HTMLSelectElement>(null), asked = useRef(0);
@@ -76,7 +76,7 @@ export function LessonForm({ ids, now, start, asking, times, offers, words, name
   const hint = loading ? "Finding free times…"
     : !provider ? `Choose who does ${offer?.name}.`
     : !free && !at ? "Free times didn't load. Try again, or refresh the page."
-    : !list.length ? `${who} has no free times for this in the next 5 weeks. Check their working hours in Settings.`
+    : !list.length ? `${who} has no free times for this in the next 5 weeks. ${canSet ? "Check their working hours in Settings." : "The owner or an admin can check their working hours."}`
     : !at ? `${who} isn't free for that on ${want.dayLabel} at ${want.label}. ${onDay.length ? "Choose another time." : "Choose another day."}`
     : moved || person ? `${ids.length > 1 ? `${ids.length === 2 ? "Both" : `All ${ids.length}`} people move together: ${names.join(", ")}. ` : ""}Your team will be told, and the ${words.client} if they're on the bot.`
     : changed ? "Nobody is messaged about this change. Tell them yourself if it matters to them."

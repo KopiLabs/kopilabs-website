@@ -69,7 +69,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <PrintButton />
         </div>
       </div>
-      <div className="content">
+      <div className="content money sheet">
         {flash && <Flash key={m} text={flash[0]} ok={flash[1]} />}
         {invoice.paid > 0 && invoice.receiptNumber && (
           <nav className="invtabs" aria-label="Document">
@@ -88,7 +88,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <p className="note">Anyone with {invoice.paid > 0 ? "a link" : "this link"} can see this invoice, so share it only with the customer. It stops working if the invoice is voided or you replace it.{invoice.paid > 0 && " The customer also gets the receipt link in the chat when a payment is recorded."}{sent?.state === "no_chat" && " This customer is not on the chat, so copy the link and send it yourself."}{sent?.state === "sent" && ` Last sent ${new Date(sent.at).toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: w.timezone })}.`}</p>
             <div className="row">
               {invoice.status === "unpaid" && (process.env.INVOICE_SEND === "1" || process.env.NODE_ENV !== "production") && <form action={sendInvoiceToChat}><input type="hidden" name="id" value={d.id} /><Submit className="btn">{sent?.state === "sent" ? "Send again" : "Send to customer's chat"}</Submit></form>}
-              <Confirm trigger="Replace link" triggerClass="btn ghost" title="Replace this link?">
+              <Confirm trigger="Replace link" triggerClass="btn" title="Replace this link?">
                 <p className="note">The current link stops working straight away, even if the customer already has it. A new one is made. Use this if the link went to the wrong person.</p>
                 <form action={replaceInvoiceLink}><input type="hidden" name="id" value={d.id} /><Submit className="btn danger">Yes, replace it</Submit></form>
               </Confirm>
@@ -119,7 +119,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             {history.length === 0 ? (
               <div className="empty small"><p>No payment has been recorded. When one is, it stays here for good, even if it is later undone.</p></div>
             ) : (
-              <table className="tbl">
+              <table className="tbl ptable t-hist">
                 <thead><tr><th>Paid on</th><th>Method</th><th>Reference</th><th className="r">Amount</th><th>Recorded</th><th>Proof</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   {history.map((p) => (
@@ -152,7 +152,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <section className="panel payhist" aria-label="Refunds">
             <header><span>Refunds</span><span className="note">{invoice.refunded > 0 ? `${money(invoice.refunded)} refunded · ${money(invoice.paid - invoice.refunded)} kept` : "Nothing refunded"}</span></header>
             {refunds.length > 0 && (
-              <table className="tbl">
+              <table className="tbl ptable t-back">
                 <thead><tr><th>Refunded on</th><th>Method</th><th>Why</th><th className="r">Amount</th><th>Recorded</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   {refunds.map((r) => (

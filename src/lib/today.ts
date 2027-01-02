@@ -43,6 +43,7 @@ export type Cell = { id: string; half: boolean };
 export type TodayLayout = { favs: string[]; cells: Cell[] };
 
 export const layoutKey = (workspaceId: string) => `today_${workspaceId}`;
+export const setupKey = (workspaceId: string) => `setup_${workspaceId}`; // "off" = the setup list was put away
 const may = (who: Who, role: string) => who === "all" || (who === "desk" ? role !== "provider" : role === "owner" || role === "admin");
 export const shortcutsFor = (role: string) => Object.keys(SHORTCUTS).filter((id) => may(SHORTCUTS[id].who, role));
 export const widgetsFor = (role: string) => Object.keys(WIDGETS).filter((id) => may(WIDGETS[id].who, role));

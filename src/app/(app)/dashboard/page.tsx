@@ -21,11 +21,12 @@ import { Trend } from "./reports/charts";
 import { Rolling } from "./Rolling";
 import { Shell } from "./Shell";
 import { BusyLink, Submit } from "../Busy";
+import { hideSetup } from "./today-actions";
 import { headers } from "next/headers";
 import { nextInstalment, planWithState } from "@/lib/invoice-data";
 import { money } from "@/lib/money";
 import { linkBase } from "@/lib/public-doc";
-import { SHORTCUTS, WIDGETS, layoutKey, readToday, shortcutsFor, standardToday, widgetsFor } from "@/lib/today";
+import { SHORTCUTS, WIDGETS, layoutKey, readToday, setupKey, shortcutsFor, standardToday, widgetsFor } from "@/lib/today";
 
 export const dynamic = "force-dynamic";
 
@@ -295,7 +296,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     const top = [...slots].sort((a, b) => b[1] - a[1])[0];
     if (held.length >= 20 && top) tips.push({ title: `${top[0].replace(",", "")} is your busiest time`, text: `${top[1]} bookings in the last 30 days. Worth adding a slot if people ask for it.`, go: manager ? "See reports" : "Open calendar", href: manager ? "/dashboard/reports?days=30" : "/dashboard/calendar" });
   }
-  const steps = isNew ? await setupSteps(w) : null;
+  // the setup list stays after the first booking, with only what is left, until it is all done or put away
+  const setup = manager && !pick && (isNew || hub.prefs[setupKey(w.id)] !== "off") ? await setupSteps(w) : null;
+  const steps = isNew || setup?.some((x) => !x.done) ? setup : null;
   const stepsDone = steps?.filter((x) => x.done).length ?? 0, nextStep = steps?.find((x) => !x.done);
 
   /* ───── one row per person, across the hours that matter today ───── */
@@ -576,7 +579,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                 {total > 0 ? <> · {on("todo") ? <a href="#needs">{pl(total, "thing", "things")} to do</a> : `${pl(total, "thing", "things")} to do`}</> : queue.length === 0 && !unsure && " · nothing needs you"}</p>
             )}
           </div>
-          {(!steps || on("numbers")) && (
+          {(!isNew || on("numbers")) && (
             <div className="day-tools">
               {(pick || on("numbers")) && <nav className="pills" aria-label="Period for the numbers">{PERIODS.map(([d, label]) => <BusyLink key={d} href={`/dashboard?p=${d}`} scroll={false} prefetch={false} aria-pressed={!pick && d === days}>{label}</BusyLink>)}</nav>}
               <div className="day-step">
@@ -600,13 +603,14 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         ) : (
           <>
             {steps && (
-              <section className="panel" aria-label="Get ready for your first booking">
-            <header><span>Get ready for your first booking</span><span className="note">{stepsDone} of {steps.length} done</span></header>
+              <section className="panel" aria-label={isNew ? "Get ready for your first booking" : "Finish setting up"}>
+            <header><span>{isNew ? "Get ready for your first booking" : "Finish setting up"}</span><span className="note">{stepsDone} of {steps.length} done</span>
+              {!isNew && <form action={hideSetup}><Submit className="btn sm" title="You can finish in Settings at any time">Hide</Submit></form>}</header>
             <ul className="setup-list">
-              {steps.map((x) => (
+              {steps.filter((x) => isNew || !x.done).map((x) => (
                 <li key={x.id}><a className={x.done ? "ok" : undefined} href={`/dashboard/settings?s=${x.id}`}><i aria-hidden>{x.done ? "✓" : ""}</i><span>{x.label}</span><span>{x.done ? "Done" : x === nextStep ? <span className="btn sm primary">Start</span> : "To do"}</span></a></li>
               ))}
-              <li><a href="/dashboard/calendar"><i aria-hidden /><span>Create your first booking</span><span>{nextStep ? "To do" : <span className="btn sm primary">Start</span>}</span></a></li>
+              {isNew && <li><a href="/dashboard/calendar?new=1"><i aria-hidden /><span>Create your first booking</span><span>{nextStep ? "To do" : <span className="btn sm primary">Start</span>}</span></a></li>}
             </ul>
           </section>
             )}

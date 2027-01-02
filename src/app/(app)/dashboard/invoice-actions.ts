@@ -3,7 +3,9 @@
 // this file only checks what was typed. No GST (the business is not registered). Nothing is sent to anyone.
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
-import { getHub } from "@/lib/hub";
+import { getHub, vocab, ymdIn } from "@/lib/hub";
+import { isMonth, itemsFor, monthRef } from "@/lib/month-bill";
+import { loadMonth } from "@/lib/month-bill-data";
 import { supabaseServer } from "@/lib/supabase";
 import { paynowProxy } from "@/lib/paynow";
 import type { Mistake } from "../Busy";
@@ -50,6 +52,41 @@ export async function createInvoice(_: InvoiceState, f: FormData): Promise<Invoi
   });
   if (error || !data) return { error: (error?.hint && WHY[error.hint]) || "Something went wrong. Please try again." };
   redirect(`/dashboard/invoices/${data}?m=made`);
+}
+
+// Invoices for a month (the To invoice tab): one invoice for each ticked customer. Everything is worked out again here; what the page sends only says who, how much, and
+// what it showed. Anyone billed or changed in the meantime is skipped, so pressing it again after a problem never bills twice.
+export async function billMonth(_: InvoiceState, f: FormData): Promise<InvoiceState> {
+  const { w, db } = await manager();
+  const month = str(f, "month"), due = str(f, "due");
+  if (!isMonth(month)) return { error: "Choose a month." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < ymdIn(w.timezone, new Date())) return { error: "Choose a due date, today or later." };
+  let asked: { contact: string; amount: number; total: number; count: number }[];
+  try { asked = JSON.parse(str(f, "rows")); } catch { asked = []; }
+  if (!Array.isArray(asked) || !asked.length || asked.length > 500 || asked.some((a) => !a || !UUID.test(a.contact) || !Number.isInteger(a.amount) || a.amount < 1 || a.amount > 10000000)) return { error: "Check the amounts, then try again." };
+  const v = vocab(w);
+  const now = await loadMonth(db, w, month, { session: v.session.toLowerCase(), sessions: v.sessions.toLowerCase() }).catch(() => null);
+  if (!now) return { error: "The month didn't load, so nothing was created. Try again." };
+  if (now.auto) return { error: "Each booking already gets its own invoice. Turn that off first." };
+  let made = 0, missed = 0;
+  for (const a of new Map(asked.map((x) => [x.contact, x])).values()) {
+    const r = now.rows.find((x) => x.contact === a.contact);
+    if (!r || r.billed || r.total !== a.total || r.count !== a.count) { missed++; continue; }
+    // somebody else may be pressing this too: look just before each one, and once more after it
+    const bills = () => db.from("invoices").select("id").eq("workspace_id", w.id).eq("contact_id", r.contact).eq("reference", monthRef(month)).neq("status", "void").order("seq").limit(1);
+    const before = await bills();
+    if (before.error || before.data.length) { missed++; continue; }
+    const { data: mine, error } = await db.rpc("create_invoice", {
+      p_workspace: w.id, p_contact: r.contact, p_due: due, p_reference: monthRef(month),
+      p_items: itemsFor(r, a.amount, month, v.sessions).map((x) => ({ description: x.description, quantity: x.quantity, unit_price_cents: x.cents, package_id: null })),
+    });
+    if (error || !mine) { missed++; continue; }
+    // the database makes a business's invoices one at a time, in number order, so of two made together the later one always sees the earlier one here
+    const after = await bills();
+    if (after.data?.length && after.data[0].id !== mine) { await db.rpc("set_invoice_status", { p_invoice: mine, p_status: "void" }); missed++; } else made++;
+  }
+  // all made: show them in the list, ready to send. Some left: back to the ones that still need a look
+  redirect(`/dashboard/invoices?tab=${missed ? `todo&month=${month}` : "unpaid"}&m=billed_${made}_${missed}`);
 }
 
 export async function setInvoiceStatus(f: FormData) {

@@ -51,7 +51,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   return (
     <Shell hub={hub} v={v} active="payments">
       <div className="top"><h1>Payments <span className="count">{all.length}</span></h1><div className="add"><a className="btn" href={exportHref}>Download CSV</a></div></div>
-      <div className="content">
+      <div className="content money">
         <section className="kpis" aria-label="Money received">
           <div className="kpi"><small>Received today</small><strong>{money(sum(todays))}</strong><span>{plural(todays.length, "payment", "payments")}</span></div>
           <div className="kpi"><small>This week</small><strong>{money(sum(week))}</strong><span>{plural(week.length, "payment", "payments")} since Monday</span></div>
@@ -93,8 +93,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             </div>
           ) : (
             <>
-            {listed.length > drawn.length && <p className="note crosslink">Showing the latest {drawn.length} of {listed.length} payments this month. The totals count all of them, and Download CSV has every one.</p>}
-            <table className="tbl invlist">
+            {listed.length > drawn.length && <p className="note crosslink inbox">Showing the latest {drawn.length} of {listed.length} payments this month. The totals count all of them, and Download CSV has every one.</p>}
+            <table className="tbl invlist ptable t-pay">
               <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Receipt</th><th>Method</th><th>Reference</th><th>Proof</th><th className="r">Amount</th></tr></thead>
               <tbody>
                 {drawn.map((p) => (
@@ -118,7 +118,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         {refundsAll.length > 0 && (
           <section className="panel" aria-label="Refunds">
             <header><span>Refunds in this month</span><span className="note">{money(refundedSum)} given back · {money(sum(shown) - refundedSum)} kept after refunds</span></header>
-            <table className="tbl invlist">
+            <table className="tbl invlist ptable t-ref">
               <thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Method</th><th>Why</th><th className="r">Amount</th></tr></thead>
               <tbody>
                 {refundsAll.slice(0, 300).map((r) => (

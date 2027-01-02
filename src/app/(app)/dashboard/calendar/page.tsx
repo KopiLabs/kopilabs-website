@@ -3,12 +3,12 @@ import type { ComponentProps } from "react";
 import { TINTS, groupLessons, hourLabel, timeLabel, tintFor, type Lesson } from "@/lib/calendar";
 import { readLook } from "@/lib/calendar-look";
 import { clock } from "@/lib/clock";
-import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, joinSpans, lessonTimes, midnight, minutesIn, providersOf, reachOf, setupSteps, servicesOf, teachersOf, vocab, waNumber, workingHours, ymdIn, type Span } from "@/lib/hub";
+import { addDays, bookingsBetween, closedClashes, closedDaysOf, contactsAndBookings, daysOff, freeTimes, getHub, joinSpans, lessonTimes, midnight, minutesIn, providersOf, reachOf, setupSteps, servicesOf, teachersOf, vocab, waNumber, weeklyAfter, workingHours, ymdIn, type Span } from "@/lib/hub";
 import { Flash } from "../Flash";
 import { Shell } from "../Shell";
 import { CloseForm } from "./CloseForm";
 import { keepLessons, reopenDay, setWeekLayout } from "../calendar-actions";
-import { cancelBooking, editBooking, markBooking, rescheduleBooking } from "../booking-actions";
+import { cancelBooking, cancelWeekly, editBooking, markBooking, rescheduleBooking } from "../booking-actions";
 import { DragLessons } from "./DragLessons";
 import { Drawer } from "./Drawer";
 import { LessonForm } from "./LessonForm";
@@ -352,7 +352,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const missed = rpt![3].split("_").filter(validYmd), all = Number(rpt![2]);
     return [`Booked ${all - missed.length} of ${all} weeks.${missed.length ? ` Not booked (not free, or outside working hours): ${missed.map((d) => fmtDay(d, { weekday: "short", day: "numeric", month: "short" })).join(", ")}.` : ""}${rpt![1] ? ` This ${v.client.toLowerCase()} isn't on the bot, so they won't get a message.` : ""}`, true];
   };
-  const flash = rpt ? repeated() : warn
+  const many = /^cancelled_(\d+)_(\d+)$/.exec(q.m ?? ""); // how many of the weekly ones were cancelled
+  const flash = rpt ? repeated() : many ? [many[1] === many[2] ? `Cancelled all ${many[1]}. Your team will be told.` : `Cancelled ${many[1]} of ${many[2]}. Look for the others in the calendar.`, many[1] === many[2]] as [string, boolean] : warn
     ? [`${q.m!.startsWith("closed_part") ? "Closed for those hours. Nobody new can book them" : "Day closed. Nobody new can book it"}, but ${warn[1]} ${Number(warn[1]) === 1 ? "booking is" : "bookings are"} already ${q.m!.startsWith("closed_part") ? "in those hours" : "on that day"}. See below.`, true] as [string, boolean]
     : q.m ? FLASH[q.m] : undefined;
   const selRow = sel ? rows.find((r) => r.id === sel.bookings[0].id) : undefined;
@@ -371,6 +372,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   // who booked each place in the open lesson, and how to reach them
   const bookedBy = new Map(rows.filter((r) => sel?.bookings.some((b) => b.id === r.id)).map((r) => [r.id, r.parent]));
   const reach = await reachOf(w, [...new Set([...bookedBy.values()].flatMap((x) => (x ? [x.id] : [])))]);
+  const weekly = sel ? await weeklyAfter(w, sel.bookings.filter((b) => b.status === "confirmed").map((b) => b.id)) : new Map<string, { id: string; start: string }[]>();
   // where the open lesson can really start: the next 5 weeks, or around its own day when that is further away
   const asSlot = (iso: string) => { const d = ymdIn(tz, new Date(iso)), min = mins(iso); return { at: iso, day: d, dayLabel: fmtDay(d, { weekday: "short", day: "numeric", month: "short" }), min, label: timeLabel(min) }; };
   const around = sel && ymdIn(tz, to ?? new Date(sel.start)), from = around && around > addDays(todayYmd, 28) ? addDays(around, -7) : todayYmd;
@@ -404,7 +406,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           {sel.capacity > 1 && <p><b>{seats(sel)}</b> taken</p>}
         </>}>
         {canMove(sel) && (
-          <LessonForm key={sel.end} ids={sel.bookings.map((b) => b.id)} asking={dropped} times={could && could.map(asSlot)} offers={mine} names={sel.students}
+          <LessonForm key={sel.end} ids={sel.bookings.map((b) => b.id)} asking={dropped} times={could && could.map(asSlot)} offers={mine} names={sel.students} canSet={canClose}
             now={{ ...asSlot(sel.start), service: selRow!.service_id!, provider: sel.providerId!, len: lenMin(sel), places: sel.capacity }} start={asSlot(to ? to.toISOString() : sel.start)}
             words={{ session: v.session.toLowerCase(), provider: v.provider, client: v.client.toLowerCase() }}
             here={`${href({ b: sel.bookings[0].id })}${q.drop ? `&drop=${encodeURIComponent(q.drop)}` : ""}`} back={href({ b: sel.bookings[0].id })} keep={href({})} />
@@ -413,6 +415,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           const here = href({ b: sel.bookings[0].id });
           const person = bookedBy.get(b.id), phone = person && reach.get(person.id)?.phone;
           const self = !b.by || b.by === b.name; // booked for themselves: one name to edit, not two
+          const more = weekly.get(b.id) ?? [], short = (x: { start: string }) => fmtDay(ymdIn(tz, new Date(x.start)), { day: "numeric", month: "short" });
           const hidden = (<><input type="hidden" name="id" value={b.id} /><input type="hidden" name="back" value={here} /></>);
           return (
             <div className="dc" key={b.id} role="group" aria-label={b.name}>
@@ -461,8 +464,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <p className="note">Your team will be told about the new time.</p>
                   </details>}
                   <Confirm trigger={`Cancel this ${v.session.toLowerCase()}`} title={`Cancel this ${v.session.toLowerCase()}?`}>
-                    <p className="note">This tells your team, and the {v.client.toLowerCase()} if they&apos;re on the bot. It can&apos;t be undone from here.</p>
-                    <form action={cancelBooking}>{hidden}<Submit className="btn sm danger">Yes, cancel it</Submit></form>
+                    {more.length > 0 && <p>{b.name} has {more.length} more at this time on later weeks: {more.slice(0, 12).map(short).join(", ")}{more.length > 12 && ` and ${more.length - 12} more, up to ${short(more.at(-1)!)}`}.</p>}
+                    <p className="note">This tells your team, and the {v.client.toLowerCase()} if they&apos;re on the bot{more.length > 0 && ", with one message for each"}. It can&apos;t be undone from here.</p>
+                    <form action={cancelBooking}>{hidden}<Submit className="btn sm danger">{more.length ? "Cancel only this one" : "Yes, cancel it"}</Submit></form>
+                    {more.length > 0 && <form action={cancelWeekly}>{hidden}<input type="hidden" name="ids" value={more.map((x) => x.id).join(",")} /><Submit className="btn sm danger">Cancel this and the {more.length} after it</Submit></form>}
                   </Confirm>
                 </>
               ) : (
@@ -489,7 +494,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const clicked = /^\d{1,4}$/.test(q.at ?? "") && Number(q.at) < 1440 && validYmd(q.d) ? { day: ymd, dayLabel: fmtDay(ymd, { weekday: "short", day: "numeric", month: "short" }), time: timeLabel(Number(q.at)) } : undefined;
   const newCard = wantNew && (
     <Drawer key="new" opens="new" close={href({})} title="New booking">
-      <NewBooking key={`${forWho?.id ?? "new"}${q.d}${q.at}${q.svc}`} clicked={clicked} person={q.with} service={q.svc} offers={offers} tutor={tutor}
+      <NewBooking key={`${forWho?.id ?? "new"}${q.d}${q.at}${q.svc}`} clicked={clicked} person={q.with} service={q.svc} offers={offers} tutor={tutor} canSet={canClose}
         problems={Object.fromEntries(Object.entries(FLASH).filter(([, [, ok]]) => !ok).map(([k, [text]]) => [k, text]))} people={saved} who={forWho?.id} guardian={v.guardian} client={v.client} session={v.session.toLowerCase()} />
     </Drawer>
   );

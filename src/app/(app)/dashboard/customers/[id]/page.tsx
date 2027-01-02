@@ -1,4 +1,6 @@
 import { addDays, contactsAndBookings, getHub, ROLE_NAMES, teamOf, vocab, waNumber, ymdIn, type Contact, type ContactBooking } from "@/lib/hub";
+import { nextInstalment, planWithState } from "@/lib/invoice-data";
+import { money } from "@/lib/money";
 import { supabaseServer } from "@/lib/supabase";
 import { saveFieldValues } from "../../field-actions";
 import { Shell } from "../../Shell";
@@ -88,6 +90,15 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   ]);
   const { data: creditRows } = hub.role === "provider" ? { data: [] } : await supabase.from("customer_packages").select("id,name,sessions_total,sessions_used,created_at").eq("contact_id", cust.id).order("created_at", { ascending: false });
   const credits = (creditRows ?? []) as { id: string; name: string; sessions_total: number; sessions_used: number }[];
+  // what they still owe, the most overdue first. Money is for the owner and admins only (row level security says so too).
+  const seesMoney = hub.role === "owner" || hub.role === "admin";
+  const openBills = seesMoney ? await supabase.from("invoices").select("id,number,due_on,total_cents,paid_cents,invoice_instalments(seq,due_on,amount_cents)").eq("workspace_id", w.id).eq("status", "unpaid").in("contact_id", [...ids]).limit(200) : null;
+  const today = ymdIn(tz, new Date(now));
+  const bills = ((openBills?.data ?? []) as { id: string; number: string; due_on: string | null; total_cents: number; paid_cents: number; invoice_instalments: { seq: number; due_on: string; amount_cents: number }[] }[]).map((r) => {
+    const plan = [...r.invoice_instalments].sort((a, b) => a.seq - b.seq), next = plan.length ? nextInstalment(planWithState(plan, Number(r.paid_cents), today)) : null; // on a monthly plan the next payment's date counts
+    return { id: r.id, number: r.number, due: next?.dueOn ?? r.due_on, owes: Number(r.total_cents) - Number(r.paid_cents), part: next ? `Payment ${next.seq} of ${next.of} (${money(next.amount - next.covered)}) ` : "" };
+  }).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
+  const owes = bills.reduce((s, r) => s + r.owes, 0), lateBills = bills.filter((r) => r.due && r.due < today).length;
   const boxes = (fieldRes.data ?? []) as { id: string; label: string; type: string; options: string[] }[];
   const answers = new Map((valueRes.data ?? []).map((r) => [r.field_id as string, r.value as string]));
   const flash = m ? FLASH[m] : undefined;
@@ -161,6 +172,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             </div>
           )}
           <dl className="facts">
+            {seesMoney && <div><dt>Owes</dt><dd className={lateBills ? "late" : undefined}>{openBills?.error ? "Didn't load. Refresh the page." : owes > 0 ? money(owes) : "Nothing"}</dd></div>}
             <div><dt>Phone</dt><dd>{cust.phone || "Not on file"}</dd></div>
             <div><dt>Email</dt><dd>{cust.email || "Not on file"}</dd></div>
             <div><dt>Account owner</dt><dd>{owner || "Unassigned"}</dd></div>
@@ -170,6 +182,25 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         </section>
 
         {flash && <div className={flash[1] ? "ok-bar" : "alert-bar"} role="status">{flash[0]}</div>}
+
+        {bills.length > 0 && (
+          <section className="panel" aria-label="Money owed">
+            <header><span>Owes {money(owes)}</span><span className="note">{bills.length === 1 ? "1 unpaid invoice" : `${bills.length} unpaid invoices`}{lateBills > 0 && `, ${lateBills} overdue`}</span></header>
+            <ul className="needs">
+              {bills.slice(0, 5).map((r) => {
+                const isLate = !!r.due && r.due < today;
+                return (
+                  <li className="need" key={r.id}>
+                    <div><b>{money(r.owes)} on <a href={`/dashboard/invoices/${r.id}`}>{r.number}</a></b>
+                      <p className={isLate ? "late" : undefined}>{r.due ? `${r.part}${r.part ? (isLate ? "was due" : "due") : isLate ? "Was due" : "Due"} ${dateOnly(`${r.due}T12:00:00+08:00`)}` : "No due date"}</p></div>
+                    <span className="acts"><a className="btn sm" href={`/dashboard/invoices/${r.id}#record`} aria-label={`Record payment for ${r.number}`}>Record payment</a></span>
+                  </li>
+                );
+              })}
+              {bills.length > 5 && <li><a className="need-more" href={`/dashboard/invoices?tab=unpaid&q=${encodeURIComponent(cust.name)}`}>{bills.length - 5} more unpaid</a></li>}
+            </ul>
+          </section>
+        )}
 
         <section className="kpis" aria-label="At a glance">
           <div className="kpi"><small>Visits</small><strong>{done}</strong><span>attended</span></div>

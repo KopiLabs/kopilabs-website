@@ -11,9 +11,9 @@ type Offer = { id: string; name: string; min: number; trial: boolean; holds: num
 type Step = "service" | "provider" | "day" | "time" | "size" | "who";
 const ORDER: Step[] = ["service", "provider", "day", "time", "size", "who"];
 
-export function NewBooking({ clicked, person: startWith, service: startService, offers, tutor, problems, people, who, guardian, client, session }: {
+export function NewBooking({ clicked, person: startWith, service: startService, offers, tutor, canSet, problems, people, who, guardian, client, session }: {
   clicked?: { day: string; dayLabel: string; time: string }; person?: string; service?: string; // an empty time that was clicked on the calendar
-  offers: Offer[]; tutor: boolean; problems: Record<string, string>;
+  offers: Offer[]; tutor: boolean; canSet: boolean; problems: Record<string, string>;
   people: Saved[]; who?: string; guardian: string | null; client: string; session: string;
 }) {
   const open = offers.filter((o) => o.by.length), nobody = offers.filter((o) => !o.by.length);
@@ -64,7 +64,7 @@ export function NewBooking({ clicked, person: startWith, service: startService, 
   const pickSize = (n: number) => answer(() => { setSize(n === holds ? 0 : n); setSized(true); });
   const pickDay = (d: string) => answer(() => { setWant(undefined); if (d !== day) { setDay(d); setAt(""); setSize(0); setSized(false); } });
 
-  if (!open.length) return <p className="note">{tutor ? "You have no services yet. Ask the owner to add yours in Settings." : <>Nobody does any of your services yet. Choose who does what in <a href="/dashboard/settings?s=team">Settings</a>.</>}</p>;
+  if (!open.length) return <p className="note">{tutor ? "You have no services yet. Ask the owner to add yours in Settings." : !canSet ? "Nobody does any of your services yet. Ask the owner or an admin to choose who does what." : <>Nobody does any of your services yet. Choose who does what in <a href="/dashboard/settings?s=team">Settings</a>.</>}</p>;
 
   const said: Record<Step, [string, string | undefined, boolean]> = {
     service: ["What for?", offer && `${offer.name} (${offer.min} min)`, open.length > 1],
@@ -77,12 +77,12 @@ export function NewBooking({ clicked, person: startWith, service: startService, 
   const lists: Record<Step, ReactNode> = {
     service: <>
       <div className="nbrows">{open.map((o) => <button type="button" key={o.id} aria-pressed={o.id === service} onClick={() => pickService(o)}><span>{o.name}</span><i>{o.min} min</i></button>)}</div>
-      {!tutor && nobody.length > 0 && <p className="note">Not shown because nobody does {nobody.length === 1 ? "it" : "them"} yet: {nobody.map((o) => o.name).join(", ")}. Change this in <a href="/dashboard/settings?s=team">Settings</a>.</p>}
+      {!tutor && nobody.length > 0 && <p className="note">Not shown because nobody does {nobody.length === 1 ? "it" : "them"} yet: {nobody.map((o) => o.name).join(", ")}. {canSet ? <>Change this in <a href="/dashboard/settings?s=team">Settings</a>.</> : "The owner or an admin can change this."}</p>}
     </>,
     provider: <div className="nbrows">{offer?.by.map((p) => <button type="button" key={p.id} aria-pressed={p.id === provider} onClick={() => pickProvider(p.id)}><span>{p.name}</span></button>)}</div>,
     day: days === undefined ? <p className="note" role="status"><i className="kopi" /> Finding free days…</p>
       : days === null ? <p className="note" role="alert">Free times didn&apos;t load. <button type="button" className="nbedit" onClick={() => load(service, provider)}>Try again</button></p>
-      : !days.length ? <p className="note" role="status">No free times in the next 3 weeks. {tutor ? "Check your working hours and days off." : <>Check {person?.name}&apos;s working hours in <a href="/dashboard/settings?s=hours">Settings</a>, or change an answer above.</>}</p>
+      : !days.length ? <p className="note" role="status">No free times in the next 3 weeks. {tutor ? "Check your working hours and days off." : !canSet ? `Change an answer above, or ask the owner or an admin to check ${person?.name}'s working hours.` : <>Check {person?.name}&apos;s working hours in <a href="/dashboard/settings?s=hours">Settings</a>, or change an answer above.</>}</p>
       : <div className="nbgrid">{days.map((d) => <button type="button" key={d.day} aria-pressed={d.day === day} onClick={() => pickDay(d.day)}>{d.label}</button>)}</div>,
     time: <div className="nbgrid">{onDay?.times.map((t) => <button type="button" key={t.at} aria-pressed={t.at === at} onClick={() => answer(() => { setWant(undefined); if (t.at !== at) { setAt(t.at); setSize(0); setSized(false); } })}>{t.label}{!!t.taken && <small>{t.taken} of {t.places ?? offer?.holds} places</small>}</button>)}</div>,
     size: <>

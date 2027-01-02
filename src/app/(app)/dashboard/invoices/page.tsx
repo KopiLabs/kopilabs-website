@@ -4,15 +4,19 @@ import { redirect } from "next/navigation";
 import { getHub, vocab, ymdIn } from "@/lib/hub";
 import { supabaseServer } from "@/lib/supabase";
 import { money } from "@/lib/money";
+import { addMonth, isMonth, monthName as fullMonth } from "@/lib/month-bill";
+import { loadMonth } from "@/lib/month-bill-data";
 import { headers } from "next/headers";
 import { linkBase } from "@/lib/public-doc";
 import { CopyButton } from "./[id]/CopyLink";
+import { ToInvoice } from "./ToInvoice";
 import { Shell } from "../Shell";
 import { Flash } from "../Flash";
 import { addPackage, saveInvoiceDetails, setPackageActive } from "../invoice-actions";
 import { Submit } from "../../Busy";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // a big centre's invoices for a month are made one after another
 
 const FLASH: Record<string, [string, boolean]> = { saved: ["Invoice details saved.", true], email: ["That email looks wrong.", false], pkgadded: ["Package added.", true], pkgsaved: ["Saved.", true], pkgdup: ["A package with that name already exists.", false], pkgbad: ["Enter a name, how many are included (1 to 200) and a price.", false], payid: ["That PayNow number or UEN looks wrong. Use a Singapore mobile number or your UEN.", false], failed: ["Something went wrong. Please try again.", false] };
 type InvSettings = { paynow?: string; note?: string; uen?: string; email?: string; terms?: string; paynow_id?: string; auto_send?: boolean; auto_booking?: boolean };
@@ -26,8 +30,8 @@ const day = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-SG",
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("") || "?";
 
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ m?: string; tab?: string; q?: string }> }) {
-  const { m, tab: asked, q } = await searchParams;
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ m?: string; tab?: string; q?: string; month?: string }> }) {
+  const { m, tab: asked, q, month: askedMonth } = await searchParams;
   const hub = await getHub();
   if (!hub.workspace || (hub.role !== "owner" && hub.role !== "admin")) redirect("/dashboard");
   const w = hub.workspace, v = vocab(w);
@@ -82,12 +86,15 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const sum = (rs: Row[]) => rs.reduce((s, r) => s + Number(r.total_cents), 0);
   const owing = (rs: Row[]) => rs.reduce((s, r) => s + Number(r.total_cents) - Number(r.paid_cents), 0); // what is still to collect: the total less any part payments
   const set = ((ws.data?.settings as { invoice?: InvSettings } | null)?.invoice) ?? {};
-  const flash = m ? FLASH[m] : undefined;
+  const batch = /^billed_(\d+)_(\d+)$/.exec(m ?? ""), made = Number(batch?.[1]), missed = Number(batch?.[2]);
+  const flash: [string, boolean] | undefined = batch ? [`${plural(made, "invoice", "invoices")} created.${missed ? ` ${missed} not created, because something changed or didn't work. Check them below and try again.` : ""}`, !missed] : m ? FLASH[m] : undefined;
   const unit = v.sessions.toLowerCase(); // whatever this business calls a booking: lessons, appointments, sessions
   const monthName = new Date(`${today}T00:00:00`).toLocaleDateString("en-SG", { month: "long" });
 
   const TABS: [string, string, number | null][] = [
-    ["all", "All", nAll.count ?? all.length], ["unpaid", "Unpaid", unpaid.length], ["overdue", "Overdue", late.length],
+    ["all", "All", nAll.count ?? all.length],
+    // not needed when every booking already gets its own invoice
+    ...(set.auto_booking ? [] : [["todo", "To invoice", null] as [string, string, null]]), ["unpaid", "Unpaid", unpaid.length], ["overdue", "Overdue", late.length],
     ["paid", "Paid", nPaid.count ?? 0], ["void", "Void", nVoid.count ?? 0],
     ["packages", "Packages", packages.filter((p) => p.active).length], ["details", "Invoice details", null],
   ];
@@ -105,12 +112,17 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     (data ?? []).forEach((l) => linkOf.set(l.invoice_id as string, l.token as string));
   }
   const base = linkBase((await headers()).get("host"));
-  const listing = !["packages", "details"].includes(tab);
+  const listing = !["packages", "details", "todo"].includes(tab);
+  // who still needs an invoice: the whole list on its own tab, and one line above All for this month
+  const words = { session: v.session.toLowerCase(), sessions: unit };
+  const todoMonth = tab === "todo" && isMonth(askedMonth) && askedMonth >= addMonth(month, -12) && askedMonth <= addMonth(month, 2) ? askedMonth : month;
+  const todo = tab === "todo" ? await loadMonth(db, w, todoMonth, words) : tab === "all" && !term && !set.auto_booking ? await loadMonth(db, w, month, words).catch(() => null) : null;
+  const waiting = tab === "all" && todo ? todo.rows.filter((r) => !r.billed).length : 0;
 
   return (
     <Shell hub={hub} v={v} active="invoices">
       <div className="top"><h1>Invoices <span className="count">{nAll.count ?? all.length}</span></h1><div className="add"><a className="btn primary" href="/dashboard/invoices/new">New invoice</a></div></div>
-      <div className="content">
+      <div className="content money">
         {flash && <Flash key={m} text={flash[0]} ok={flash[1]} />}
 
         {listing && <section className="kpis" aria-label="Money at a glance">
@@ -125,6 +137,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             <a key={id} href={href(id)} aria-current={tab === id ? "page" : undefined} className={id === "packages" ? "gap" : undefined}>{label}{n !== null && <span>{n}</span>}</a>
           ))}
         </nav>
+
+        {tab === "todo" && todo && <ToInvoice data={todo} month={todoMonth} now={month} today={today} words={words} stamp={m ?? ""} />}
+
+        {waiting > 0 && <section className="panel todobar"><p><b>{plural(waiting, "customer", "customers")}</b> with {unit} in {fullMonth(month)} {waiting === 1 ? "has" : "have"} no invoice for them yet.</p><a className="btn sm" href="/dashboard/invoices?tab=todo">See who</a></section>}
 
         {listing && (
           <>
@@ -143,7 +159,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   {all.length === 0 && <p><a className="btn primary" href="/dashboard/invoices/new">New invoice</a></p>}
                 </div>
               ) : (
-                <table className="tbl invlist">
+                <table className="tbl invlist ptable t-inv">
                   <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th className="r">Amount</th><th>Status</th><th></th></tr></thead>
                   <tbody>
                     {shown.map((r) => {

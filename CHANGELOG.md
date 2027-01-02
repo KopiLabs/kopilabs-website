@@ -2,6 +2,20 @@
 
 What changed on the website, newest first. Add a line here with every pull request.
 
+## 2 Jan 2027: tidier invoices and payments, and your logo in the dashboard (Jun Hong)
+
+- **Invoices and Payments:** nothing touches the edge of its box any more, the gaps are even, and everything on an invoice's page has the same width.
+- **On a phone:** each invoice and payment is a small card, so the amount, the status and Record payment are no longer cut off. The customer's own invoice page fits too.
+- Printing an invoice prints only the invoice.
+- **Your logo** now also shows at the top left of the dashboard, where you choose a business, and on the login page of a browser where your business was opened before. Without a logo, everything stays as it was.
+- **Crop your logo:** after choosing a picture you move and zoom it inside a square, and see how it will look on the booking page and in the menu before saving.
+- **Setting up:** the list on Today stays after the first booking, with only what is left, until it is all done or you press Hide. Services count as done once one has a price.
+- **Front desk** is no longer sent to Settings pages they can't open; they are told who to ask.
+- **A customer's page** shows what they owe (owner and admins only), with Record payment beside each unpaid invoice.
+- **Weekly bookings** can be cancelled together: "Cancel this and the 7 after it". The dates are listed first. The customer still gets one message for each, as before.
+- **Invoices for a whole month:** Invoices has a new **To invoice** tab. It lists everyone with bookings in a month and no invoice for them yet, with what each comes to. Change or untick anyone, then create all the invoices in one press; they show up under Unpaid. A customer already invoiced for that month is left out, and anyone with a prepaid package or another recent invoice is left unticked to check first. If automatic sending is on, customers on the bot get these invoices like any other.
+- Bot impact: none. No database change.
+
 ## 29 Dec 2026: landing page motion, and logos ready for the booking page (Jun Hong)
 
 - **Landing page:** each section plays one small moment the first time you reach it. The problem and fix cards play out in order, the calculator counts up, the menu board fills in and gets its red stamp, and one line runs through the three steps. A line in the menu bar shows where you are, and questions open smoothly.

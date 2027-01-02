@@ -10,6 +10,15 @@ export function logoUrl(workspace: string, branding: unknown): string | null {
   return `${process.env.SUPABASE_URL}/storage/v1/object/public/${LOGOS}/${path}`;
 }
 
+// The business last opened in this browser, so its login page can show its own logo: "<its id>/<file> <its name>". Kept only when it has a
+// logo. Anyone can write a cookie, so it is read as strictly as branding, and it opens nothing.
+export const LAST_COOKIE = "kopi_last";
+export function readLast(value: string | undefined): { name: string; logo: string } | null {
+  const [, path, name] = /^(\S+) (.{1,120})$/.exec(value ?? "") ?? [];
+  const logo = path && /^[0-9a-f-]{36}\//.test(path) ? logoUrl(path.slice(0, 36), { logo: path }) : null;
+  return logo && name.trim() ? { name: name.trim(), logo } : null;
+}
+
 // What the file really is, from its first bytes: its name and the type the browser claims can be wrong.
 export function logoType(b: Uint8Array): { ext: "png" | "jpg" | "webp"; type: string } | null {
   const at = (i: number, ...want: number[]) => want.every((x, k) => b[i + k] === x);
