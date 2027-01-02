@@ -1581,3 +1581,126 @@ html:has(.recordpay) { scroll-behavior: smooth; }
 ::view-transition-old(root) { display: none; }
 ::view-transition-new(root) { animation: none; }
 ::view-transition-group(menu-highlight) { animation-duration: .38s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); mix-blend-mode: multiply; }
+
+/* invoices and payments: even gaps, and nothing touches the edge of its box */
+.money { gap: 20px; }
+.money > *, .money > .panel { margin-top: 0; margin-bottom: 0; }
+.money .who .av { flex: none; }
+.money .amt-sub { white-space: nowrap; }
+.money .crosslink.inbox { margin: 0; padding: 14px var(--pad); }
+.money .invno, .money .ptable td:first-child, .money .tag { white-space: nowrap; }
+.sheet > * { width: 100%; max-width: 920px; margin-inline: auto; }
+.sheet > .panel.linkbox { gap: 0; padding-bottom: 20px; }
+.sheet > .linkbox > :not(header) { margin: 14px var(--pad) 0; }
+.sheet > .linkbox > .linklabel + .linkrow { margin-top: 6px; }
+.sheet .ptable th, .sheet .ptable td { padding-inline: 10px; }
+.sheet .ptable th:first-child, .sheet .ptable td:first-child { padding-left: var(--pad); }
+.sheet .ptable th:last-child, .sheet .ptable td:last-child { padding-right: var(--pad); }
+.sheet .ptable td.soft { overflow-wrap: anywhere; min-width: 170px; }
+.sheet .refundbox { padding: 16px var(--pad); border-top: 1px solid var(--line); }
+.sheet .planform summary { padding: 16px var(--pad); }
+.sheet .planform .planrow { padding: 16px var(--pad) 12px; }
+.sheet .planform .note { margin: 0; padding: 0 var(--pad) 18px; }
+/* the invoice itself: the table's words line up with the rest of the page */
+.invoice { width: 100%; }
+.invoice > * { min-width: 0; }
+.invoice .tbl th:first-child, .invoice .tbl td:first-child { padding-left: 0; }
+.invoice .tbl th:last-child, .invoice .tbl td:last-child { padding-right: 0; }
+.invoice .tbl tfoot td { background: none; border-top: 0; padding-block: 6px; }
+.invoice .tbl tfoot tr:first-child td { border-top: 2px solid var(--line); padding-top: 16px; }
+.invoice .tbl .r { font-variant-numeric: tabular-nums; }
+.invoice > header .r b, .invoice .tbl td.r:last-child { white-space: nowrap; }
+@media (max-width: 1100px) {
+  .top:has(+ .sheet) { height: auto; flex-wrap: wrap; padding-block: 12px; }
+  .top:has(+ .sheet) h1 { white-space: nowrap; }
+  .top:has(+ .sheet) .add { flex: 1 0 100%; margin-left: 0; flex-wrap: wrap; }
+  .money .recordpay, .addsec:has(.invrow) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .invoice .tbl th, .invoice .tbl td { padding-inline: 6px; }
+  .paybox { flex-direction: column; }
+  .invtabs2 a.gap { margin-left: 0; }
+  .money .recordpay { padding: 20px var(--pad); }
+  .money .paysplit { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding-bottom: 6px; }
+  .money .paysplit b { grid-area: 1 / 2; }
+  .money .paysplit .note { text-align: right; }
+}
+@media print { .sheet > :not(.invoice) { display: none; } .sheet > .invoice { max-width: none; } }
+
+/* when a table has no room, each row becomes a small card: who and how much on top, the details under it */
+.money > .panel { container-type: inline-size; }
+@container (max-width: 1000px) { .ptable th, .ptable td { padding-inline: 12px; } .ptable th:first-child, .ptable td:first-child { padding-left: var(--pad); } .ptable th:last-child, .ptable td:last-child { padding-right: var(--pad); } }
+@container (max-width: 900px) {
+  .ptable, .ptable tbody, .ptable tfoot { display: block; }
+  .ptable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ptable tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 16px var(--pad); border-top: 1px solid var(--line); }
+  .ptable tbody tr:first-child { border-top: 0; }
+  .ptable tbody td, .ptable tbody td:first-child, .ptable tbody td:last-child, .sheet .ptable tbody td, .sheet .ptable tbody td:first-child, .sheet .ptable tbody td:last-child { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .ptable tbody td:empty, .ptable tbody td:has(> .soft:only-child):not(.keep) { display: none; }
+  .ptable tbody td.amt { grid-area: 1 / 2; text-align: right; }
+  .ptable tfoot tr { display: flex; justify-content: space-between; gap: 12px; padding: 14px var(--pad); border-top: 1px solid var(--line); background: #fcfaf7; }
+  .ptable tfoot td, .ptable tfoot td.r:first-child { padding: 0; border: 0; background: none; text-align: left; }
+  .t-inv td:nth-child(2), .t-pay td:nth-child(2), .t-ref td:nth-child(2) { grid-area: 1 / 1; }
+  .t-inv td:nth-child(3), .t-inv tr:not(:has(.btn)) td:nth-child(5), .t-hist td:nth-child(3), .t-pay td:nth-child(5), .t-ref td:nth-child(5) { justify-self: end; text-align: right; }
+  .t-pay td:nth-child(1), .t-ref td:nth-child(1) { grid-area: 2 / 1; }
+  .t-pay td:nth-child(3), .t-ref td:nth-child(3) { grid-area: 2 / 2; justify-self: end; }
+  .t-hist td:nth-child(1), .t-back td:nth-child(1) { grid-area: 1 / 1; font-weight: 600; }
+  .t-hist td:nth-child(5), .t-back td:nth-child(5), .t-back td:nth-child(3) { grid-column: 1 / -1; font-size: 13px; }
+}
+
+
+/* a business's own logo, in place of its initials: the menu, the business picker and the login page */
+.biz-mark:has(img), .pickbiz .mark:has(img) { overflow: hidden; background: #fff !important; border: 1px solid var(--line); }
+.biz-mark img, .pickbiz .mark img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.auth-biz { display: grid; justify-items: start; gap: 14px; }
+.auth-biz img { display: block; width: auto; height: 72px; max-width: 220px; object-fit: contain; border-radius: 10px; }
+.auth-by { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--ink2); font-size: 13px; }
+.auth-by .brand { font-size: 15px; gap: 6px; }
+.auth-by .brand-mark { width: 20px; height: 20px; }
+
+/* crop a logo before it is saved */
+.ask.crop { width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.crop-in { display: grid; gap: 14px; padding: 20px 20px 0; }
+.logobox .crop h3, .logobox .crop p { margin: 0; }
+.logobox .crop h3 { padding: 0; border: 0; background: none; font-size: 17px; }
+.logobox .crop .crop-in > .note { margin-top: -8px; }
+.crop-big { display: block; width: min(100%, 46dvh); aspect-ratio: 1; margin: 0 auto; border: 1px solid var(--line); border-radius: 22%; background: #fff; cursor: grab; touch-action: none; }
+.crop-big:active { cursor: grabbing; }
+.crop-big:focus-visible { outline: 2px solid var(--espresso); outline-offset: 3px; }
+.crop-zoom { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; }
+.crop-zoom input { flex: 1; min-width: 0; height: 24px; accent-color: var(--espresso); }
+.crop-fit { display: flex; flex-wrap: wrap; gap: 8px; }
+.crop-see { display: flex; align-items: flex-end; gap: 24px; padding: 14px 16px; border-radius: 12px; background: var(--bg); font-size: 12px; color: var(--ink2); }
+.crop-see span { display: grid; gap: 6px; }
+.crop-see canvas { border: 1px solid var(--line); background: #fff; }
+.crop-page { width: 88px; height: 88px; border-radius: 20px; }
+.crop-menu { width: 36px; height: 36px; border-radius: 9px; }
+.crop-acts { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; margin: 0 -20px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--panel); }
+
+/* the customer's page: what they owe. Today: put the setup list away */
+.facts dd.late { color: var(--red); }
+.need > div:first-child + .acts { margin-left: 0; } /* no dot in front, so nothing to line up with */
+.panel > header > form { margin-left: 12px; }
+.panel > header:has(> form) .note { margin-left: auto; }
+
+/* invoices: the To invoice tab */
+.todobar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px var(--pad); }
+.todobar p { margin: 0; }
+.monthhead { display: grid; gap: 10px; }
+.monthhead p { margin: 0; color: var(--ink2); max-width: 72ch; }
+.monthpick { display: flex; align-items: center; gap: 12px; }
+.monthpick h2 { margin: 0; min-width: 9.5em; text-align: center; font-size: 18px; }
+.billform { display: grid; gap: 20px; }
+.billform > .panel { margin: 0; }
+.billrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 14px var(--pad); border-top: 1px solid var(--line); }
+.billrow > input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--espresso); }
+.billrow > div > label { display: block; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.billrow p { margin: 2px 0 0; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
+.billrow p.late { color: var(--red); }
+.billamt { display: flex; align-items: center; gap: 6px; }
+.billamt .input { width: 104px; text-align: right; }
+.billamt [aria-invalid="true"] { border-color: var(--red); }
+.billbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 18px var(--pad); }
+.billbar > div { display: grid; gap: 8px; justify-items: end; }
+.billbar p { margin: 0; }
+@media (max-width: 560px) { .billrow { grid-template-columns: auto minmax(0, 1fr); } .billamt { grid-column: 2; } .billbar > *, .billbar .btn { width: 100%; } .billbar > div { justify-items: start; } }

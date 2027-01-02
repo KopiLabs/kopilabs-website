@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase";
 import { REPEATS, timeLabel } from "@/lib/calendar";
-import { addDays, freeTimes, getHub, lessonTimes, midnight, minutesIn, workingHours, ymdIn } from "@/lib/hub";
+import { addDays, freeTimes, getHub, lessonTimes, midnight, minutesIn, weeklyAfter, workingHours, ymdIn } from "@/lib/hub";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +28,22 @@ export async function cancelBooking(f: FormData) {
   const supabase = await supabaseServer();
   const { data, error } = await supabase.rpc("cancel_service_booking", { p_booking: id, p_enforce_cutoff: false });
   back(f, error ? "denied" : data === "cancelled" ? "cancelled" : "failed");
+}
+
+// This booking and the weekly ones after it. Only the ones that were listed when they pressed it and are still on that weekday and time.
+export async function cancelWeekly(f: FormData) {
+  const id = str(f, "id"), listed = new Set(str(f, "ids").split(","));
+  const w = (await getHub()).workspace;
+  if (!UUID.test(id) || !w) back(f, "failed");
+  const after = ((await weeklyAfter(w!, [id])).get(id) ?? []).filter((x) => listed.has(x.id));
+  const supabase = await supabaseServer();
+  let done = 0;
+  for (const b of [id, ...after.map((x) => x.id)]) { // one after another, so the messages go out in date order
+    const { data, error } = await supabase.rpc("cancel_service_booking", { p_booking: b, p_enforce_cutoff: false });
+    if (!error && data === "cancelled") done++;
+    else if (b === id) back(f, error ? "denied" : "failed"); // the first one didn't work: leave the rest alone
+  }
+  back(f, `cancelled_${done}_${listed.size + 1}`);
 }
 
 export async function rescheduleBooking(f: FormData) {

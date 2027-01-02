@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { PLAN_NAMES, type Hub, type Vocab, type Workspace } from "@/lib/hub";
 import { lookVars, readLook } from "@/lib/calendar-look";
+import { logoUrl } from "@/lib/logo";
 import { logout } from "../actions";
+import { LastBusiness } from "./LastBusiness";
 import { Logo } from "../Logo";
 import { SameBusiness } from "./SameBusiness";
 import { Submit } from "../Busy";
@@ -39,6 +41,7 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
   const role = solo ? `Solo ${v.provider.toLowerCase()}` : tutor ? v.provider : deskOnly ? "Front desk" : hub.role === "admin" ? "Admin" : "Owner";
 
   const look = readLook(hub.workspace.look);
+  const logo = logoUrl(hub.workspace.id, hub.workspace.branding);
   const manager = hub.role === "owner" || hub.role === "admin";
   const later = tutor ? [] : solo ? ["Matches"] : ["Leads"]; // Payments is live for owner and admin
   const link = (id: typeof active, href: string, label: ReactNode) => (
@@ -49,9 +52,10 @@ export function Shell({ hub, v, waiting = 0, active = "today", children }: { hub
     <div className={`shell themed${look.theme === "plain" ? " plain" : ""}`} style={lookVars(look)}>
       <a className="skip" href="#main">Skip to content</a>
       {hub.many && <SameBusiness id={hub.workspace.id} />}
+      <LastBusiness logo={logo ? (hub.workspace.branding as { logo: string }).logo : null} name={hub.workspace.name} />
       <aside className="side">
         <a className="biz" href="/dashboard">
-          <span className="biz-mark" aria-hidden>{hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
+          <span className="biz-mark" aria-hidden>{logo ? <img src={logo} alt="" /> : hub.workspace.name.trim().split(/\s+/).map((x) => Array.from(x)[0]).slice(0, 2).join("").toUpperCase()}</span>
           <b>{hub.workspace.name}</b>
         </a>
         {/* phones only: the menu stays folded until asked for. A checkbox needs no script. */}

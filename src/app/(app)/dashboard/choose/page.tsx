@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { lookVars, readLook } from "@/lib/calendar-look";
 import { myBusinesses } from "@/lib/hub";
+import { logoUrl } from "@/lib/logo";
 import { logout, openBusiness } from "../../actions";
 import { Logo } from "../../Logo";
 import { Submit } from "../../Busy";
@@ -24,13 +25,13 @@ export default async function Choose() {
         <p>You&apos;re logged in as {email}.</p>
         <ul>
           {list.map(({ role, workspace: w }) => {
-            const look = readLook(w.look);
+            const look = readLook(w.look), logo = logoUrl(w.id, w.branding);
             return (
               <li key={w.id}>
                 <form action={openBusiness}>
                   <input type="hidden" name="id" value={w.id} />
                   <Submit className={look.theme === "plain" ? "plain" : ""} style={lookVars(look)}>
-                    <span className="mark" aria-hidden>{initials(w.name)}</span>
+                    <span className="mark" aria-hidden>{logo ? <img src={logo} alt="" /> : initials(w.name)}</span>
                     <b>{w.name}</b>
                     <small>{ROLES[role]}</small>
                   </Submit>

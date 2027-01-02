@@ -77,7 +77,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   // the five steps a new business needs; the other screens are never "to do"
   const steps = [
     { id: "business", done: w.name.trim().length > 1 },
-    { id: "services", done: activeServices.length > 0 },
+    { id: "services", done: activeServices.some((x) => x.price_cents > 0) },
     { id: "team", done: activeProviders.length > 0 && activeProviders.every((p) => does(p.id).length > 0) },
     { id: "hours", done: activeProviders.length > 0 && activeProviders.every((p) => hoursOf(p.id).length > 0) },
     { id: "bot", done: bots.some((b) => b.status === "active") },
@@ -108,11 +108,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <>
           <Head sign="services" title="Services" line="What people can book with you." action={<a className="btn primary" href={href("services", "new")}>Add service</a>} />
           {services.length === 0 && <p className="none">No services yet. Add your first one.</p>}
+          {activeServices.length > 0 && !isDone("services") && <p className="note">Add a price to at least one service to finish this step.</p>}
           {[...activeServices, ...services.filter((x) => !x.active)].map((x) => (
             <div className="sitem" key={x.id}>
               <div>
                 <b className={x.active ? "" : "off"}>{x.name}</b> {x.is_trial && <span className="tag teal">First-time offer</span>} {!x.active && <span className="tag">Hidden</span>}
-                <p>{x.duration_min} min{x.price_cents ? `, $${dollars(x.price_cents)}` : ""}{x.capacity > 1 ? `, up to ${x.capacity} people at once` : ""}</p>
+                <p>{x.duration_min} min{x.price_cents ? `, $${dollars(x.price_cents)}` : x.active && !x.is_trial ? ", no price yet" : ""}{x.capacity > 1 ? `, up to ${x.capacity} people at once` : ""}</p>
                 {x.active && activeProviders.length > 0 && !activeProviders.some((p) => does(p.id).some((d) => d.id === x.id)) && <p className="warn">Nobody does this yet, so it can&apos;t be booked. Choose who under {solo ? "You" : "Team"}.</p>}
               </div>
               {x.active ? <a className="btn" href={href("services", x.id)} aria-label={`Edit ${x.name}`}>Edit</a> : (

@@ -14,6 +14,7 @@ export type Workspace = {
   type: "business" | "solo";
   plan: "starter" | "growth" | "pro";
   labels: Record<string, string>;
+  branding?: unknown; // its logo; read it with logoUrl
   look?: unknown; // the theme the owner picked; read it with readLook
   replies?: unknown; // true: staff may reply from the Inbox (settings.inbox_replies, switched in Settings > Bot and FAQ)
 };
@@ -37,7 +38,7 @@ export const myBusinesses = cache(async () => {
   if (!user) redirect("/login");
   const { data } = await supabase
     .from("members")
-    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,look:settings->calendar_look,replies:settings->inbox_replies)")
+    .select("role, workspace:workspaces(id,name,slug,timezone,template,type,plan,labels,branding,look:settings->calendar_look,replies:settings->inbox_replies)")
     .eq("user_id", user.id)
     .order("created_at");
   const list = ((data ?? []) as unknown as { role: Role; workspace: Workspace | null }[]).filter((x): x is { role: Role; workspace: Workspace } => !!x.workspace);
@@ -278,11 +279,32 @@ export async function fullness(w: Workspace, first: string, last: string, rows: 
   };
 }
 
+// The bookings that follow these on the same weekday and time, for the same person, service and staff member: what "repeat every week" made.
+// The database doesn't link them to each other, so they are found by looking alike. Nothing found also when it didn't load.
+export async function weeklyAfter(w: Workspace, ids: string[]): Promise<Map<string, { id: string; start: string }[]>> {
+  const out = new Map<string, { id: string; start: string }[]>();
+  if (!ids.length) return out;
+  type Row = { id: string; start_at: string; service_id: string | null; provider_id: string | null; student_contact_id: string | null; parent_contact_id: string | null; student_name: string };
+  const supabase = await supabaseServer(), cols = "id,start_at,service_id,provider_id,student_contact_id,parent_contact_id,student_name";
+  const { data } = await supabase.from("bookings").select(cols).eq("workspace_id", w.id).eq("status", "confirmed").in("id", ids);
+  const own = (data ?? []) as Row[], first = own[0];
+  if (!first?.service_id || !first.provider_id) return out;
+  const { data: next } = await supabase.from("bookings").select(cols).eq("workspace_id", w.id).eq("status", "confirmed").eq("service_id", first.service_id).eq("provider_id", first.provider_id)
+    .gt("start_at", first.start_at).order("start_at").limit(1000);
+  const weekday = (iso: string) => new Date(`${ymdIn(w.timezone, new Date(iso))}T00:00:00Z`).getUTCDay(), minute = (iso: string) => minutesIn(w.timezone, new Date(iso));
+  const same = (a: Row, b: Row) => (a.student_contact_id ? a.student_contact_id === b.student_contact_id : !!a.parent_contact_id && a.parent_contact_id === b.parent_contact_id && a.student_name === b.student_name);
+  for (const b of own) {
+    const list = ((next ?? []) as Row[]).filter((x) => x.start_at > b.start_at && same(b, x) && weekday(x.start_at) === weekday(b.start_at) && minute(x.start_at) === minute(b.start_at));
+    if (list.length) out.set(b.id, list.map((x) => ({ id: x.id, start: x.start_at })));
+  }
+  return out;
+}
+
 // The five things a new business sets up first, in order, for the Today page (Settings shows the same steps).
 export async function setupSteps(w: Workspace): Promise<{ id: string; label: string; done: boolean }[]> {
   const supabase = await supabaseServer();
   const [services, staff, links, rules, bots] = await Promise.all([
-    supabase.from("services").select("id").eq("workspace_id", w.id).eq("active", true),
+    supabase.from("services").select("id,price_cents").eq("workspace_id", w.id).eq("active", true),
     supabase.from("providers").select("id").eq("workspace_id", w.id).eq("active", true),
     supabase.from("provider_services").select("provider_id,service_id"),
     supabase.from("availability_rules").select("provider_id").eq("workspace_id", w.id),
@@ -292,7 +314,7 @@ export async function setupSteps(w: Workspace): Promise<{ id: string; label: str
   const every = (has: (id: string) => boolean) => people.length > 0 && people.every((p) => has(p.id));
   return [
     { id: "business", label: "Add your business name", done: w.name.trim().length > 1 },
-    { id: "services", label: "Set up your services", done: offered.size > 0 },
+    { id: "services", label: "Set up your services and prices", done: (services.data ?? []).some((x) => Number(x.price_cents) > 0) },
     { id: "team", label: "Assign services to your team", done: every((id) => (links.data ?? []).some((l) => l.provider_id === id && offered.has(l.service_id))) },
     { id: "hours", label: "Set your team's working hours", done: every((id) => (rules.data ?? []).some((r) => r.provider_id === id)) },
     { id: "bot", label: "Connect your Telegram bot", done: (bots.data ?? []).length > 0 },
